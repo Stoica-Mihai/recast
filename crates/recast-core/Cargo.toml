@@ -1,6 +1,6 @@
 [package]
 name = "recast-core"
-description = "Engine behind the recast CLI: regex / Rhai script / tree-sitter rewrites, atomic two-phase commit, schema-locked JSON output."
+description = "Engine behind the recast CLI: regex / Rhai script / tree-sitter rewrites, two-phase commit with rollback, schema-locked JSON output."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

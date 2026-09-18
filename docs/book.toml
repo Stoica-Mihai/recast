@@ -3,7 +3,7 @@ authors = ["recast contributors"]
 language = "en"
 src = "src"
 title = "recast"
-description = "CLI for safe, atomic, transparent multi-file text rewrites."
+description = "CLI for safe, rollback-capable, transparent multi-file text rewrites."
 
 [build]
 build-dir = "../target/book"

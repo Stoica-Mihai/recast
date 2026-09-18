@@ -198,7 +198,7 @@ The workflow does the rest.
 ## 14. Open questions
 
 - Lookaround in default regex flavor — stay on `regex` crate; feature-gate `fancy-regex` if agents reach for it often.
-- Concurrent invocation safety (two `recast --apply` against the same tree) — current behavior is undefined. File locks? lease file in the workspace root? Pending design.
+- Concurrent invocation safety — **resolved.** `--apply` / `--recover` and the MCP write tools take an advisory `flock`, keyed on the enclosing VCS checkout so `src/` and `src/sub/` contend, stored in `$XDG_RUNTIME_DIR/recast/` rather than the worktree. The lock is taken *before* planning. It is advisory and per-user; it coordinates recast processes with each other, not with arbitrary writers. See `docs/src/safety.md` §6.
 - crates.io: `recast-cli`, `recast-mcp` and `recast-core` are all shipped (the bare `recast` name was taken by an unrelated crate). Path-dep version pin in workspace `Cargo.toml` tracks the workspace version; bump in lockstep per release. Publish order matters — `recast-core` first, since the other two pin `=<version>` and the registry must already have it before they resolve.
 - YAML / TOML grammars — pending tree-sitter v0.25 ABI compatibility upstream.
 - Structural pattern UX — surface friendlier errors when `--ast` parse fails (currently dumps tree-sitter Query error).
