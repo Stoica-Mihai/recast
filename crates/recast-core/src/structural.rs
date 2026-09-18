@@ -10,9 +10,11 @@ use std::path::Path;
 use rayon::prelude::*;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator};
 
+use crate::digest::{SKIPPED_MARKER, content_hash};
 use crate::error::{Error, Result};
 use crate::plan::{
-    FileChange, Plan, PlanOptions, check_match_counts, finalize_plan, read_text_or_skip_binary,
+    FileChange, Plan, PlanOptions, Scanned, base_digest, check_match_counts, collect_scanned,
+    finalize_plan, read_text_or_skip_binary,
 };
 use crate::rewrite::{label_for_path, unified_diff};
 use crate::search::{
@@ -564,7 +566,13 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
 
     let compiled = CompiledStructural::compile(lang, query, template, include_leading_attrs)?;
 
-    let results: Vec<Result<Option<FileChange>>> = files
+    let mut digest = base_digest("structural", opts);
+    digest.str_field("lang", lang.name());
+    digest.str_field("query", query);
+    digest.str_field("template", template);
+    digest.bool_field("include_leading_attrs", include_leading_attrs);
+
+    let results: Vec<Result<Scanned>> = files
         .par_iter()
         .map_init(
             || (compiled.new_parser(), QueryCursor::new()),
@@ -572,14 +580,7 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
         )
         .collect();
 
-    let mut changes: Vec<FileChange> = Vec::with_capacity(files_scanned);
-    for r in results {
-        if let Some(change) = r? {
-            changes.push(change);
-        }
-    }
-
-    finalize_plan(changes, files_scanned, opts)
+    finalize_plan(collect_scanned(results)?, files_scanned, opts, digest)
 }
 
 fn plan_one(
@@ -588,27 +589,34 @@ fn plan_one(
     cursor: &mut QueryCursor,
     path: &Path,
     opts: &PlanOptions,
-) -> Result<Option<FileChange>> {
+) -> Result<Scanned> {
     let (before, permissions) = match read_text_or_skip_binary(path, opts.max_bytes)? {
         Some(pair) => pair,
-        None => return Ok(None),
+        None => {
+            return Ok(Scanned { path: path.to_path_buf(), content: SKIPPED_MARKER, change: None });
+        }
     };
+    let content = content_hash(before.as_bytes());
     let outcome = compiled.apply(parser, cursor, &before)?;
     if outcome.text == before {
-        return Ok(None);
+        return Ok(Scanned { path: path.to_path_buf(), content, change: None });
     }
     if !opts.allow_syntax_errors {
         guard_syntax(path, &before, &outcome.text)?;
     }
     let label = label_for_path(path);
     let diff = unified_diff(&label, &before, &outcome.text);
-    Ok(Some(FileChange {
+    Ok(Scanned {
         path: path.to_path_buf(),
-        matches: outcome.matches,
-        after: outcome.text,
-        diff,
-        permissions: Some(permissions),
-    }))
+        content,
+        change: Some(FileChange {
+            path: path.to_path_buf(),
+            matches: outcome.matches,
+            after: outcome.text,
+            diff,
+            permissions: Some(permissions),
+        }),
+    })
 }
 
 /// Friendlier counterpart to [`structural_rewrite`]: `pattern_source`

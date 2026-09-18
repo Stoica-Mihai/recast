@@ -23,6 +23,7 @@
 - [CLI flags](./cli-reference.md)
 - [JSON output schema](./json-schema.md)
 - [Exit codes](./exit-codes.md)
+- [Approving a preview](./approved-apply.md)
 - [Safety guarantees](./safety.md)
 - [Cargo features](./cargo-features.md)
 

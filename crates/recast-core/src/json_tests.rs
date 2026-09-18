@@ -34,6 +34,7 @@ fn changes_plan() -> Plan {
         total_matches: 3,
         files_scanned: 5,
         outcome: PlanOutcome::Changes,
+        digest: crate::digest::DigestBuilder::new().finish(),
     }
 }
 
@@ -43,6 +44,7 @@ fn already_applied_plan() -> Plan {
         total_matches: 0,
         files_scanned: 5,
         outcome: PlanOutcome::AlreadyApplied,
+        digest: crate::digest::DigestBuilder::new().finish(),
     }
 }
 

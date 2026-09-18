@@ -334,6 +334,169 @@ fn structural_mode_stdin_uses_capture_template() {
         .stdout("fn foo_v2() {}\n");
 }
 
+/// Pull the full digest out of a preview's summary.
+fn digest_of(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = recast().args(args).arg(dir).assert().success().get_output().stdout.clone();
+    let text = String::from_utf8(out).unwrap();
+    text.lines()
+        .find_map(|l| l.strip_prefix("recast: plan "))
+        .unwrap_or_else(|| panic!("no digest in preview output:\n{text}"))
+        .to_owned()
+}
+
+#[test]
+fn a_preview_digest_applies_when_the_tree_is_untouched() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a: ReadOutcome = x;\n");
+}
+
+/// The case the digest exists for: `b.rs` matched nothing at preview
+/// time, so it never appeared in the reviewed diff, then gained a match
+/// before apply. Hashing only the files that *would* change would wave
+/// this through.
+#[test]
+fn a_candidate_that_gains_a_match_after_preview_invalidates_it() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n"), ("b.rs", "no match here\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    fs::write(dir.path().join("b.rs"), "let b: Outcome = y;\n").unwrap();
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("plan digest mismatch"));
+
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a: Outcome = x;\n");
+    assert_eq!(fs::read_to_string(dir.path().join("b.rs")).unwrap(), "let b: Outcome = y;\n");
+}
+
+#[test]
+fn an_edit_to_a_matched_file_after_preview_invalidates_it() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    fs::write(dir.path().join("a.rs"), "let a: Outcome = CHANGED;\n").unwrap();
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3);
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a: Outcome = CHANGED;\n");
+}
+
+#[test]
+fn a_new_in_scope_file_after_preview_invalidates_it() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    fs::write(dir.path().join("c.rs"), "unrelated\n").unwrap();
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3);
+}
+
+#[test]
+fn a_different_recipe_cannot_reuse_an_approval() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    // Same tree, same pattern, different replacement.
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("OtherOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3);
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a: Outcome = x;\n");
+}
+
+#[test]
+fn dropping_an_option_cannot_reuse_an_approval() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3);
+}
+
+#[test]
+fn a_short_digest_is_refused_as_an_approval() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest[..8])
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("64 hex characters"));
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a: Outcome = x;\n");
+}
+
+#[test]
+fn the_preview_digest_is_a_full_64_hex_string() {
+    let dir = fixture(&[("a.rs", "let a: Outcome = x;\n")]);
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+    assert_eq!(digest.len(), 64, "{digest}");
+    assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()), "{digest}");
+}
+
 #[test]
 fn rename_keeps_dependent_renames_apart_in_one_pass() {
     let dir = fixture(&[("c.rs", "use Foo;\nuse Bar;\nfn f(a: Foo, b: Bar) {}\n")]);

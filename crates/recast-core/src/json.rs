@@ -28,6 +28,10 @@ pub struct JsonHeader {
     pub outcome: PlanOutcome,
     pub files_scanned: usize,
     pub total_matches: usize,
+    /// Approval token for this exact plan. Pass it back as `expect` on
+    /// apply and the write is refused unless the tree still yields it —
+    /// the reviewed diff and the applied change become the same thing.
+    pub digest: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -97,6 +101,7 @@ fn header(plan: &Plan) -> JsonHeader {
         outcome: plan.outcome,
         files_scanned: plan.files_scanned,
         total_matches: plan.total_matches,
+        digest: plan.digest.to_hex(),
     }
 }
 

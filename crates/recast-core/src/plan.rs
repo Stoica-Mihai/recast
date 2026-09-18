@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 use tracing::{debug, trace};
 
+use std::os::unix::ffi::OsStrExt;
+
+use crate::digest::{DigestBuilder, PlanDigest};
 use crate::error::{Error, IoCtx, Result};
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::rename::RenameMap;
@@ -111,6 +114,10 @@ pub struct Plan {
     pub total_matches: usize,
     pub files_scanned: usize,
     pub outcome: PlanOutcome,
+    /// Binds this plan to the exact tree it was built from. Pass it
+    /// back on apply to refuse anything the reviewer did not see.
+    #[cfg_attr(feature = "serde", serde(serialize_with = "crate::digest::serialize_hex"))]
+    pub digest: PlanDigest,
 }
 
 /// Walk `roots`, compile `pattern`, and produce a [`Plan`] of every file
@@ -128,12 +135,16 @@ pub fn plan_rewrite<P: AsRef<Path>>(
     let files = scan(roots, opts)?;
     let files_scanned = files.len();
 
+    let mut digest = base_digest("regex", opts);
+    digest.str_field("pattern", pattern);
+    digest.str_field("replacement", replacement);
+
     let non_convergence = if compiled.is_convergent() {
         NonConvergence::Context
     } else {
         NonConvergence::Replacement
     };
-    let results: Vec<Result<Option<FileChange>>> = files
+    let results: Vec<Result<Scanned>> = files
         .par_iter()
         .map(|path| {
             process_one(
@@ -145,8 +156,8 @@ pub fn plan_rewrite<P: AsRef<Path>>(
             )
         })
         .collect();
-    let changes = collect_changes(results)?;
-    finalize_plan(changes, files_scanned, opts)
+    let scanned = collect_scanned(results)?;
+    finalize_plan(scanned, files_scanned, opts, digest)
 }
 
 fn regex_convergence_check(pattern: &CompiledPattern, after: &str) -> Result<usize> {
@@ -195,7 +206,13 @@ pub fn plan_rewrite_scripted<P: AsRef<Path>>(
     let files = scan(roots, opts)?;
     let files_scanned = files.len();
 
-    let results: Vec<Result<Option<FileChange>>> = files
+    // The script body itself decides the output, so a different script
+    // must not reuse an approval issued for the old one.
+    let mut digest = base_digest("script", opts);
+    digest.str_field("pattern", pattern);
+    digest.field("script", &crate::digest::content_hash(script.source().as_bytes()));
+
+    let results: Vec<Result<Scanned>> = files
         .par_iter()
         .map_init(
             || script.fresh(),
@@ -215,8 +232,8 @@ pub fn plan_rewrite_scripted<P: AsRef<Path>>(
             },
         )
         .collect();
-    let changes = collect_changes(results)?;
-    finalize_plan(changes, files_scanned, opts)
+    let scanned = collect_scanned(results)?;
+    finalize_plan(scanned, files_scanned, opts, digest)
 }
 
 /// Apply a [`RenameMap`] in a single traversal.
@@ -235,7 +252,13 @@ pub fn plan_rename<P: AsRef<Path>>(
     let files = scan(roots, opts)?;
     let files_scanned = files.len();
 
-    let results: Vec<Result<Option<FileChange>>> = files
+    let mut digest = base_digest("rename", opts);
+    for (old, new) in map.pairs() {
+        digest.str_field("rename_old", old);
+        digest.str_field("rename_new", new);
+    }
+
+    let results: Vec<Result<Scanned>> = files
         .par_iter()
         .map(|path| {
             process_one(
@@ -247,7 +270,7 @@ pub fn plan_rename<P: AsRef<Path>>(
             )
         })
         .collect();
-    finalize_plan(collect_changes(results)?, files_scanned, opts)
+    finalize_plan(collect_scanned(results)?, files_scanned, opts, digest)
 }
 
 fn scan<P: AsRef<Path>>(roots: &[P], opts: &PlanOptions) -> Result<Vec<PathBuf>> {
@@ -259,14 +282,44 @@ fn scan<P: AsRef<Path>>(roots: &[P], opts: &PlanOptions) -> Result<Vec<PathBuf>>
     Ok(files)
 }
 
-fn collect_changes(results: Vec<Result<Option<FileChange>>>) -> Result<Vec<FileChange>> {
-    let mut changes = Vec::new();
-    for r in results {
-        if let Some(change) = r? {
-            changes.push(change);
-        }
+pub(crate) fn collect_scanned(results: Vec<Result<Scanned>>) -> Result<Vec<Scanned>> {
+    results.into_iter().collect()
+}
+
+/// Seed a digest with everything about the invocation that decides what
+/// gets written — mode, matching options, walk filters, guards. The
+/// candidate inventory is folded in later, by [`finalize_plan`].
+pub(crate) fn base_digest(mode: &str, opts: &PlanOptions) -> DigestBuilder {
+    let mut d = DigestBuilder::new();
+    d.str_field("mode", mode);
+
+    let p = &opts.pattern_options;
+    d.bool_field("literal", p.literal);
+    d.bool_field("word", p.word);
+    d.bool_field("ignore_case", p.ignore_case);
+    d.bool_field("single_line", p.single_line);
+
+    d.bool_field("allow_non_convergent", opts.allow_non_convergent);
+    d.bool_field("allow_syntax_errors", opts.allow_syntax_errors);
+    d.opt_usize_field("at_least", opts.at_least);
+    d.opt_usize_field("at_most", opts.at_most);
+    d.field("max_bytes", &opts.max_bytes.to_le_bytes());
+    d.opt_usize_field("max_files", Some(opts.max_files));
+
+    let w = &opts.walk_options;
+    d.bool_field("hidden", w.hidden);
+    d.bool_field("no_ignore", w.no_ignore);
+    d.bool_field("follow_symlinks", w.follow_symlinks);
+    for t in &w.types {
+        d.str_field("type", t);
     }
-    Ok(changes)
+    for t in &w.types_not {
+        d.str_field("type_not", t);
+    }
+    for g in &w.globs {
+        d.str_field("glob", g);
+    }
+    d
 }
 
 /// Fold per-file results into a [`Plan`]. The match-count guard runs
@@ -275,12 +328,26 @@ fn collect_changes(results: Vec<Result<Option<FileChange>>>) -> Result<Vec<FileC
 /// opted in with `at_least = Some(0)` or disabled the guard with `None`.
 /// Shared by the regex, scripted, and structural pipelines.
 pub(crate) fn finalize_plan(
-    changes: Vec<FileChange>,
+    mut scanned: Vec<Scanned>,
     files_scanned: usize,
     opts: &PlanOptions,
+    mut digest: DigestBuilder,
 ) -> Result<Plan> {
+    // Every candidate goes in, matched or not, in a stable order. A
+    // file that matched nothing at preview time and gains a match later
+    // is the case that a changed-files-only digest would wave through,
+    // and it is the one that never appeared in the reviewed diff.
+    scanned.sort_by(|a, b| a.path.cmp(&b.path));
+    digest.field("candidates", &(scanned.len() as u64).to_le_bytes());
+    for candidate in &scanned {
+        digest.field("path", candidate.path.as_os_str().as_bytes());
+        digest.field("content", &candidate.content);
+    }
+    let digest = digest.finish();
+
+    let changes: Vec<FileChange> = scanned.into_iter().filter_map(|s| s.change).collect();
     let total_matches: usize = changes.iter().map(|c| c.matches).sum();
-    debug!(files_changed = changes.len(), total_matches, "rewrite plan ready");
+    debug!(files_changed = changes.len(), total_matches, %digest, "rewrite plan ready");
 
     check_match_counts(total_matches, opts.at_least, opts.at_most)?;
 
@@ -291,10 +358,11 @@ pub(crate) fn finalize_plan(
             total_matches: 0,
             files_scanned,
             outcome: PlanOutcome::AlreadyApplied,
+            digest,
         });
     }
 
-    Ok(Plan { changes, total_matches, files_scanned, outcome: PlanOutcome::Changes })
+    Ok(Plan { changes, total_matches, files_scanned, outcome: PlanOutcome::Changes, digest })
 }
 
 /// Enforce the `--at-least` / `--at-most` match-count guard. Returns
@@ -324,25 +392,42 @@ pub fn check_match_counts(
 /// was established before the walk — a [`RenameMap`] validates its own
 /// stability at construction, and a per-file idempotency probe would
 /// reject exactly the swaps and chains that mode exists to allow.
+/// One candidate the walk turned up, with the hash of exactly the bytes
+/// the planner read. The digest is built from these, and the post-image
+/// in `change` comes from that same read — validating one read and
+/// writing from another would leave the gap the digest exists to close.
+pub(crate) struct Scanned {
+    pub path: PathBuf,
+    pub content: [u8; 32],
+    pub change: Option<FileChange>,
+}
+
+impl Scanned {
+    fn untouched(path: &Path, content: [u8; 32]) -> Self {
+        Self { path: path.to_path_buf(), content, change: None }
+    }
+}
+
 fn process_one<P, R, C>(
     pattern: &P,
     path: &Path,
     opts: &PlanOptions,
     rewrite: R,
     convergence: Option<(C, NonConvergence)>,
-) -> Result<Option<FileChange>>
+) -> Result<Scanned>
 where
     R: Fn(&P, &str) -> Result<RewriteOutcome>,
     C: Fn(&P, &str) -> Result<usize>,
 {
     let (before, permissions) = match read_text_or_skip_binary(path, opts.max_bytes)? {
         Some(pair) => pair,
-        None => return Ok(None),
+        None => return Ok(Scanned::untouched(path, crate::digest::SKIPPED_MARKER)),
     };
+    let content = crate::digest::content_hash(before.as_bytes());
 
     let outcome = rewrite(pattern, &before)?;
     if outcome.matches == 0 || outcome.after == before {
-        return Ok(None);
+        return Ok(Scanned::untouched(path, content));
     }
     trace!(path = %path.display(), matches = outcome.matches, "file would change");
 
@@ -367,13 +452,17 @@ where
 
     let label = label_for_path(path);
     let diff = unified_diff(&label, &before, &outcome.after);
-    Ok(Some(FileChange {
+    Ok(Scanned {
         path: path.to_path_buf(),
-        matches: outcome.matches,
-        after: outcome.after,
-        diff,
-        permissions: Some(permissions),
-    }))
+        content,
+        change: Some(FileChange {
+            path: path.to_path_buf(),
+            matches: outcome.matches,
+            after: outcome.after,
+            diff,
+            permissions: Some(permissions),
+        }),
+    })
 }
 
 /// Read a candidate file, enforce the per-file byte limit, and yield

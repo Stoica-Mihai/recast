@@ -6,7 +6,7 @@
 [![license](https://img.shields.io/crates/l/recast-mcp.svg)](https://github.com/Stoica-Mihai/recast/blob/main/LICENSE)
 
 Model Context Protocol server exposing [recast](https://github.com/Stoica-Mihai/recast)'s
-safe, atomic, multi-file rewrite engine to MCP-aware AI agents
+safe, rollback-capable, multi-file rewrite engine to MCP-aware AI agents
 (Claude Desktop, Cursor, Continue, Cline, Aider, custom MCP clients).
 
 Same engine as `recast-cli`, library-linked — no subprocess hop, no

@@ -34,6 +34,7 @@ recast [OPTIONS] <PATTERN> <REPLACEMENT> [PATHS]...
 | `--no-ignore`         | Bypass `.gitignore` filtering                          |
 | `--max-bytes N`       | Refuse files larger than N bytes (default 10 MiB)      |
 | `--max-files N`       | Refuse runs touching more than N files (default 1000)  |
+| `--expect DIGEST`     | Only proceed if the plan matches the reviewed one. See [Approving a preview](./approved-apply.md) |
 
 ## Regex options
 

@@ -270,6 +270,8 @@ the count it owns.
          | "non_convergent_replacement"
          | "non_convergent_context"
          | "non_convergent_script"
+         | "plan_digest_mismatch"
+         | "malformed_plan_digest"
          | "invalid_rename_map"
          | "rename_map_diverges"
          | "too_many_files"

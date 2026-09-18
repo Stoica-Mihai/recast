@@ -25,6 +25,7 @@ as a header that appears in that order; the mode-specific count
 {
   "kind": "plan",
   "outcome": "changes" | "already_applied",
+  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
   "files_changed": 2,
@@ -41,6 +42,7 @@ as a header that appears in that order; the mode-specific count
 {
   "kind": "apply",
   "outcome": "changes" | "already_applied",
+  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
   "files_written": 2
@@ -53,6 +55,7 @@ as a header that appears in that order; the mode-specific count
 {
   "kind": "check",
   "outcome": "changes" | "already_applied",
+  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
   "files_would_change": 2
@@ -70,6 +73,8 @@ as a header that appears in that order; the mode-specific count
     | "non_convergent_replacement"
     | "non_convergent_context"
     | "non_convergent_script"
+    | "plan_digest_mismatch"
+    | "malformed_plan_digest"
     | "invalid_rename_map"
     | "rename_map_diverges"
     | "too_many_files"

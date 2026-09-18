@@ -37,6 +37,7 @@ fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> Rew
         at_least: Some(1),
         at_most: None,
         allow_non_convergent: false,
+        expect: None,
         allow_syntax_errors: false,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
@@ -235,6 +236,67 @@ async fn a_guard_violation_points_at_its_own_argument() {
     let err = server().recast_preview(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["remedies"], serde_json::json!(["at_least"]), "{data}");
+}
+
+/// Preview and apply are separate calls, each planning from a fresh
+/// read. `expect` is what stops the applied change drifting from the
+/// reviewed one.
+#[tokio::test]
+async fn apply_honours_the_digest_preview_returned() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    fs::write(&target, "old line\n").unwrap();
+
+    let out =
+        server().recast_preview(Parameters(rewrite_args("old", "new", dir.path()))).await.unwrap();
+    let body = extract_text(out);
+    let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let digest = parsed["digest"]
+        .as_str()
+        .unwrap_or_else(|| panic!("preview returned no digest: {body}"))
+        .to_owned();
+    assert_eq!(digest.len(), 64, "digest must be the full hash: {digest}");
+
+    let mut args = rewrite_args("old", "new", dir.path());
+    args.expect = Some(digest);
+    server().recast_apply(Parameters(args)).await.unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "new line\n");
+}
+
+#[tokio::test]
+async fn apply_refuses_when_the_tree_moved_under_the_approval() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    fs::write(&target, "old line\n").unwrap();
+    // Present but unmatched at preview time — the case a changed-files
+    // digest would miss.
+    fs::write(dir.path().join("b.txt"), "nothing here\n").unwrap();
+
+    let out =
+        server().recast_preview(Parameters(rewrite_args("old", "new", dir.path()))).await.unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&extract_text(out)).unwrap();
+    let digest = parsed["digest"].as_str().unwrap().to_owned();
+
+    fs::write(dir.path().join("b.txt"), "old news\n").unwrap();
+
+    let mut args = rewrite_args("old", "new", dir.path());
+    args.expect = Some(digest);
+    let err = server().recast_apply(Parameters(args)).await.unwrap_err();
+    let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
+    assert_eq!(data["kind"], "plan_digest_mismatch", "{data}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "old line\n", "wrote despite the mismatch");
+}
+
+#[tokio::test]
+async fn an_abbreviated_digest_is_not_an_approval() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.txt"), "old line\n").unwrap();
+
+    let mut args = rewrite_args("old", "new", dir.path());
+    args.expect = Some("deadbeef".to_owned());
+    let err = server().recast_apply(Parameters(args)).await.unwrap_err();
+    let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
+    assert_eq!(data["kind"], "malformed_plan_digest", "{data}");
 }
 
 #[tokio::test]

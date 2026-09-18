@@ -7,6 +7,45 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ## [Unreleased]
 
+### Added
+
+- **`--expect DIGEST` (CLI) and `expect` (MCP): apply exactly the plan
+  that was reviewed.** Preview prints a digest; passing it back on apply
+  refuses unless the tree still yields that same plan.
+
+  Preview and apply are separate invocations, each planning from a fresh
+  read, so anything that edits the tree in between silently changes what
+  lands. Reproduced before building: a preview showing `1 file(s) would
+  change, 1 match(es) across 2 scanned` was followed by an apply that
+  wrote **2 files, 2 matches** — the extra file had matched nothing at
+  preview time and so never appeared in the reviewed diff at all.
+
+  That shape is why the digest covers **every scanned candidate**, not
+  only the ones that would change. It also covers the semantics version
+  (so an approval cannot cross a tool upgrade that changes behaviour),
+  the recipe — pattern, replacement, rename pairs, script body,
+  structural query and template — every matching option, the guards and
+  filters, and the workspace root.
+
+  Content hashes come from the same read that produced the post-images
+  being written. Validating one read and rewriting from another would
+  leave the gap open.
+
+  `--expect` takes the full 64-character digest. The short form printed
+  in summaries is for recognising a plan, not approving one. Stale
+  approvals fail as `plan_digest_mismatch`, truncated ones as
+  `malformed_plan_digest`; both carry empty `remedies`, because no
+  argument makes a stale approval valid — you re-preview.
+
+### Changed
+
+- **"atomic" → "rollback-capable" where the claim was unqualified.**
+  `commit.rs` gives two-phase commit with rollback: on failure the tree
+  is restored to the pre-image. It is not a filesystem transaction — a
+  reader watching mid-commit can see a partially renamed tree. README,
+  AGENTS, the MCP README and the CLI `--help` blurb said "atomic" flatly.
+  The per-phase descriptions were already accurate and are unchanged.
+
 ## [0.2.0] — 2026-09-18
 
 Minor, not patch: three of the changes below break callers. A zero-match

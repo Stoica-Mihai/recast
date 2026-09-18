@@ -17,6 +17,10 @@ use crate::error::{Error, IoCtx, Result};
 pub struct ScriptRewriter {
     engine: Engine,
     ast: AST,
+    /// Kept so an approval digest can bind to the script that produced
+    /// it — a different body means different output from the same
+    /// pattern over the same bytes.
+    source: String,
 }
 
 impl std::fmt::Debug for ScriptRewriter {
@@ -31,7 +35,7 @@ impl ScriptRewriter {
     pub fn from_source(source: &str) -> Result<Self> {
         let engine = sandboxed_engine();
         let ast = engine.compile(source).map_err(|e| Error::ScriptParse(e.to_string()))?;
-        Ok(Self { engine, ast })
+        Ok(Self { engine, ast, source: source.to_owned() })
     }
 
     /// Read the script from `path` and compile it.
@@ -46,7 +50,12 @@ impl ScriptRewriter {
     /// multiple worker threads call `fresh()` per worker (e.g. via
     /// `rayon::par_iter().map_init(|| script.fresh(), ...)`).
     pub fn fresh(&self) -> Self {
-        Self { engine: sandboxed_engine(), ast: self.ast.clone() }
+        Self { engine: sandboxed_engine(), ast: self.ast.clone(), source: self.source.clone() }
+    }
+
+    /// The script body this was compiled from.
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     /// Evaluate the script with `captures` (index 0 = full match) and

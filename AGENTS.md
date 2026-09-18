@@ -4,7 +4,7 @@ Operating manual for AI agents and human contributors working in this repo.
 
 ## 1. Project
 
-**recast** — a CLI for safe, atomic, transparent multi-file text rewrites. Pure Rust. Tuned for LLM coding agents driving mechanical edits; equally usable by humans.
+**recast** — a CLI for safe, rollback-capable, transparent multi-file text rewrites. Pure Rust. Tuned for LLM coding agents driving mechanical edits; equally usable by humans.
 
 **Not** a `sed` clone. **Not** a formatter. **Not** a typed-language refactor tool — though `--lang rust` + a tree-sitter query gets close. See `PLAN.md` for the full thesis and non-goals.
 

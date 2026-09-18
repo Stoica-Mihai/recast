@@ -148,6 +148,9 @@ impl RecastServer {
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
         let plan = plan_for(&args)?;
+        // Checked against the plan whose post-images are about to be
+        // written, before the lock and before any write.
+        verify_digest(args.expect.as_deref(), &plan)?;
         let _lock =
             acquire_workspace_lock_for_paths(&args.paths_as_pathbufs()).map_err(to_mcp_err)?;
         let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
@@ -476,6 +479,12 @@ pub struct RewriteArgs {
     /// Skip the convergence (idempotency) check.
     #[serde(default)]
     pub allow_non_convergent: bool,
+    /// The `digest` a previous `recast_preview` returned. When set,
+    /// apply refuses unless the tree still yields that exact plan — so
+    /// what lands is what was reviewed, not a fresh rescan. Full
+    /// 64-character digest; abbreviations are for reading.
+    #[serde(default)]
+    pub expect: Option<String>,
     /// Skip the syntax-regression guard. By default a rewrite whose
     /// output introduces new tree-sitter parse errors (in a file whose
     /// extension maps to a compiled grammar) is rejected.
@@ -858,6 +867,23 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::Threads => None,
         Remedy::ForceLock => None,
     }
+}
+
+/// Refuse unless the tree still yields the plan the caller approved.
+fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
+    let Some(expected) = expected else { return Ok(()) };
+    let Some(parsed) = recast_core::PlanDigest::parse_hex(expected) else {
+        return Err(to_mcp_err(recast_core::Error::MalformedPlanDigest {
+            got: expected.to_owned(),
+        }));
+    };
+    if parsed != plan.digest {
+        return Err(to_mcp_err(recast_core::Error::PlanDigestMismatch {
+            expected: parsed.to_hex(),
+            actual: plan.digest.to_hex(),
+        }));
+    }
+    Ok(())
 }
 
 fn to_mcp_err(err: recast_core::Error) -> McpError {

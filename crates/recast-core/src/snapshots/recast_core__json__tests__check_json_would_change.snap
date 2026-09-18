@@ -1,5 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
+assertion_line: 77
 expression: from_check(&changes_plan()).to_line().unwrap()
 ---
-{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"files_would_change":2}
+{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"304ad460a0b0e9c242c366ea4054c262491a15ff7e472c60e1913cec0ceb5b4e","files_would_change":2}

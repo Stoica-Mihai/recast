@@ -49,6 +49,14 @@ pub enum Error {
     )]
     NonConvergentScript { path: PathBuf, extra: usize },
 
+    #[error(
+        "plan digest mismatch: the tree is not the one that preview produced, so applying would write something nobody reviewed. Approved {expected}, tree now yields {actual}. Re-run the preview, read the new diff, and approve that"
+    )]
+    PlanDigestMismatch { expected: String, actual: String },
+
+    #[error("not a plan digest: expected 64 hex characters, got `{got}`")]
+    MalformedPlanDigest { got: String },
+
     #[error("invalid rename map: {reason}")]
     InvalidRenameMap { reason: String },
 
@@ -109,6 +117,8 @@ pub enum ErrorKind {
     NonConvergentReplacement,
     NonConvergentContext,
     NonConvergentScript,
+    PlanDigestMismatch,
+    MalformedPlanDigest,
     InvalidRenameMap,
     RenameMapDiverges,
     TooFewMatches,
@@ -171,6 +181,8 @@ impl Error {
             | Error::InvalidGlob(_)
             | Error::Walk(_)
             | Error::Io { .. }
+            | Error::PlanDigestMismatch { .. }
+            | Error::MalformedPlanDigest { .. }
             | Error::InvalidRenameMap { .. }
             | Error::RenameMapDiverges { .. }
             | Error::ScriptParse(_)
@@ -195,6 +207,8 @@ impl Error {
             Error::NonConvergentReplacement { .. } => ErrorKind::NonConvergentReplacement,
             Error::NonConvergentContext { .. } => ErrorKind::NonConvergentContext,
             Error::NonConvergentScript { .. } => ErrorKind::NonConvergentScript,
+            Error::PlanDigestMismatch { .. } => ErrorKind::PlanDigestMismatch,
+            Error::MalformedPlanDigest { .. } => ErrorKind::MalformedPlanDigest,
             Error::InvalidRenameMap { .. } => ErrorKind::InvalidRenameMap,
             Error::RenameMapDiverges { .. } => ErrorKind::RenameMapDiverges,
             Error::TooFewMatches { .. } => ErrorKind::TooFewMatches,

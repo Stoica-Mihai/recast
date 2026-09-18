@@ -8,10 +8,10 @@ use anyhow::{Context, Result, anyhow};
 use clap::{ArgAction, Args, Parser};
 use clap_complete::Shell;
 use recast_core::{
-    CompiledPattern, Error as CoreError, Language, PatternOptions, Plan, PlanOptions, PlanOutcome,
-    Remedy, RenameMap, ScriptRewriter, SearchOptions, SearchPlan, WalkOptions, WorkspaceLock,
-    acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
-    plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
+    CompiledPattern, Error as CoreError, Language, PatternOptions, Plan, PlanDigest, PlanOptions,
+    PlanOutcome, Remedy, RenameMap, ScriptRewriter, SearchOptions, SearchPlan, WalkOptions,
+    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
+    json, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
     plan_structural_search, recover_sweep, rewrite_text, rewrite_text_scripted, structural_rewrite,
 };
 
@@ -72,6 +72,13 @@ pub(crate) struct GuardOptions {
     /// Refuse runs touching more than N files (default 1000).
     #[arg(long, value_name = "N", default_value_t = 1000)]
     max_files: usize,
+
+    /// Only proceed if the plan's digest equals DIGEST. Preview prints
+    /// one; passing it back on `--apply` refuses if anything in scope
+    /// changed since, so what lands is what was reviewed. Takes the
+    /// full 64-character digest — the short form is for reading.
+    #[arg(long, value_name = "DIGEST")]
+    expect: Option<String>,
 }
 
 /// `--lang` / `--query` / `--ast`. Structural-mode dispatch.
@@ -107,7 +114,7 @@ pub(crate) struct StructuralCli {
 #[derive(Debug, Parser)]
 #[command(
     name = "recast",
-    about = "Safe, atomic, transparent multi-file text rewrites.",
+    about = "Safe, rollback-capable, transparent multi-file text rewrites.",
     version,
     override_usage = "recast [OPTIONS] <PATTERN> [REPLACEMENT] [PATHS]..."
 )]
@@ -555,6 +562,15 @@ fn emit_search_results(out: &OutputOptions, plan: &SearchPlan) -> Result<()> {
 }
 
 fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
+    // Checked before anything is written, against the plan whose
+    // post-images are about to be committed — the same read, not a
+    // second one.
+    if let Some(expected) = cli.guard.expect.as_deref()
+        && let Err(err) = verify_digest(expected, plan)
+    {
+        return handle_plan_error(err, cli.output.json);
+    }
+
     if cli.apply {
         emit_apply(&cli.output, plan).context("emit apply output")?;
         let outcome = apply_changes(plan).context("apply changes")?;
@@ -658,6 +674,10 @@ fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
         plan.total_matches,
         plan.files_scanned
     )?;
+    // Full digest, not the short form: this is meant to be pasted into
+    // `--apply --expect`, and a prefix is not an approval.
+    writeln!(stdout, "recast: plan {}", plan.digest)?;
+    writeln!(stdout, "recast: apply exactly this with --expect {}", plan.digest)?;
     Ok(())
 }
 
@@ -726,6 +746,20 @@ fn remedy_hint(remedies: &[Remedy]) -> String {
     }
     let flags: Vec<&str> = remedies.iter().copied().map(remedy_flag).collect();
     format!("; see {}", flags.join(" / "))
+}
+
+/// Refuse unless the tree still produces the plan that was approved.
+fn verify_digest(expected: &str, plan: &Plan) -> std::result::Result<(), CoreError> {
+    let Some(expected) = PlanDigest::parse_hex(expected) else {
+        return Err(CoreError::MalformedPlanDigest { got: expected.to_owned() });
+    };
+    if expected != plan.digest {
+        return Err(CoreError::PlanDigestMismatch {
+            expected: expected.to_hex(),
+            actual: plan.digest.to_hex(),
+        });
+    }
+    Ok(())
 }
 
 fn run_rename(cli: &Cli) -> Result<u8> {

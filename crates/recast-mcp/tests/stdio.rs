@@ -177,7 +177,9 @@ fn the_advertised_schema_matches_the_documented_arguments() {
     let mut server = Server::start();
 
     let rewrite = schema_for(&mut server, "recast_apply");
-    for arg in ["pattern", "replacement", "word", "literal", "at_least", "allow_non_convergent"] {
+    for arg in
+        ["pattern", "replacement", "word", "literal", "at_least", "allow_non_convergent", "expect"]
+    {
         assert!(rewrite["properties"].get(arg).is_some(), "recast_apply lost `{arg}`: {rewrite}");
     }
     assert!(
@@ -278,6 +280,64 @@ fn dependent_renames_stay_apart_through_the_transport() {
         contents(&reply).iter().any(|c| c.contains("correct exactly once")),
         "the once-only note never reached the wire: {reply}"
     );
+}
+
+/// The digest only works if it survives serialisation intact — an
+/// in-process test reads a Rust value, a client reads this string.
+#[test]
+fn a_preview_digest_round_trips_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    fs::write(&target, "old line\n").unwrap();
+    fs::write(dir.path().join("b.txt"), "nothing here\n").unwrap();
+
+    let mut server = Server::start();
+    let preview = server.call_tool(
+        "recast_preview",
+        json!({"pattern": "old", "replacement": "new", "paths": [dir.path()]}),
+    );
+    let body = contents(&preview).into_iter().next().unwrap_or_default();
+    let parsed: Value = serde_json::from_str(&body).unwrap();
+    let digest = parsed["digest"].as_str().unwrap_or_default().to_owned();
+    assert_eq!(digest.len(), 64, "preview digest not full-length on the wire: {body}");
+
+    // Same tree: the approval holds.
+    let ok = server.call_tool(
+        "recast_apply",
+        json!({"pattern": "old", "replacement": "new", "paths": [dir.path()], "expect": digest}),
+    );
+    assert!(ok.get("error").is_none(), "{ok}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "new line\n");
+}
+
+#[test]
+fn a_stale_approval_is_refused_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    fs::write(&target, "old line\n").unwrap();
+    fs::write(dir.path().join("b.txt"), "nothing here\n").unwrap();
+
+    let mut server = Server::start();
+    let preview = server.call_tool(
+        "recast_preview",
+        json!({"pattern": "old", "replacement": "new", "paths": [dir.path()]}),
+    );
+    let body = contents(&preview).into_iter().next().unwrap_or_default();
+    let digest = serde_json::from_str::<Value>(&body).unwrap()["digest"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+
+    // A file that matched nothing in the reviewed diff gains a match.
+    fs::write(dir.path().join("b.txt"), "old news\n").unwrap();
+
+    let reply = server.call_tool(
+        "recast_apply",
+        json!({"pattern": "old", "replacement": "new", "paths": [dir.path()], "expect": digest}),
+    );
+    let (kind, message, _) = error_of(&reply);
+    assert_eq!(kind, "plan_digest_mismatch", "{message}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "old line\n");
 }
 
 #[test]

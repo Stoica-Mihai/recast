@@ -7,7 +7,7 @@
 [![CI](https://github.com/Stoica-Mihai/recast/actions/workflows/ci.yml/badge.svg)](https://github.com/Stoica-Mihai/recast/actions/workflows/ci.yml)
 [![license](https://img.shields.io/crates/l/recast-cli.svg)](./LICENSE)
 
-CLI for safe, atomic, transparent multi-file text rewrites. Pure Rust.
+CLI for safe, rollback-capable, transparent multi-file text rewrites. Pure Rust.
 Tuned for LLM coding agents driving mechanical edits; equally usable by
 humans for mechanical refactors.
 
