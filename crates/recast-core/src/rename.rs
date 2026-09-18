@@ -22,6 +22,28 @@ use crate::rewrite::RewriteOutcome;
 /// Ceiling on a replacement's length while probing for stability.
 const STABILITY_LEN_CAP: usize = 4096;
 
+/// One replacement at a byte range of the file as it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub replacement: String,
+}
+
+/// Apply `edits` to `text`. Callers pass them in ascending,
+/// non-overlapping order — batch mode checks that before it gets here.
+pub fn splice(text: &str, edits: &[Edit]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for edit in edits {
+        out.push_str(&text[cursor..edit.start]);
+        out.push_str(&edit.replacement);
+        cursor = edit.end;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
 /// A validated set of whole-word renames applied in a single pass.
 #[derive(Debug, Clone)]
 pub struct RenameMap {
@@ -67,21 +89,34 @@ impl RenameMap {
         Ok(map)
     }
 
-    /// Rewrite every whole-word occurrence of a key in `text`, once.
-    pub fn rewrite(&self, text: &str) -> RewriteOutcome {
-        let mut matches = 0usize;
-        let after = self
-            .regex
-            .replace_all(text, |caps: &regex::Captures<'_>| {
-                matches += 1;
-                let hit = &caps[0];
+    /// Every whole-word key occurrence in `text`, as a byte range and
+    /// what replaces it.
+    ///
+    /// Batch mode merges these across path scopes, so it needs the
+    /// positions rather than a finished string; `rewrite` is this plus
+    /// splicing, which keeps one matcher behind both.
+    pub fn edits(&self, text: &str) -> Vec<Edit> {
+        self.regex
+            .find_iter(text)
+            .map(|m| Edit {
+                start: m.start(),
+                end: m.end(),
                 // The alternation only matches keys, so the lookup
                 // cannot miss; leaving the text alone is the harmless
                 // direction if it ever did.
-                self.lookup.get(hit).cloned().unwrap_or_else(|| hit.to_owned())
+                replacement: self
+                    .lookup
+                    .get(m.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| m.as_str().to_owned()),
             })
-            .into_owned();
-        RewriteOutcome { after, matches }
+            .collect()
+    }
+
+    /// Rewrite every whole-word occurrence of a key in `text`, once.
+    pub fn rewrite(&self, text: &str) -> RewriteOutcome {
+        let edits = self.edits(text);
+        RewriteOutcome { matches: edits.len(), after: splice(text, &edits) }
     }
 
     /// True when re-running the map is a no-op, i.e. no replacement

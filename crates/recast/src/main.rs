@@ -8,11 +8,12 @@ use anyhow::{Context, Result, anyhow};
 use clap::{ArgAction, Args, Parser};
 use clap_complete::Shell;
 use recast_core::{
-    CompiledPattern, Error as CoreError, Language, PatternOptions, Plan, PlanDigest, PlanOptions,
-    PlanOutcome, Remedy, RenameMap, ScriptRewriter, SearchOptions, SearchPlan, WalkOptions,
-    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
-    json, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
-    plan_structural_search, recover_sweep, rewrite_text, rewrite_text_scripted, structural_rewrite,
+    Batch, BatchRule, CompiledPattern, Error as CoreError, Language, PatternOptions, Plan,
+    PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap, ScriptRewriter, SearchOptions,
+    SearchPlan, WalkOptions, WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes,
+    build_pool, check_match_counts, json, plan_batch, plan_rename, plan_rewrite,
+    plan_rewrite_scripted, plan_search, plan_structural_rewrite, plan_structural_search,
+    recover_sweep, rewrite_text, rewrite_text_scripted, structural_rewrite,
 };
 
 const EXIT_OK: u8 = 0;
@@ -121,12 +122,12 @@ pub(crate) struct StructuralCli {
 pub(crate) struct Cli {
     /// Regex pattern. Multi-line by default. Use --literal for plain-string
     /// matching.
-    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename"])]
+    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename", "batch"])]
     pattern: Option<String>,
 
     /// Replacement template. $1, $2, ${name} interpolated unless --literal
     /// is set.
-    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename"])]
+    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename", "batch"])]
     replacement: Option<String>,
 
     /// Paths or globs to scan. Defaults to the current directory if omitted.
@@ -192,6 +193,20 @@ pub(crate) struct Cli {
         conflicts_with_all = ["script", "lang", "search", "literal", "word", "ignore_case", "single_line"]
     )]
     rename: Vec<String>,
+
+    /// Apply a scoped rename batch from a JSON file: one preview, one
+    /// apply, for renames that differ per path scope. Each rule is
+    /// evaluated against the same original snapshot, so rules never
+    /// feed each other and their order does not matter.
+    ///
+    /// {"rewrites":[{"paths":["src/glob.rs"],
+    ///               "rename":{"Outcome":"GlobOutcome"}}]}
+    #[arg(
+        long,
+        value_name = "FILE",
+        conflicts_with_all = ["script", "lang", "search", "rename", "literal", "word", "ignore_case", "single_line"]
+    )]
+    batch: Option<PathBuf>,
 
     /// Match whole words only. Wraps the pattern as
     /// `\b{start-half}(?:PATTERN)\b{end-half}` — the same semantics as
@@ -419,6 +434,10 @@ fn run(cli: Cli) -> Result<u8> {
 
     if !cli.rename.is_empty() {
         return run_rename(&cli);
+    }
+
+    if cli.batch.is_some() {
+        return run_batch(&cli);
     }
 
     // Resolve structural --query / --ast before constructing the worker
@@ -746,6 +765,54 @@ fn remedy_hint(remedies: &[Remedy]) -> String {
     }
     let flags: Vec<&str> = remedies.iter().copied().map(remedy_flag).collect();
     format!("; see {}", flags.join(" / "))
+}
+
+/// The on-disk batch file. JSON because `serde_json` is already here
+/// and the primary caller is an agent; the shape mirrors the `rewrites`
+/// list from the design note.
+#[derive(Debug, serde::Deserialize)]
+struct BatchFile {
+    rewrites: Vec<BatchFileRule>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct BatchFileRule {
+    paths: Vec<PathBuf>,
+    /// Old name -> new name, as `--rename` takes, but scoped to `paths`.
+    rename: std::collections::BTreeMap<String, String>,
+}
+
+fn load_batch(path: &std::path::Path) -> Result<Batch> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("read batch file {}", path.display()))?;
+    let parsed: BatchFile = serde_json::from_str(&text)
+        .with_context(|| format!("parse batch file {}", path.display()))?;
+
+    let mut rules = Vec::with_capacity(parsed.rewrites.len());
+    for (index, rule) in parsed.rewrites.into_iter().enumerate() {
+        let pairs: Vec<(String, String)> = rule.rename.into_iter().collect();
+        let map = RenameMap::new(pairs)
+            .map_err(|e| anyhow!("rule {} of {}: {e}", index + 1, path.display()))?;
+        rules.push(BatchRule { paths: rule.paths, map });
+    }
+    Batch::new(rules).map_err(anyhow::Error::from)
+}
+
+fn run_batch(cli: &Cli) -> Result<u8> {
+    let Some(file) = cli.batch.as_deref() else {
+        return Err(anyhow!("--batch requires a file"));
+    };
+    let batch = load_batch(file)?;
+
+    let pool = build_pool(cli.threads).context("configure worker thread pool")?;
+    pool.install(|| {
+        let opts = cli.plan_options();
+        let plan = match plan_batch(&batch, &opts) {
+            Ok(plan) => plan,
+            Err(err) => return handle_plan_error(err, cli.output.json),
+        };
+        dispatch_plan(cli, &plan)
+    })
 }
 
 /// Refuse unless the tree still produces the plan that was approved.

@@ -14,6 +14,7 @@ use tracing::{debug, trace};
 
 use std::os::unix::ffi::OsStrExt;
 
+use crate::batch::Batch;
 use crate::digest::{DigestBuilder, PlanDigest};
 use crate::error::{Error, IoCtx, Result};
 use crate::pattern::{CompiledPattern, PatternOptions};
@@ -267,6 +268,52 @@ pub fn plan_rename<P: AsRef<Path>>(
                 opts,
                 |m: &RenameMap, s: &str| Ok(m.rewrite(s)),
                 None::<(fn(&RenameMap, &str) -> Result<usize>, NonConvergence)>,
+            )
+        })
+        .collect();
+    finalize_plan(collect_scanned(results)?, files_scanned, opts, digest)
+}
+
+/// Plan a scoped rename batch: one traversal of the union of every
+/// rule's scope, one snapshot per file, one approval digest.
+///
+/// Each file is read once and shown to every rule that claims it, so no
+/// rule ever sees another's output and the batch is order-independent.
+pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
+    // Union of the scopes, deduplicated: a file claimed by two rules is
+    // still read and rewritten exactly once.
+    let mut files: Vec<PathBuf> = Vec::new();
+    for rule in batch.rules() {
+        files.extend(scan(&rule.paths, opts)?);
+    }
+    files.sort();
+    files.dedup();
+    if files.len() > opts.max_files {
+        return Err(Error::TooManyFiles { count: files.len(), limit: opts.max_files });
+    }
+    let files_scanned = files.len();
+
+    let mut digest = base_digest("batch", opts);
+    for (index, rule) in batch.rules().iter().enumerate() {
+        digest.field("rule", &(index as u64).to_le_bytes());
+        for path in &rule.paths {
+            digest.field("scope", path.as_os_str().as_bytes());
+        }
+        for (old, new) in rule.map.pairs() {
+            digest.str_field("rename_old", old);
+            digest.str_field("rename_new", new);
+        }
+    }
+
+    let results: Vec<Result<Scanned>> = files
+        .par_iter()
+        .map(|path| {
+            process_one(
+                batch,
+                path,
+                opts,
+                |b: &Batch, s: &str| b.rewrite_file(path, s),
+                None::<(fn(&Batch, &str) -> Result<usize>, NonConvergence)>,
             )
         })
         .collect();

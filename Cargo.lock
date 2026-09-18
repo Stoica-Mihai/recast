@@ -1180,6 +1180,7 @@ dependencies = [
  "fs2",
  "predicates",
  "recast-core",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

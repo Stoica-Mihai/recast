@@ -9,6 +9,37 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Added
 
+- **`--batch FILE`: scoped rename batches.** The same identifier renamed
+  differently in different parts of the tree, in one preview and one
+  apply:
+
+  ```json
+  { "rewrites": [
+      { "paths": ["src/glob"],   "rename": { "Outcome": "GlobOutcome" } },
+      { "paths": ["src/editor"], "rename": { "Outcome": "ReadOutcome" } }
+  ] }
+  ```
+
+  `--rename` already covered chains and swaps sharing one scope; this is
+  the case it cannot express, which otherwise needs one invocation per
+  scope — several previews, several approvals, and a window between each.
+
+  **Order-independent by construction.** Every rule sees the same
+  original snapshot of each file, never another rule's output, so there
+  is no rule ordering for a caller to get wrong. Edits from different
+  rules merge per file by position. Two scopes claiming one site with
+  the same replacement deduplicate; with different replacements it is a
+  `batch_conflict` and the whole batch refuses before any write. Each
+  rule's map goes through the same validation a lone `--rename` gets, so
+  a batch cannot smuggle in a self-feeding map.
+
+  `RenameMap` now exposes `edits()` — the byte ranges and replacements —
+  with `rewrite()` defined as that plus splicing, so single and batch
+  mode share one matcher rather than two that can drift.
+
+  Batches carry a digest like any other plan, so a scoped batch gets one
+  combined approval.
+
 - **`--expect DIGEST` (CLI) and `expect` (MCP): apply exactly the plan
   that was reviewed.** Preview prints a digest; passing it back on apply
   refuses unless the tree still yields that same plan.

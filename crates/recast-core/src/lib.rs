@@ -5,6 +5,7 @@
 //! match-count guard, and runs an idempotency (convergence) check before
 //! applying any change. The binary crate wires this engine to a CLI.
 
+mod batch;
 mod commit;
 mod digest;
 mod error;
@@ -31,6 +32,7 @@ mod structural;
 mod template_scan;
 mod walker;
 
+pub use batch::{Batch, BatchRule};
 pub use commit::{ApplyOutcome, RecoverySummary, apply_changes, recover_sweep};
 pub use digest::{PlanDigest, SEMANTICS_VERSION};
 pub use error::{Error, Remedy, Result};
@@ -43,7 +45,8 @@ pub use pattern::{CompiledPattern, PatternOptions};
 #[cfg(feature = "script")]
 pub use plan::plan_rewrite_scripted;
 pub use plan::{
-    FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts, plan_rename, plan_rewrite,
+    FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts, plan_batch, plan_rename,
+    plan_rewrite,
 };
 pub use rename::RenameMap;
 #[cfg(feature = "script")]

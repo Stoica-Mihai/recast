@@ -14,6 +14,17 @@
 
 use std::path::{Path, PathBuf};
 
+/// Where two batch rules claim the same site with different results.
+#[derive(Debug)]
+pub struct BatchConflict {
+    pub path: PathBuf,
+    pub text: String,
+    pub first_rule: usize,
+    pub first: String,
+    pub second_rule: usize,
+    pub second: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("invalid regex: {0}")]
@@ -56,6 +67,17 @@ pub enum Error {
 
     #[error("not a plan digest: expected 64 hex characters, got `{got}`")]
     MalformedPlanDigest { got: String },
+
+    #[error("invalid batch: {reason}")]
+    InvalidBatch { reason: String },
+
+    // Boxed: six fields of conflict detail would otherwise set the
+    // size of every Result in the crate.
+    #[error(
+        "batch rules disagree in {}: `{}` would become `{}` under rule {} and `{}` under rule {}. Narrow the scopes so each site is claimed once",
+        .0.path.display(), .0.text, .0.first, .0.first_rule, .0.second, .0.second_rule
+    )]
+    BatchConflict(Box<BatchConflict>),
 
     #[error("invalid rename map: {reason}")]
     InvalidRenameMap { reason: String },
@@ -119,6 +141,8 @@ pub enum ErrorKind {
     NonConvergentScript,
     PlanDigestMismatch,
     MalformedPlanDigest,
+    InvalidBatch,
+    BatchConflict,
     InvalidRenameMap,
     RenameMapDiverges,
     TooFewMatches,
@@ -183,6 +207,8 @@ impl Error {
             | Error::Io { .. }
             | Error::PlanDigestMismatch { .. }
             | Error::MalformedPlanDigest { .. }
+            | Error::InvalidBatch { .. }
+            | Error::BatchConflict(_)
             | Error::InvalidRenameMap { .. }
             | Error::RenameMapDiverges { .. }
             | Error::ScriptParse(_)
@@ -209,6 +235,8 @@ impl Error {
             Error::NonConvergentScript { .. } => ErrorKind::NonConvergentScript,
             Error::PlanDigestMismatch { .. } => ErrorKind::PlanDigestMismatch,
             Error::MalformedPlanDigest { .. } => ErrorKind::MalformedPlanDigest,
+            Error::InvalidBatch { .. } => ErrorKind::InvalidBatch,
+            Error::BatchConflict(_) => ErrorKind::BatchConflict,
             Error::InvalidRenameMap { .. } => ErrorKind::InvalidRenameMap,
             Error::RenameMapDiverges { .. } => ErrorKind::RenameMapDiverges,
             Error::TooFewMatches { .. } => ErrorKind::TooFewMatches,
