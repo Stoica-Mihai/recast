@@ -71,6 +71,53 @@ fn the_same_inputs_give_the_same_digest() {
     assert_eq!(build(), build());
 }
 
+/// Scope is part of the approval, not just the file list it happens to
+/// enumerate today. Naming a directory and naming its contents give the
+/// same candidates but are different invocations.
+#[test]
+fn naming_a_directory_and_naming_its_files_are_different_approvals() {
+    use crate::{PlanOptions, plan_rewrite};
+    use std::fs;
+
+    let dir = tempfile::TempDir::new().unwrap();
+    fs::create_dir_all(dir.path().join(".git")).unwrap();
+    let a = dir.path().join("a.txt");
+    let b = dir.path().join("b.txt");
+    fs::write(&a, "Widget\n").unwrap();
+    fs::write(&b, "Widget\n").unwrap();
+
+    let opts = PlanOptions::default();
+    let by_dir = plan_rewrite("Widget", "Gadget", &[dir.path()], &opts).unwrap();
+    let by_files = plan_rewrite("Widget", "Gadget", &[a, b], &opts).unwrap();
+
+    assert_eq!(by_dir.total_matches, by_files.total_matches, "same candidates expected");
+    assert_ne!(by_dir.digest, by_files.digest, "different roots must not share an approval");
+}
+
+/// A non-UTF-8 candidate is never rewritten, but it is scanned, so it
+/// belongs to the approval. Hashing the decoded string instead of the
+/// bytes used to leave it out entirely.
+#[test]
+fn a_binary_candidate_contributes_its_real_content() {
+    use crate::{PlanOptions, plan_rewrite};
+    use std::fs;
+
+    let dir = tempfile::TempDir::new().unwrap();
+    fs::create_dir_all(dir.path().join(".git")).unwrap();
+    fs::write(dir.path().join("a.txt"), "Widget\n").unwrap();
+    let blob = dir.path().join("blob.bin");
+
+    let opts = PlanOptions::default();
+    fs::write(&blob, [0xffu8, 0xfe, 0x00, b'o', b'n', b'e']).unwrap();
+    let before = plan_rewrite("Widget", "Gadget", &[dir.path()], &opts).unwrap();
+
+    fs::write(&blob, [0xffu8, 0xfe, 0x00, b't', b'w', b'o']).unwrap();
+    let after = plan_rewrite("Widget", "Gadget", &[dir.path()], &opts).unwrap();
+
+    assert_eq!(before.total_matches, after.total_matches, "the text file is unchanged");
+    assert_ne!(before.digest, after.digest, "editing a scanned binary must invalidate");
+}
+
 #[test]
 fn differing_content_gives_a_different_digest() {
     let of = |body: &[u8]| {

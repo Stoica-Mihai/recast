@@ -503,6 +503,50 @@ fn write_batch(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
     file
 }
 
+/// A malformed batch must fail on the config, before any planning, and
+/// never leave a partial write behind.
+#[test]
+fn malformed_batch_configs_are_refused_without_writing() {
+    // `DIR` stands in for the fixture path, so no case reaches outside it.
+    let cases: [(&str, &str); 5] = [
+        ("not json at all", "parse batch file"),
+        (r#"{"rewrites":[]}"#, "no rewrite rules"),
+        (r#"{"rewrites":[{"paths":[],"rename":{"A":"B"}}]}"#, "lists no paths"),
+        // A self-feeding map is refused inside a batch exactly as it is
+        // for a lone --rename.
+        (r#"{"rewrites":[{"paths":["DIR"],"rename":{"Foo":"Foo Bar"}}]}"#, "does not settle"),
+        (r#"{"rewrites":[{"paths":["DIR"],"rename":{"":"B"}}]}"#, "empty name"),
+    ];
+
+    for (template, expected) in cases {
+        let dir = fixture(&[("a.rs", "let a = Outcome;\n")]);
+        let body = &template.replace("DIR", &dir.path().display().to_string());
+        let batch = write_batch(dir.path(), body);
+        recast()
+            .arg("--apply")
+            .arg("--batch")
+            .arg(&batch)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(expected));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("a.rs")).unwrap(),
+            "let a = Outcome;\n",
+            "wrote despite a malformed batch: {body}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_batch_file_is_refused() {
+    recast()
+        .arg("--batch")
+        .arg("/nonexistent/batch.json")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("read batch file"));
+}
+
 #[test]
 fn batch_preview_then_approved_apply_lands_the_reviewed_change() {
     let dir = fixture(&[

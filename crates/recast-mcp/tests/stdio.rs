@@ -341,6 +341,105 @@ fn a_stale_approval_is_refused_over_the_wire() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "old line\n");
 }
 
+/// Every tool that can write, as (dry-run tool, writing tool). Regex is
+/// the odd one: `recast_apply` has no `apply` argument and always
+/// writes, so its dry run is a different tool.
+const WRITE_MODES: [(&str, &str); 4] = [
+    ("recast_preview", "recast_apply"),
+    ("recast_rename", "recast_rename"),
+    ("recast_structural", "recast_structural"),
+    ("recast_batch", "recast_batch"),
+];
+
+/// The smallest rewrite each write mode can express over `dir`, so the
+/// approval tests below differ only in what they do to the tree.
+fn write_mode_args(tool: &str, dir: &std::path::Path) -> Value {
+    match tool {
+        "recast_rename" => json!({"renames": {"Widget": "SmallWidget"}, "paths": [dir]}),
+        "recast_structural" => json!({
+            "lang": "rust",
+            "ast_pattern": "fn f() {}",
+            "template": "fn renamed() {}",
+            "paths": [dir],
+        }),
+        "recast_batch" => {
+            json!({"rewrites": [{"paths": [dir], "rename": {"Widget": "SmallWidget"}}]})
+        }
+        _ => json!({"pattern": "Widget", "replacement": "Gadget", "paths": [dir]}),
+    }
+}
+
+const WRITE_MODE_SOURCE: &str = "fn f() {}\nfn g() { let a = Widget; }\n";
+
+/// Every write mode honours an approval, not just regex. Each case
+/// previews, disturbs a file that was scanned but never matched, then
+/// applies the now-stale digest and must refuse without writing.
+#[test]
+fn every_mcp_write_mode_refuses_a_stale_approval() {
+    let original = WRITE_MODE_SOURCE;
+    for (dry_run, writer) in WRITE_MODES {
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("a.rs");
+        fs::write(&target, original).unwrap();
+        let bystander = dir.path().join("b.rs");
+        fs::write(&bystander, "fn untouched() {}\n").unwrap();
+
+        let mut server = Server::start();
+        let preview = server.call_tool(dry_run, write_mode_args(dry_run, dir.path()));
+        assert!(preview.get("error").is_none(), "{dry_run} preview failed: {preview}");
+        let body = contents(&preview).into_iter().next().unwrap_or_default();
+        let digest = serde_json::from_str::<Value>(&body).unwrap()["digest"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert_eq!(digest.len(), 64, "{dry_run} returned no usable digest: {body}");
+        assert_eq!(fs::read_to_string(&target).unwrap(), original, "{dry_run} wrote");
+
+        fs::write(&bystander, "fn untouched() { moved(); }\n").unwrap();
+
+        let mut args = write_mode_args(writer, dir.path());
+        args["apply"] = json!(true);
+        args["expect"] = json!(digest);
+        let reply = server.call_tool(writer, args);
+        let (kind, message, _) = error_of(&reply);
+        assert_eq!(kind, "plan_digest_mismatch", "{writer}: {message}");
+        assert_eq!(
+            fs::read_to_string(&target).unwrap(),
+            original,
+            "{writer} wrote despite a stale approval"
+        );
+    }
+}
+
+/// The mirror of the test above: with the tree untouched, the same
+/// approval must let each mode through, or "refuses" would be trivially
+/// satisfied by a mode that refuses everything.
+#[test]
+fn every_mcp_write_mode_accepts_a_fresh_approval() {
+    let original = WRITE_MODE_SOURCE;
+    for (dry_run, writer) in WRITE_MODES {
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("a.rs");
+        fs::write(&target, original).unwrap();
+        fs::write(dir.path().join("b.rs"), "fn untouched() {}\n").unwrap();
+
+        let mut server = Server::start();
+        let preview = server.call_tool(dry_run, write_mode_args(dry_run, dir.path()));
+        let body = contents(&preview).into_iter().next().unwrap_or_default();
+        let digest = serde_json::from_str::<Value>(&body).unwrap()["digest"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+
+        let mut args = write_mode_args(writer, dir.path());
+        args["apply"] = json!(true);
+        args["expect"] = json!(digest);
+        let reply = server.call_tool(writer, args);
+        assert!(reply.get("error").is_none(), "{writer} refused a fresh approval: {reply}");
+        assert_ne!(fs::read_to_string(&target).unwrap(), original, "{writer} wrote nothing");
+    }
+}
+
 #[test]
 fn a_diverging_rename_map_is_refused_over_the_wire() {
     let dir = TempDir::new().unwrap();
