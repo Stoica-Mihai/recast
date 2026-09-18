@@ -137,6 +137,7 @@ pub fn plan_rewrite<P: AsRef<Path>>(
     let files_scanned = files.len();
 
     let mut digest = base_digest("regex", opts);
+    digest_scope(&mut digest, roots);
     digest.str_field("pattern", pattern);
     digest.str_field("replacement", replacement);
 
@@ -210,6 +211,7 @@ pub fn plan_rewrite_scripted<P: AsRef<Path>>(
     // The script body itself decides the output, so a different script
     // must not reuse an approval issued for the old one.
     let mut digest = base_digest("script", opts);
+    digest_scope(&mut digest, roots);
     digest.str_field("pattern", pattern);
     digest.field("script", &crate::digest::content_hash(script.source().as_bytes()));
 
@@ -254,6 +256,7 @@ pub fn plan_rename<P: AsRef<Path>>(
     let files_scanned = files.len();
 
     let mut digest = base_digest("rename", opts);
+    digest_scope(&mut digest, roots);
     for (old, new) in map.pairs() {
         digest.str_field("rename_old", old);
         digest.str_field("rename_new", new);
@@ -294,6 +297,9 @@ pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
     let files_scanned = files.len();
 
     let mut digest = base_digest("batch", opts);
+    let all_scopes: Vec<PathBuf> =
+        batch.rules().iter().flat_map(|r| r.paths.iter().cloned()).collect();
+    digest_scope(&mut digest, &all_scopes);
     for (index, rule) in batch.rules().iter().enumerate() {
         digest.field("rule", &(index as u64).to_le_bytes());
         for path in &rule.paths {
@@ -333,9 +339,25 @@ pub(crate) fn collect_scanned(results: Vec<Result<Scanned>>) -> Result<Vec<Scann
     results.into_iter().collect()
 }
 
+/// Fold the scope into a digest: the root arguments as given, and the
+/// workspace they resolve into.
+///
+/// The candidate inventory alone is not enough. Two different scopes
+/// can enumerate the same files today and diverge tomorrow, and an
+/// approval is for an invocation, not just for a file list.
+pub(crate) fn digest_scope<P: AsRef<Path>>(d: &mut DigestBuilder, roots: &[P]) {
+    let owned: Vec<PathBuf> = roots.iter().map(|r| r.as_ref().to_path_buf()).collect();
+    d.field("roots", &(owned.len() as u64).to_le_bytes());
+    for root in &owned {
+        d.field("root", root.as_os_str().as_bytes());
+    }
+    d.field("workspace", crate::lockfile::workspace_root(&owned).as_os_str().as_bytes());
+}
+
 /// Seed a digest with everything about the invocation that decides what
-/// gets written — mode, matching options, walk filters, guards. The
-/// candidate inventory is folded in later, by [`finalize_plan`].
+/// gets written — mode, matching options, walk filters, guards. Scope
+/// goes in via [`digest_scope`]; the candidate inventory is folded in
+/// later, by [`finalize_plan`].
 pub(crate) fn base_digest(mode: &str, opts: &PlanOptions) -> DigestBuilder {
     let mut d = DigestBuilder::new();
     d.str_field("mode", mode);
@@ -466,11 +488,10 @@ where
     R: Fn(&P, &str) -> Result<RewriteOutcome>,
     C: Fn(&P, &str) -> Result<usize>,
 {
-    let (before, permissions) = match read_text_or_skip_binary(path, opts.max_bytes)? {
-        Some(pair) => pair,
-        None => return Ok(Scanned::untouched(path, crate::digest::SKIPPED_MARKER)),
+    let (before, permissions, content) = match read_candidate(path, opts.max_bytes)? {
+        Candidate::Text { text, permissions, content } => (text, permissions, content),
+        Candidate::Binary { content } => return Ok(Scanned::untouched(path, content)),
     };
-    let content = crate::digest::content_hash(before.as_bytes());
 
     let outcome = rewrite(pattern, &before)?;
     if outcome.matches == 0 || outcome.after == before {
@@ -517,10 +538,7 @@ where
 /// Returns the file contents alongside the permissions captured from
 /// the same metadata call so the commit phase doesn't have to stat the
 /// file again. Shared by the regex and structural pipelines.
-pub(crate) fn read_text_or_skip_binary(
-    path: &Path,
-    max_bytes: u64,
-) -> Result<Option<(String, Permissions)>> {
+pub(crate) fn read_candidate(path: &Path, max_bytes: u64) -> Result<Candidate> {
     let metadata = fs::metadata(path).io_ctx(path)?;
     if metadata.len() > max_bytes {
         return Err(Error::FileTooLarge {
@@ -530,11 +548,22 @@ pub(crate) fn read_text_or_skip_binary(
         });
     }
     let permissions = metadata.permissions();
-    match fs::read_to_string(path) {
-        Ok(s) => Ok(Some((s, permissions))),
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Ok(None),
-        Err(e) => Err(Error::Io { path: path.to_path_buf(), source: e }),
+    // Read the bytes once and hash those bytes. Hashing after a UTF-8
+    // conversion would leave non-text candidates with no content in the
+    // digest at all, so editing one would not invalidate an approval.
+    let bytes = fs::read(path).io_ctx(path)?;
+    let content = crate::digest::content_hash(&bytes);
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(Candidate::Text { text, permissions, content }),
+        Err(_) => Ok(Candidate::Binary { content }),
     }
+}
+
+/// A candidate as read: rewritable text, or bytes we will not touch.
+/// Both carry the hash of what was actually on disk.
+pub(crate) enum Candidate {
+    Text { text: String, permissions: Permissions, content: [u8; 32] },
+    Binary { content: [u8; 32] },
 }
 
 #[cfg(test)]

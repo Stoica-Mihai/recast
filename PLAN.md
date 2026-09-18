@@ -10,9 +10,9 @@ in lockstep with the implementation.
 
 ## 1. What `recast` is
 
-`recast` is a CLI for **safe, atomic, transparent multi-file text rewrites**.
+`recast` is a CLI for **safe, rollback-capable, transparent multi-file text rewrites**.
 It takes a pattern, a replacement, and a set of paths; it produces either
-a diff preview or an atomic apply across every file. It is tuned for the
+a diff preview or a rollback-capable apply across every file. It is tuned for the
 working environment where LLM coding agents drive most of the edits, but
 it is equally usable by humans for mechanical refactors.
 
@@ -63,7 +63,7 @@ Existing tools each cover *part* of the gap:
 
 `recast` aims to be the row where every column is **yes** *and* the
 ergonomic surface stays close to `sd`'s. The killer differentiators are
-the last two columns plus first-class atomicity.
+the last two columns plus a rollback-capable apply.
 
 ## 3. Core features (v1)
 

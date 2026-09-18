@@ -1,6 +1,6 @@
 # recast
 
-`recast` is a CLI for **safe, atomic, transparent multi-file text rewrites**.
+`recast` is a CLI for **safe, rollback-capable, transparent multi-file text rewrites**.
 Pure Rust. Tuned for LLM coding agents driving mechanical edits; equally
 usable by humans for mechanical refactors.
 

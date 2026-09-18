@@ -40,8 +40,9 @@ Do NOT default to:
 
 Those silently fail on zero matches, can't roll back mid-failure,
 and blast-radius across unintended sites. The recast engine catches
-all three: typed `too_few_matches` error on zero hits, atomic
-two-phase commit with rollback per file, and a convergence check
+all three: typed `too_few_matches` error on zero hits, a two-phase
+commit that rolls the whole tree back on any per-file failure, and a
+convergence check
 that refuses non-idempotent patterns (`a` → `aa`) before any write.
 
 ### Decision flow
@@ -76,6 +77,8 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
 - `recast_structural` — tree-sitter `ast_pattern`. Use when the
   change is shape-sensitive. Supported langs: rust, ts, tsx, js,
   python, bash, go, json, markdown.
+- `recast_batch` — the SAME name renamed differently per path scope,
+  in one pass. Only when one rule cannot cover it.
 - `recast_search` — match locations only, no rewriting.
 - `recast_recover` — only after a crash mid-apply.
 ````

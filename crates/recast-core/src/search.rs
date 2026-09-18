@@ -4,7 +4,7 @@ use rayon::prelude::*;
 
 use crate::error::{Error, Result};
 use crate::pattern::{CompiledPattern, PatternOptions};
-use crate::plan::{check_match_counts, read_text_or_skip_binary};
+use crate::plan::{Candidate, check_match_counts, read_candidate};
 use crate::walker::{WalkOptions, walk_paths};
 
 #[derive(Debug, Clone)]
@@ -118,9 +118,9 @@ fn search_one(
     path: &std::path::Path,
     opts: &SearchOptions,
 ) -> Result<Option<SearchFile>> {
-    let (source, _) = match read_text_or_skip_binary(path, opts.max_bytes)? {
-        Some(pair) => pair,
-        None => return Ok(None),
+    let source = match read_candidate(path, opts.max_bytes)? {
+        Candidate::Text { text, .. } => text,
+        Candidate::Binary { .. } => return Ok(None),
     };
 
     let matches: Vec<SearchMatch> = compiled

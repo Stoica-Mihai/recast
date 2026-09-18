@@ -497,6 +497,156 @@ fn the_preview_digest_is_a_full_64_hex_string() {
     assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()), "{digest}");
 }
 
+fn write_batch(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
+    let file = dir.join("batch.json");
+    fs::write(&file, body).unwrap();
+    file
+}
+
+#[test]
+fn batch_preview_then_approved_apply_lands_the_reviewed_change() {
+    let dir = fixture(&[
+        ("glob/mod.rs", "fn f() -> Outcome {}\n"),
+        ("editor/mod.rs", "fn f() -> Outcome {}\n"),
+    ]);
+    let batch = write_batch(
+        dir.path(),
+        &format!(
+            r#"{{"rewrites":[
+                {{"paths":["{0}/glob"],  "rename":{{"Outcome":"GlobOutcome"}}}},
+                {{"paths":["{0}/editor"],"rename":{{"Outcome":"ReadOutcome"}}}}]}}"#,
+            dir.path().display()
+        ),
+    );
+
+    let digest = digest_of(&batch, &["--batch"]);
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--batch")
+        .arg(&batch)
+        .assert()
+        .success();
+
+    assert_eq!(
+        fs::read_to_string(dir.path().join("glob/mod.rs")).unwrap(),
+        "fn f() -> GlobOutcome {}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("editor/mod.rs")).unwrap(),
+        "fn f() -> ReadOutcome {}\n"
+    );
+}
+
+#[test]
+fn a_stale_batch_approval_writes_nothing() {
+    let dir = fixture(&[("glob/mod.rs", "fn f() -> Outcome {}\n")]);
+    let batch = write_batch(
+        dir.path(),
+        &format!(
+            r#"{{"rewrites":[{{"paths":["{}/glob"],"rename":{{"Outcome":"GlobOutcome"}}}}]}}"#,
+            dir.path().display()
+        ),
+    );
+    let digest = digest_of(&batch, &["--batch"]);
+
+    fs::write(dir.path().join("glob/mod.rs"), "fn f() -> Outcome { moved() }\n").unwrap();
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--batch")
+        .arg(&batch)
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("plan digest mismatch"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("glob/mod.rs")).unwrap(),
+        "fn f() -> Outcome { moved() }\n"
+    );
+}
+
+#[test]
+fn conflicting_batch_rules_write_nothing() {
+    let dir = fixture(&[("editor/mod.rs", "fn f() -> Outcome {}\n")]);
+    let batch = write_batch(
+        dir.path(),
+        &format!(
+            r#"{{"rewrites":[
+                {{"paths":["{0}"],       "rename":{{"Outcome":"GlobOutcome"}}}},
+                {{"paths":["{0}/editor"],"rename":{{"Outcome":"ReadOutcome"}}}}]}}"#,
+            dir.path().display()
+        ),
+    );
+
+    recast()
+        .arg("--apply")
+        .arg("--batch")
+        .arg(&batch)
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("batch rules disagree"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("editor/mod.rs")).unwrap(),
+        "fn f() -> Outcome {}\n",
+        "a conflicting batch must write nothing"
+    );
+}
+
+#[test]
+fn a_batch_renames_one_name_differently_per_scope() {
+    let dir = fixture(&[
+        ("glob/mod.rs", "Outcome\n"),
+        ("editor/mod.rs", "Outcome\n"),
+        ("exec/mod.rs", "Outcome\n"),
+    ]);
+    let batch = write_batch(
+        dir.path(),
+        &format!(
+            r#"{{"rewrites":[
+                {{"paths":["{0}/glob"],  "rename":{{"Outcome":"GlobOutcome"}}}},
+                {{"paths":["{0}/editor"],"rename":{{"Outcome":"ReadOutcome"}}}},
+                {{"paths":["{0}/exec"],  "rename":{{"Outcome":"ExecutionOutcome"}}}}]}}"#,
+            dir.path().display()
+        ),
+    );
+
+    recast().arg("--apply").arg("--batch").arg(&batch).assert().success();
+    for (file, expected) in [
+        ("glob/mod.rs", "GlobOutcome\n"),
+        ("editor/mod.rs", "ReadOutcome\n"),
+        ("exec/mod.rs", "ExecutionOutcome\n"),
+    ] {
+        assert_eq!(fs::read_to_string(dir.path().join(file)).unwrap(), expected, "{file}");
+    }
+}
+
+/// A non-UTF-8 candidate is still part of the approval: editing one must
+/// invalidate a digest even though recast would never rewrite it.
+#[test]
+fn editing_a_binary_candidate_invalidates_the_approval() {
+    let dir = fixture(&[("a.rs", "let a = Outcome;\n")]);
+    fs::write(dir.path().join("blob.bin"), [0xff, 0xfe, 0x00, 0x01, b'o', b'n', b'e']).unwrap();
+    let digest = digest_of(dir.path(), &["--literal", "--word", "Outcome", "ReadOutcome"]);
+
+    fs::write(dir.path().join("blob.bin"), [0xff, 0xfe, 0x00, 0x01, b't', b'w', b'o']).unwrap();
+
+    recast()
+        .arg("--apply")
+        .arg("--expect")
+        .arg(&digest)
+        .arg("--literal")
+        .arg("--word")
+        .arg("Outcome")
+        .arg("ReadOutcome")
+        .arg(dir.path())
+        .assert()
+        .code(3);
+    assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "let a = Outcome;\n");
+}
+
 #[test]
 fn rename_keeps_dependent_renames_apart_in_one_pass() {
     let dir = fixture(&[("c.rs", "use Foo;\nuse Bar;\nfn f(a: Foo, b: Bar) {}\n")]);

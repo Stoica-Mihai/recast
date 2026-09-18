@@ -80,12 +80,3 @@ fn differing_content_gives_a_different_digest() {
     };
     assert_ne!(of(b"let a = Outcome;"), of(b"let a = Outcome; "));
 }
-
-#[test]
-fn a_skipped_candidate_is_distinguishable_from_an_empty_one() {
-    let mut skipped = DigestBuilder::new();
-    skipped.field("content", &SKIPPED_MARKER);
-    let mut empty = DigestBuilder::new();
-    empty.field("content", &content_hash(b""));
-    assert_ne!(skipped.finish(), empty.finish());
-}

@@ -228,7 +228,7 @@ pub(crate) struct Cli {
     threads: Option<usize>,
 
     /// Read input from stdin, rewrite once, write to stdout. Skips the
-    /// walker, atomic commit, and convergence check — single-buffer.
+    /// walker, commit phase, and convergence check — single-buffer.
     /// Match-count guard still applies.
     #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["apply", "check", "json"])]
     stdin: bool,
@@ -804,6 +804,18 @@ fn run_batch(cli: &Cli) -> Result<u8> {
     };
     let batch = load_batch(file)?;
 
+    // Lock over the rules' own scopes, before planning, so the inputs
+    // cannot move between the read and the write.
+    let scopes: Vec<PathBuf> = batch.rules().iter().flat_map(|r| r.paths.iter().cloned()).collect();
+    let _lock = if cli.apply && !cli.force {
+        match acquire_workspace_lock_for_paths(&scopes) {
+            Ok(lock) => Some(lock),
+            Err(err) => return handle_plan_error(err, cli.output.json),
+        }
+    } else {
+        None
+    };
+
     let pool = build_pool(cli.threads).context("configure worker thread pool")?;
     pool.install(|| {
         let opts = cli.plan_options();
@@ -867,7 +879,11 @@ fn run_rename(cli: &Cli) -> Result<u8> {
 
 fn acquire_workspace_lock_for(cli: &Cli) -> std::result::Result<Option<WorkspaceLock>, CoreError> {
     let writes_tree = cli.apply || cli.recover;
-    if !writes_tree || cli.force || cli.stdin {
+    // Batch mode locks itself: its scopes live in the batch file, which
+    // has not been read yet here, and the positional paths it would
+    // otherwise use default to the current directory — locking the
+    // wrong tree entirely.
+    if !writes_tree || cli.force || cli.stdin || cli.batch.is_some() {
         return Ok(None);
     }
     let raw_paths: Vec<PathBuf> = if cli.recover || !cli.rename.is_empty() {

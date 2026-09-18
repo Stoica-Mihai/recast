@@ -71,7 +71,7 @@ Override per run with `--allow-syntax-errors` (CLI) /
 `--no-default-features` builds with every `lang-*` feature off — skip the
 guard and pass through unchecked.
 
-## 4. Two-phase atomic apply
+## 4. Two-phase apply with rollback
 
 ```
 Phase A (stage)   per file: write sibling .recast.tmp, fsync, copy mode
@@ -105,8 +105,10 @@ recast --recover src/
 `--apply` and `--recover` take an exclusive non-blocking lock so two
 concurrent rewrites against the same tree don't interleave. The second
 invocation gets an immediate `locked` error with exit 3 instead of
-corrupting the tree. The same lock now covers the MCP `recast_apply`,
-`recast_structural` (with `apply`), and `recast_recover` tools.
+corrupting the tree. The same lock covers the MCP `recast_apply`, `recast_rename`,
+`recast_batch`, `recast_structural` (with `apply`), and `recast_recover`
+tools, and is taken *before* planning so the inputs cannot move between
+the read that builds the post-images and the write that commits them.
 
 **What the lock is keyed on.** The enclosing VCS checkout — the nearest
 ancestor holding `.git`, `.hg`, `.jj`, or `.svn` — not the paths a given
@@ -134,7 +136,7 @@ are zero bytes and live in a directory the system clears.
 - A tree with no VCS marker has no principled root, so it falls back to
   the common ancestor of the path arguments. For those trees the
   `src/` versus `src/sub/` gap above still applies.
-- Atomicity is per-invocation, not cross-invocation. The lock stops
+- Rollback is per-invocation, not cross-invocation. The lock stops
   interleaving; it is not a transaction across separate runs.
 
 `--force` bypasses the lock for cases you genuinely understand (e.g.,

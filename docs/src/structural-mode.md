@@ -125,5 +125,5 @@ grammar choked and what the legal positions for metavars are.
 For anything more complex than what tree-sitter Query expresses,
 [ast-grep](https://ast-grep.github.io/) or [comby](https://comby.dev/)
 are richer. recast's structural mode is intentionally minimal — it
-trades expressiveness for the same atomicity / idempotency / JSON-output
+trades expressiveness for the same rollback / idempotency / JSON-output
 guarantees the other modes have.

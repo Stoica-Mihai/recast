@@ -23,7 +23,7 @@ humans for mechanical refactors.
    refuses a rewrite whose output introduces new parse errors (a greedy
    regex stranding a brace). Syntactic only; override with
    `--allow-syntax-errors`.
-4. **Atomic apply.** Two-phase commit (sibling temp + fsync + rename)
+4. **Rollback-capable apply.** Two-phase commit (sibling temp + fsync + rename)
    with rollback if any per-file step fails. Crash-recovery sweep
    reconciles leftover `.recast.bak` / `.recast.tmp` siblings.
 5. **Agent-friendly JSON.** `--json` emits a single-line,
@@ -96,7 +96,7 @@ recast 'OldName' 'NewName' src/
 
 Prints a unified diff per file plus a summary line. No writes.
 
-### Atomic apply
+### Rollback-capable apply
 
 ```bash
 recast --apply 'OldName' 'NewName' src/

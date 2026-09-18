@@ -1,9 +1,10 @@
 //! MCP tool surface for the recast engine.
 //!
-//! Six tools, 1:1 with the planner API:
+//! Seven tools, 1:1 with the planner API:
 //! - `recast_preview` — dry-run a regex rewrite, return the per-file plan.
-//! - `recast_apply` — atomically apply a regex rewrite to disk.
+//! - `recast_apply` — apply a regex rewrite to disk, with rollback.
 //! - `recast_rename` — N whole-word renames in a single pass.
+//! - `recast_batch` — renames that differ per path scope, one pass.
 //! - `recast_structural` — same shape via tree-sitter `--ast` patterns.
 //! - `recast_search` — match locations, no rewriting.
 //! - `recast_recover` — sweep leftover `.recast.bak.*` / `.tmp.*` siblings.
@@ -17,10 +18,11 @@
 use std::path::PathBuf;
 
 use recast_core::{
-    Language, PatternOptions, Plan, PlanOptions, RecoverySummary, Remedy, RenameMap,
-    ScriptRewriter, SearchOptions, WalkOptions, acquire_workspace_lock_for_paths, apply_changes,
-    compile_friendly_query, json, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
-    plan_structural_rewrite, plan_structural_search, recover_sweep,
+    Batch, BatchRule, Language, PatternOptions, Plan, PlanOptions, RecoverySummary, Remedy,
+    RenameMap, ScriptRewriter, SearchOptions, WalkOptions, acquire_workspace_lock_for_paths,
+    apply_changes, compile_friendly_query, json, plan_batch, plan_rename, plan_rewrite,
+    plan_rewrite_scripted, plan_search, plan_structural_rewrite, plan_structural_search,
+    recover_sweep,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -140,19 +142,20 @@ impl RecastServer {
                        \n\
                        USE INSTEAD OF: Edit-tool loops, sed -i across files, write_file \
                        rewriting whole files for a one-token change, hand-rolled find+replace \
-                       — once the site count + atomicity needs justify it (see WHEN TO USE).\n\
+                       — once the site count + rollback needs justify it (see WHEN TO USE).\n\
                        \n\
                        EXAMPLES: see `recast_preview` description — args are identical.")]
     async fn recast_apply(
         &self,
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let plan = plan_for(&args)?;
-        // Checked against the plan whose post-images are about to be
-        // written, before the lock and before any write.
-        verify_digest(args.expect.as_deref(), &plan)?;
+        // Lock BEFORE planning, as the CLI does. Planning first would
+        // let another recast rewrite the inputs between the read that
+        // built these post-images and the write that commits them.
         let _lock =
             acquire_workspace_lock_for_paths(&args.paths_as_pathbufs()).map_err(to_mcp_err)?;
+        let plan = plan_for(&args)?;
+        verify_digest(args.expect.as_deref(), &plan)?;
         let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
         Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
     }
@@ -207,6 +210,13 @@ impl RecastServer {
                 return Err(invalid_args("one of `query` or `ast_pattern` is required"));
             }
         };
+        // Lock first when writing: planning first would let another
+        // recast move the inputs out from under these post-images.
+        let _lock = if args.apply {
+            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
+        } else {
+            None
+        };
         let plan = plan_structural_rewrite(
             lang,
             &query,
@@ -217,7 +227,7 @@ impl RecastServer {
         )
         .map_err(to_mcp_err)?;
         if args.apply {
-            let _lock = acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?;
+            verify_digest(args.expect.as_deref(), &plan)?;
             let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
             Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
         } else {
@@ -256,9 +266,14 @@ impl RecastServer {
             RenameMap::new(args.renames.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                 .map_err(to_mcp_err)?;
         let paths = args.paths_as_pathbufs();
+        let _lock = if args.apply {
+            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
+        } else {
+            None
+        };
         let plan = plan_rename(&map, &paths, &args.plan_options()).map_err(to_mcp_err)?;
         if args.apply {
-            let _lock = acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?;
+            verify_digest(args.expect.as_deref(), &plan)?;
             let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
             Ok(CallToolResult::success(vec![
                 Content::json(json::from_apply(&plan, &outcome))?,
@@ -269,6 +284,58 @@ impl RecastServer {
                 Content::json(json::from_plan(&plan))?,
                 Content::text(rerun_note(&map)),
             ]))
+        }
+    }
+
+    #[tool(description = "Rename the SAME identifier differently in different parts of the \
+                       tree, in one preview and one apply. Use when one name means different \
+                       things per module and each needs its own new name.\n\
+                       \n\
+                       WHEN `recast_rename` IS ENOUGH: every rename shares one scope, \
+                       including chains and swaps. Reach for this tool only when the SAME old \
+                       name needs DIFFERENT new names depending on the path.\n\
+                       \n\
+                       ORDER DOES NOT MATTER. Every rule sees the same original snapshot of \
+                       each file, never another rule's output, so rules are independent views \
+                       of one tree rather than a pipeline.\n\
+                       \n\
+                       CONFLICTS: two scopes claiming the same site with the same replacement \
+                       collapse to one edit. With DIFFERENT replacements it is \
+                       `batch_conflict` and the whole batch refuses — nothing is written. \
+                       Narrow the scopes so each site is claimed once.\n\
+                       \n\
+                       EXAMPLE:\n\
+                       \x20  { \"rewrites\":[\n\
+                       \x20      {\"paths\":[\"src/glob\"],  \"rename\":{\"Outcome\":\"GlobOutcome\"}},\n\
+                       \x20      {\"paths\":[\"src/editor\"],\"rename\":{\"Outcome\":\"ReadOutcome\"}}],\n\
+                       \x20    \"apply\":true }")]
+    async fn recast_batch(
+        &self,
+        Parameters(args): Parameters<BatchArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        let mut rules = Vec::with_capacity(args.rewrites.len());
+        for (index, rule) in args.rewrites.iter().enumerate() {
+            let pairs = rule.rename.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let map = RenameMap::new(pairs)
+                .map_err(|e| invalid_args(&format!("rule {} of the batch: {e}", index + 1)))?;
+            rules.push(BatchRule { paths: rule.paths.iter().map(PathBuf::from).collect(), map });
+        }
+        let batch = Batch::new(rules).map_err(to_mcp_err)?;
+
+        let paths: Vec<PathBuf> =
+            args.rewrites.iter().flat_map(|r| r.paths.iter().map(PathBuf::from)).collect();
+        let _lock = if args.apply {
+            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
+        } else {
+            None
+        };
+        let plan = plan_batch(&batch, &args.plan_options()).map_err(to_mcp_err)?;
+        if args.apply {
+            verify_digest(args.expect.as_deref(), &plan)?;
+            let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
+            Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
+        } else {
+            Ok(CallToolResult::success(vec![Content::json(json::from_plan(&plan))?]))
         }
     }
 
@@ -366,7 +433,7 @@ impl ServerHandler for RecastServer {
             .with_server_info(Implementation::from_build_env())
             .with_protocol_version(ProtocolVersion::V_2025_03_26)
             .with_instructions(
-                "Safe, atomic, multi-file rewrites. Read this in full — the tool \
+                "Safe, rollback-capable, multi-file rewrites. Read this in full — the tool \
                  descriptions are short, the decision rule is here.\n\
                  \n\
                  DECISION RULE: If you're about to make the same syntactic change in 3+ \
@@ -394,7 +461,7 @@ impl ServerHandler for RecastServer {
                  Returns structured locations with capture names for structural queries. Prefer \
                  over grep for structured output and AST-aware queries.\n\
                  \n\
-                 SAFETY ALREADY ON: atomic two-phase commit with rollback on per-file \
+                 SAFETY ALREADY ON: two-phase commit with rollback on per-file \
                  failure, convergence check (refuses `a` → `aa`), `at_least=1` guard \
                  (refuses silent zero-match runs), syntax-regression guard (refuses rewrites \
                  that introduce new tree-sitter parse errors; `allow_syntax_errors` to \
@@ -524,9 +591,13 @@ pub struct StructuralArgs {
     /// Paths or globs to scan.
     #[serde(default = "default_paths")]
     pub paths: Vec<String>,
-    /// Apply changes atomically. Default false = dry-run preview only.
+    /// Apply the changes. Default false = dry-run preview only.
     #[serde(default)]
     pub apply: bool,
+    /// The `digest` a previous preview of this same call returned. When
+    /// set, apply refuses unless the tree still yields that exact plan.
+    #[serde(default)]
+    pub expect: Option<String>,
     /// Shared filters (mirrors RewriteArgs).
     #[serde(default)]
     pub hidden: bool,
@@ -707,6 +778,71 @@ impl RewriteArgs {
     }
 }
 
+/// One scope of a batch: the paths it covers and the renames inside it.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+pub struct BatchArgsRule {
+    /// Paths or globs this rule's renames apply to.
+    pub paths: Vec<String>,
+    /// Old name -> new name, scoped to `paths`.
+    pub rename: std::collections::BTreeMap<String, String>,
+}
+
+/// Arguments for `recast_batch`.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+pub struct BatchArgs {
+    /// The scoped rules. Order does not matter.
+    pub rewrites: Vec<BatchArgsRule>,
+    #[serde(default)]
+    pub apply: bool,
+    #[serde(default)]
+    pub expect: Option<String>,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub no_ignore: bool,
+    #[serde(default)]
+    pub follow_symlinks: bool,
+    #[serde(default)]
+    pub types: Vec<String>,
+    #[serde(default)]
+    pub types_not: Vec<String>,
+    #[serde(default)]
+    pub globs: Vec<String>,
+    #[serde(default = "default_at_least")]
+    pub at_least: Option<usize>,
+    #[serde(default)]
+    pub at_most: Option<usize>,
+    #[serde(default)]
+    pub allow_syntax_errors: bool,
+    #[serde(default = "default_max_bytes")]
+    pub max_bytes: u64,
+    #[serde(default = "default_max_files")]
+    pub max_files: usize,
+}
+
+impl BatchArgs {
+    fn plan_options(&self) -> PlanOptions {
+        PlanOptions {
+            pattern_options: PatternOptions::default(),
+            walk_options: walk_options_from(
+                self.hidden,
+                self.no_ignore,
+                self.follow_symlinks,
+                &self.types,
+                &self.types_not,
+                &self.globs,
+            ),
+            at_least: self.at_least,
+            at_most: self.at_most,
+            // Each rule's map validated its own stability when built.
+            allow_non_convergent: true,
+            allow_syntax_errors: self.allow_syntax_errors,
+            max_bytes: self.max_bytes,
+            max_files: self.max_files,
+        }
+    }
+}
+
 /// Arguments for `recast_rename`.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct RenameArgs {
@@ -717,9 +853,13 @@ pub struct RenameArgs {
     /// Paths or globs to scan.
     #[serde(default = "default_paths")]
     pub paths: Vec<String>,
-    /// Apply changes atomically. Default false = dry-run preview only.
+    /// Apply the changes. Default false = dry-run preview only.
     #[serde(default)]
     pub apply: bool,
+    /// The `digest` a previous preview of this same call returned. When
+    /// set, apply refuses unless the tree still yields that exact plan.
+    #[serde(default)]
+    pub expect: Option<String>,
     /// Shared filters (mirrors RewriteArgs).
     #[serde(default)]
     pub hidden: bool,

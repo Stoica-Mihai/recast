@@ -1,4 +1,4 @@
-//! Two-phase atomic commit for an approved [`Plan`].
+//! Two-phase commit with rollback for an approved [`Plan`].
 //!
 //! Stage phase writes a sibling temp per file (fsync, preserve mode),
 //! commit phase swaps original → backup and temp → original per file.
@@ -37,7 +37,7 @@ struct Committed {
     backup_path: PathBuf,
 }
 
-/// Two-phase atomic commit.
+/// Two-phase commit with rollback.
 ///
 /// Phase A (stage): for every change, write the new content to a sibling
 /// temp file, fsync the temp, copy the original's permissions across, and

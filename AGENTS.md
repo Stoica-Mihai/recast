@@ -19,7 +19,7 @@ Multi-file regex rewrites that defeat the two silent failure modes that bite LLM
 - **Silent no-match.** Default `--at-least 1` guard fails non-zero if zero matches.
 - **Non-idempotent re-runs.** Built-in convergence check refuses non-convergent rewrites. A re-run with nothing left to match is a zero-match run, so it hits the guard above; pass `--at-least 0` to get "already applied" and exit 0 instead.
 
-Plus first-class atomicity (two-phase commit with rollback + a crash-recovery sweep), unified-diff preview by default, agent-friendly JSON output, and ergonomics close to `sd`. Beyond regex there are two opt-in modes: a Rhai script callback (`--script`) and tree-sitter structural matching (`--lang` + `--query`/`--ast`).
+Plus a rollback-capable apply (two-phase commit with rollback + a crash-recovery sweep), unified-diff preview by default, agent-friendly JSON output, and ergonomics close to `sd`. Beyond regex there are two opt-in modes: a Rhai script callback (`--script`) and tree-sitter structural matching (`--lang` + `--query`/`--ast`).
 
 If a feature decision could be answered "`sd` already does this," reconsider scope.
 
@@ -47,7 +47,7 @@ crates/
     src/plan.rs                    # walk → compile → rewrite → guard pipeline
     src/rename.rs                  # single-pass whole-word rename maps (--rename)
     src/lockfile.rs                # workspace lock: VCS-root keyed, out of tree
-    src/commit.rs                  # 2-phase atomic commit + recovery sweep
+    src/commit.rs                  # 2-phase commit w/ rollback + recovery sweep
     src/parallel.rs                # rayon thread-pool builder (--threads)
     src/json.rs                    # schema-locked JSON output (feature `serde`)
     src/script.rs                  # Rhai scripted replacements (feature `script`)
@@ -189,7 +189,7 @@ The workflow does the rest.
 
 ## 13. Lineage and references
 
-- **sd** (`https://github.com/chmln/sd`) — closest prior art. Read first. `recast` differs in atomicity, match-required guard, idempotency check, JSON output, scripted + structural modes.
+- **sd** (`https://github.com/chmln/sd`) — closest prior art. Read first. `recast` differs in rollback-capable apply, match-required guard, idempotency check, JSON output, scripted + structural modes.
 - **ripgrep** (`https://github.com/BurntSushi/ripgrep`) — `ignore` and `regex` crate idioms; workspace and CI shape.
 - **ast-grep** (`https://ast-grep.github.io/`) — closest prior art for structural mode. Our `--ast` patterns + `$NAME` / `$$$NAME` metavars borrow heavily.
 - **comby** (`https://comby.dev/`) — alternative structural-match reference.

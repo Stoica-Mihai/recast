@@ -57,7 +57,7 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 | Tool | Purpose |
 |---|---|
 | `recast_preview`    | Dry-run a regex rewrite, return per-file plan + unified diffs. |
-| `recast_apply`      | Atomically apply a regex rewrite to disk. Two-phase commit with rollback. |
+| `recast_apply`      | Apply a regex rewrite to disk. Two-phase commit with rollback. |
 | `recast_rename`     | N whole-word renames in a single pass, so dependent renames can't collapse into each other. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). Friendly `fn $NAME() {}` patterns supported. |
 | `recast_search`     | Find match locations (file/line/col/snippet/capture) without rewriting. |
@@ -96,7 +96,7 @@ heredocs share two silent failure modes:
   replacement (e.g. `a` → `aa`), so re-running corrupts the tree.
   The engine refuses non-convergent patterns before any write.
 
-Plus first-class atomicity (two-phase commit, rollback on any
+Plus a rollback-capable apply (two-phase commit, rollback on any
 per-file failure, crash-recovery sweep), structured JSON output, and
 typed error variants that survive language-agnostic agent loops.
 

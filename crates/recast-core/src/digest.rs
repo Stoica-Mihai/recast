@@ -132,11 +132,6 @@ pub fn content_hash(bytes: &[u8]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// Marker for a candidate the planner deliberately did not read —
-/// non-UTF8, or over `--max-bytes`. It still has to be in the digest:
-/// such a file becoming readable changes what a re-plan would do.
-pub const SKIPPED_MARKER: [u8; 32] = [0xff; 32];
-
 #[cfg(test)]
 #[path = "digest_tests.rs"]
 mod tests;

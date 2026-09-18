@@ -10,11 +10,10 @@ use std::path::Path;
 use rayon::prelude::*;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator};
 
-use crate::digest::{SKIPPED_MARKER, content_hash};
 use crate::error::{Error, Result};
 use crate::plan::{
-    FileChange, Plan, PlanOptions, Scanned, base_digest, check_match_counts, collect_scanned,
-    finalize_plan, read_text_or_skip_binary,
+    Candidate, FileChange, Plan, PlanOptions, Scanned, base_digest, check_match_counts,
+    collect_scanned, digest_scope, finalize_plan, read_candidate,
 };
 use crate::rewrite::{label_for_path, unified_diff};
 use crate::search::{
@@ -567,6 +566,7 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
     let compiled = CompiledStructural::compile(lang, query, template, include_leading_attrs)?;
 
     let mut digest = base_digest("structural", opts);
+    digest_scope(&mut digest, roots);
     digest.str_field("lang", lang.name());
     digest.str_field("query", query);
     digest.str_field("template", template);
@@ -590,13 +590,12 @@ fn plan_one(
     path: &Path,
     opts: &PlanOptions,
 ) -> Result<Scanned> {
-    let (before, permissions) = match read_text_or_skip_binary(path, opts.max_bytes)? {
-        Some(pair) => pair,
-        None => {
-            return Ok(Scanned { path: path.to_path_buf(), content: SKIPPED_MARKER, change: None });
+    let (before, permissions, content) = match read_candidate(path, opts.max_bytes)? {
+        Candidate::Text { text, permissions, content } => (text, permissions, content),
+        Candidate::Binary { content } => {
+            return Ok(Scanned { path: path.to_path_buf(), content, change: None });
         }
     };
-    let content = content_hash(before.as_bytes());
     let outcome = compiled.apply(parser, cursor, &before)?;
     if outcome.text == before {
         return Ok(Scanned { path: path.to_path_buf(), content, change: None });
@@ -674,9 +673,9 @@ pub fn plan_structural_search<P: AsRef<std::path::Path>>(
         .map_init(
             || (compiled.new_parser(), QueryCursor::new()),
             |(parser, cursor), path| {
-                let (source, _) = match read_text_or_skip_binary(path, opts.max_bytes)? {
-                    Some(pair) => pair,
-                    None => return Ok(None),
+                let source = match read_candidate(path, opts.max_bytes)? {
+                    Candidate::Text { text, .. } => text,
+                    Candidate::Binary { .. } => return Ok(None),
                 };
                 let matches = compiled.search(parser, cursor, &source)?;
                 if matches.is_empty() {

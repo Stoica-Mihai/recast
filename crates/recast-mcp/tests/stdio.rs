@@ -161,6 +161,7 @@ fn handshake_succeeds_and_every_tool_is_advertised() {
         tool_names(&mut server),
         [
             "recast_apply",
+            "recast_batch",
             "recast_preview",
             "recast_recover",
             "recast_rename",
