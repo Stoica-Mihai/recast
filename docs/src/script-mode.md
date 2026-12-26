@@ -43,9 +43,8 @@ captures[1].to_upper()
 
 - The positional `REPLACEMENT` argument is still required when using
   `--script` (pass `""`); its value is ignored.
-- Scripted scans run sequentially — the Rhai engine isn't `Sync`. That's
-  usually fine since `--script` runs are dominated by per-script work,
-  not file I/O. Use plain regex mode for big trees.
+- Files are read and rewritten in parallel, as in regex mode. Each worker
+  thread has a Rhai engine of its own.
 - Sandbox limits: 1 M operations, 1 MiB strings, 1024 array entries,
   expression depth 64.
 - Match-count guard, idempotency check and rollback-capable apply all still

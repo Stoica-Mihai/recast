@@ -246,7 +246,9 @@ recast --lang rust --apply \
 ```
 
 Matches any function regardless of param count or body shape; rewrites
-the name and keeps the original args/body verbatim.
+the name and keeps the original args/body verbatim. The template replaces the
+whole function, so a `pub`, `async` or return type that it does not mention is
+deleted. To change only the name, use `--query` and call it `@root`.
 
 **Raw `--query`** — pass a tree-sitter S-expression query directly:
 
@@ -283,7 +285,7 @@ Find match locations without rewriting. Outputs `file:line:col: snippet` per mat
 recast TokenExpiry --search src/
 
 # Structural: find all Rust function definitions
-recast --lang rust --ast 'fn $NAME() {}' --search src/
+recast --lang rust --ast 'fn $NAME($$$ARGS) { $$$BODY }' --search src/
 
 # Machine-readable output
 recast TokenExpiry --search --json src/
@@ -370,8 +372,9 @@ just check    # formatting, lints, tests, feature sets, docs and dependency poli
 ```
 
 `just check` needs [`just`](https://just.systems) and `cargo-deny`. CI runs
-the same recipes, with the tests on Linux and macOS. Proptest harness covers
-every public entry point with randomized input.
+the same recipes, with the tests on Linux and macOS. Property tests feed random
+input to patterns, replacements, scripts, structural queries and the syntax
+guard.
 
 ## For AI agents (MCP server)
 

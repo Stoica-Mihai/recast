@@ -133,10 +133,11 @@ pub(crate) struct GuardOptions {
 /// `--lang` / `--query` / `--ast`. Structural-mode dispatch.
 #[derive(Debug, Args)]
 pub(crate) struct StructuralCli {
-    /// Structural mode: tree-sitter language to parse with. Requires
-    /// `--query`. In this mode the positional PATTERN is ignored;
+    /// Structural mode: tree-sitter language to parse with (rust, ts, tsx,
+    /// js, python, bash, go, json, markdown). Requires `--query` or
+    /// `--ast`. In this mode the positional PATTERN is ignored;
     /// REPLACEMENT is used as the template (with `$name` / `${name}`
-    /// capture substitutions). Currently supported: `rust`.
+    /// capture substitutions).
     #[arg(long, value_name = "LANG", requires = "query")]
     lang: Option<String>,
 

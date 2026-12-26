@@ -35,6 +35,17 @@ recast --lang rust --apply \
 Matches every function regardless of signature or body shape; renames it
 and keeps the original args + body verbatim.
 
+**The template replaces the whole matched node.** A `pub`, `async` or return type
+that the template does not mention is deleted: `pub fn a() -> u8 { 1 }` becomes
+`fn a_v2() { 1 }` here. To change only the name, use a [raw query](#raw---query-patterns)
+and call the name `@root`:
+
+```bash
+recast --lang rust --apply \
+  --query '(function_item name: (identifier) @root)' \
+  '' '${root}_v2' src/
+```
+
 ### Metavar rules
 
 - **`$NAME`** matches a single AST node at the placeholder's position.

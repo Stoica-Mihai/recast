@@ -4,9 +4,9 @@
 Phases 0–4 cover the core safe-rewrite engine (regex, diff, atomic
 apply, guards, ignore/glob filters, JSON schema). Phase 5 adds Rhai
 scripted replacements behind the `script` feature. Phase 6 adds
-tree-sitter structural matching behind the `structural` feature (Rust
-only for v0). Treat this document as the project charter and update it
-in lockstep with the implementation.
+tree-sitter structural matching behind the `structural` feature, with one
+`lang-*` feature for each language. Treat this document as the project
+charter and update it in lockstep with the implementation.
 
 ## 1. What `recast` is
 
@@ -192,7 +192,7 @@ Safety knobs:
   --at-least <N>           Require at least N matches across all files
                            (default 1). 0 disables the guard.
   --at-most <N>            Require at most N matches (default unbounded).
-  --allow-idempotent       Skip the idempotency check.
+  --allow-non-convergent   Skip the idempotency check.
   --max-bytes <N>          Skip files larger than N bytes (default 10MiB).
   --max-files <N>          Refuse runs that would change more than N files
                            (default 1000).
@@ -239,9 +239,9 @@ parse). Snapshot-locked in `crates/recast-core/src/snapshots/` — changing
 field names or order is a breaking change.
 
 Every report carries a `kind` discriminator: `plan` | `apply` | `check` |
-`error`. Non-error reports share `outcome` (`"changes"` or
-`"already_applied"`), `files_scanned`, and `total_matches`. Each mode adds
-the count it owns.
+`search` | `error`. The reports of a rewrite share `outcome` (`"changes"` or
+`"already_applied"`), `files_scanned`, `total_matches` and `digest`. Each mode
+adds the count it owns.
 
 ```jsonc
 // plan (default mode)
@@ -250,6 +250,7 @@ the count it owns.
   "outcome": "changes" | "already_applied",
   "files_scanned": 5,
   "total_matches": 3,
+  "digest": "<64 hex characters>",
   "files_changed": 2,
   "diffs_truncated": false,  // true when the diffs passed --max-diff-bytes
   "skipped": {               // in every report but an error
@@ -271,8 +272,10 @@ the count it owns.
   "outcome": "changes" | "already_applied",
   "files_scanned": 5,
   "total_matches": 3,
+  "digest": "<64 hex characters>",
   "files_written": 2,
   "diffs_truncated": false,
+  "skipped": { /* as in plan */ },
   "changes": [ /* as in plan */ ]
 }
 
@@ -282,7 +285,21 @@ the count it owns.
   "outcome": "changes" | "already_applied",
   "files_scanned": 5,
   "total_matches": 3,
-  "files_would_change": 2
+  "digest": "<64 hex characters>",
+  "files_would_change": 2,
+  "skipped": { /* as in plan */ }
+}
+
+// search
+{
+  "kind": "search",
+  "files_scanned": 10,
+  "total_matches": 1,
+  "skipped": { /* as in plan */ },
+  "files": [
+    { "path": "src/a.rs",
+      "matches": [{ "line": 84, "column": 5, "snippet": "struct TokenExpiry" }] }
+  ]
 }
 
 // error
@@ -325,15 +342,15 @@ the count it owns.
          | "locked"
          | "invalid_threads"
          | "thread_pool",
-  "remedies": ["word" | "allow_non_convergent" | "at_least" | ...],
-  "near_misses": { "ignoring_case": 2, "in_hidden_files": 1, ... },
   "message": "human-readable description",
-  "exit_code": 2 | 3
+  "exit_code": 2 | 3,
+  "remedies": ["word" | "allow_non_convergent" | "at_least" | ...],
+  "near_misses": { "ignoring_case": 2, "in_hidden_files": 1, ... }
 }
 ```
 
-`outcome`, `files_scanned`, and `total_matches` are the shared header
-for the non-error variants and appear in that order; the mode-specific
+`outcome`, `files_scanned`, `total_matches` and `digest` are the shared header
+of the reports of a rewrite and appear in that order; the mode-specific
 count (`files_changed` / `files_written` / `files_would_change`) follows.
 
 `error` carries the process exit code so the agent can act without
@@ -404,16 +421,15 @@ regression test, README rewrite, AGENTS.md TDD + DRY rules.
 **Phase 5 — script mode (v2). [landed]** Embed `rhai` behind the
 `script` feature. `--script foo.rhai` invokes a Rhai callback per regex
 match; the return value becomes the replacement. Sandbox caps on
-operations, string size, array length, expression depth. Sequential
-scan (rhai engine isn't `Sync`).
+operations, string size, array length, expression depth. Files are scanned
+in parallel, with a Rhai engine for each worker thread.
 
-**Phase 6 — structural mode (v2). [landed, Rust only]** Tree-sitter
+**Phase 6: structural mode (v2). [landed]** Tree-sitter
 integration behind the `structural` feature. `--lang rust --query
 '<s-expr>' '' '<template>' paths/` parses each file with the named
 grammar, runs the tree-sitter Query, substitutes captures into the
-template (`$name` / `${name}`; `@root` marks the replace range). Only
-Rust ships initially; the `Language` enum is the extension point for
-adding more grammars.
+template (`$name` / `${name}`; `@root` marks the replace range). The
+`Language` enum is the extension point for adding more grammars.
 
 Each phase ships as one or more commits with the **commit-per-feature**
 cadence: every commit must pass `just check`. Conventional commit prefixes

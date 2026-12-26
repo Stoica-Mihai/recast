@@ -15,8 +15,8 @@ Every report carries a `kind` discriminator:
 kind: "plan" | "apply" | "check" | "search" | "error"
 ```
 
-The reports of a rewrite share `outcome`, `files_scanned`, and
-`total_matches` as a header that appears in that order; the mode-specific
+The reports of a rewrite share `outcome`, `files_scanned`, `total_matches` and
+`digest` as a header that appears in that order; the mode-specific
 count (`files_changed` / `files_written` / `files_would_change`) follows.
 `files_scanned` counts every file that was found, also the skipped ones.
 
@@ -80,9 +80,9 @@ counted.
 {
   "kind": "plan",
   "outcome": "changes" | "already_applied",
-  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
+  "digest": "<64 hex characters>",
   "files_changed": 2,
   "diffs_truncated": false,
   "skipped": { /* see above */ },
@@ -137,9 +137,9 @@ Diffs are included in file order. When they pass the limit:
 {
   "kind": "apply",
   "outcome": "changes" | "already_applied",
-  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
+  "digest": "<64 hex characters>",
   "files_written": 2,
   "diffs_truncated": false,
   "skipped": { /* see above */ },
@@ -157,8 +157,8 @@ Diffs are included in file order. When they pass the limit:
 `changes` and `diffs_truncated` mean the same as in `plan`, under the same
 [size limit](#the-size-limit). The diffs show what was written.
 
-`not_removed` is there only when a backup could not be deleted. The files are
-written all the same:
+`not_removed` is there only when a backup could not be deleted, and comes before
+`changes`. The files are written all the same:
 
 ```jsonc
 "not_removed": [
@@ -172,9 +172,9 @@ written all the same:
 {
   "kind": "check",
   "outcome": "changes" | "already_applied",
-  "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
+  "digest": "<64 hex characters>",
   "files_would_change": 2,
   "skipped": { /* see above */ }
 }

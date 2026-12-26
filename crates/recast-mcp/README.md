@@ -59,6 +59,7 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 | `recast_preview`    | Dry-run a regex rewrite, return per-file plan + unified diffs. |
 | `recast_apply`      | Apply a regex rewrite to disk. Two-phase commit with rollback. |
 | `recast_rename`     | N whole-word renames in a single pass, so dependent renames can't collapse into each other. |
+| `recast_batch`      | The same name renamed differently per path scope, in one preview and one apply. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). Friendly `fn $NAME() {}` patterns supported. |
 | `recast_search`     | Find match locations (file/line/col/snippet/capture) without rewriting. |
 
