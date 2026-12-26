@@ -71,3 +71,7 @@ impl NonceGen {
         self.seed.wrapping_add(n)
     }
 }
+
+#[cfg(test)]
+#[path = "sibling_tests.rs"]
+mod tests;

@@ -22,6 +22,17 @@ fn diff_mode_exits_zero_and_shows_changes() {
 }
 
 #[test]
+fn the_log_is_on_stderr_and_only_when_asked_for() {
+    let dir = fixture(&[("a.txt", "Old\n")]);
+    let line = predicate::str::contains("file would change");
+    for (level, is_logged) in [("recast_core=trace", true), ("warn", false)] {
+        let run = recast().env("RUST_LOG", level).args(["Old", "New"]).arg(dir.path()).assert();
+        let run = run.success().stdout(line.clone().not());
+        assert_eq!(line.eval(&String::from_utf8_lossy(&run.get_output().stderr)), is_logged);
+    }
+}
+
+#[test]
 fn apply_mode_writes_files_and_reports_to_stderr() {
     let dir = fixture(&[("a.txt", "Old\n")]);
     recast()
