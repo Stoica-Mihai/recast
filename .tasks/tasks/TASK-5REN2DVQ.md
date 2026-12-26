@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "A7BY2ZHT51X4"
+revision: "ZBFS7HJ2NXXF"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T11:34:08Z"
-fingerprint: "sha256:edd5fa829f859b3ec74eb8cd4c522f09c647725eed6e0f79cd1cf2e6a43b6bfd"
+updated: "2026-12-26T11:37:20Z"
+fingerprint: "sha256:101f107b454213bd98830a4fbe649a10edafc02d99c926838967e1ffd77d34df"
 ---
 
 # Give the full check one command with a time limit
@@ -45,9 +45,11 @@ Commit b323a6c. ci.yml runs just fmt, clippy, test, doc and deny; the deny job m
 ## Notes
 
 - 2026-12-26T11:34:08Z recast-build: AGENTS.md is not changed yet: it is the rules file for agents, so its owner is asked first. It still lists the five commands and names this task under "Where the shared rules do not hold".
+- 2026-12-26T11:37:20Z claude: Code reviewed at b323a6c in a separate checkout. just check exits 0 in 25 s with 375 tests. Planted one at a time or together: bad formatting, a clippy lint, an unused variable in a test and a broken doc link each fail their step; a hanging test is stopped at the limit with exit 124 and no process is left. Open: the first CI run, macOS above all, and AGENTS.md, which waits for the owner.
 
 ## History
 
+- ZBFS7HJ2NXXF 2026-12-26T11:37:20Z claude: Added note
 - A7BY2ZHT51X4 2026-12-26T11:34:08Z recast-build: Moved in_progress -> review
 - DCP52NY540JC 2026-12-26T11:34:08Z recast-build: Added note
 - WHZF8NBR5118 2026-12-26T11:34:08Z recast-build: Checked AC-2
