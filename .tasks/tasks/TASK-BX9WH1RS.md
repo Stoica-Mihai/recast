@@ -9,14 +9,14 @@ sprint: null
 status: todo
 priority: P3
 assignee: null
-blocked_by: [TASK-NMTA2RQE]
+blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "3DPH592ZN0B1"
+revision: "J83537NCFXJB"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:18:16Z"
-fingerprint: "sha256:5a69500cd43fc01fbaa694b0f526c250e1b6798e558be423b8c6162b8dafa396"
+updated: "2026-12-26T18:01:37Z"
+fingerprint: "sha256:1296a2ed333b7d56394b615ea0b942ec6e38cefa74fd1607ca6a6779975c1bc0"
 ---
 
 # Rename the other spellings and the file name
@@ -38,4 +38,5 @@ Renaming UserAccount leaves user_account, UserAccountId and the file user_accoun
 
 ## History
 
+- J83537NCFXJB 2026-12-26T18:01:37Z claude: Edited blockers
 - 3DPH592ZN0B1 2026-12-26T11:18:16Z claude: Created

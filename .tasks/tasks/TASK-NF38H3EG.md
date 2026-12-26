@@ -9,14 +9,14 @@ sprint: null
 status: todo
 priority: P3
 assignee: null
-blocked_by: [TASK-NMTA2RQE]
+blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "X3STPW321YZ5"
+revision: "XRA99GZFND39"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:22:02Z"
-fingerprint: "sha256:9b916a91e415c1615589360ae506ca4beb627cd7c701f8678962a2fdebe27d17"
+updated: "2026-12-26T18:01:37Z"
+fingerprint: "sha256:babb43220211c3f4c85afdec6050ae2a630741bb6ec7bd2b40d8a08a8f96fc79"
 ---
 
 # Take back the last apply
@@ -42,6 +42,7 @@ Backups are deleted after a successful apply, and git checkout would also discar
 
 ## History
 
+- XRA99GZFND39 2026-12-26T18:01:37Z claude: Edited blockers
 - X3STPW321YZ5 2026-12-26T11:22:02Z claude: Added note
 - 5QP2RT1YY3KM 2026-12-26T11:22:02Z claude: Added AC-4
 - A16WKT8VQGXF 2026-12-26T11:22:02Z claude: Added AC-3

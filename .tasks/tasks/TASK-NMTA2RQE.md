@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NMTA2RQE
 story: STORY-ATQG10EF
 sprint: null
-status: in_progress
+status: cancelled
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "EHGWYMWKY7SN"
+revision: "9FGBBT7EGAEA"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:49:42Z"
-fingerprint: "sha256:96f9e90fdb7e13a4a42afeafb3096f88f34f072716718b0ede099e6878dca08a"
+updated: "2026-12-26T18:01:36Z"
+fingerprint: "sha256:1b780468a98a42a15061af9e75b8b16709a0dc1041bbd7a006395a7faf272147"
 ---
 
 # Recover the whole apply, not one file at a time
@@ -46,6 +46,7 @@ After a crash between two files, --recover keeps the new first file and the old 
 
 ## History
 
+- 9FGBBT7EGAEA 2026-12-26T18:01:36Z claude: Moved in_progress -> cancelled: The owner decided on 2026-12-26 to drop recovery from recast: more than 1600 applies in the session logs, and none was ever recovered. It costs too much for that. The journal was never on main.
 - EHGWYMWKY7SN 2026-12-26T15:49:42Z recast-build: Moved todo -> in_progress
 - V9JA8156ZVPP 2026-12-26T15:37:33Z claude: Added AC-8
 - 6ZJJV004APFJ 2026-12-26T15:37:33Z claude: Added AC-7

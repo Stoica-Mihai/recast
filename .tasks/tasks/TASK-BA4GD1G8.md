@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "Y4X2EFPERJAD"
+revision: "5QP6X08JS3ZM"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:18:16Z"
-fingerprint: "sha256:e2a8ca7d442a66d46a0d583f02f1a817db9917e13e4135cb23387697bf3ca7ee"
+updated: "2026-12-26T18:01:40Z"
+fingerprint: "sha256:1f1734c250359966710d0c7bc7ea2014ff1178c28da27cbfc56f744f7b21087a"
 ---
 
 # Limit the MCP server to a folder
@@ -29,7 +29,7 @@ The server changed a file outside its working directory when given an absolute p
 
 ## Acceptance criteria
 
-- [ ] AC-1: With an allowed root set, every tool refuses a path outside it before reading. This covers an absolute path, one with .., a symlink that leads out, a batch scope, a script file and recast_recover.
+- [ ] AC-1: With an allowed root set, every tool refuses a path outside it before reading. This covers an absolute path, one with .., a symlink that leads out, a batch scope and a script file.
 
 ## Removed criteria
 
@@ -37,4 +37,5 @@ The server changed a file outside its working directory when given an absolute p
 
 ## History
 
+- 5QP6X08JS3ZM 2026-12-26T18:01:40Z claude: Edited AC-1
 - Y4X2EFPERJAD 2026-12-26T11:18:16Z claude: Created
