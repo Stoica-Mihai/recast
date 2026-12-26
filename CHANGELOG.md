@@ -86,6 +86,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   shown by its shortest spelling, and as the real file when the paths name
   both it and a symlink to it.
 
+- **A typed `.` after other paths is no longer dropped.**
+  `recast --rename Foo=Bar a b .` scanned only `a` and `b`. `--search` and
+  `--recover` did the same.
+
 ### Changed
 
 - **Breaking: a replacement that names a group the pattern does not have

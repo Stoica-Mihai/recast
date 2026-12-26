@@ -733,6 +733,35 @@ fn a_partly_overlapping_claim_names_both_rules_and_what_each_would_write() {
 }
 
 #[test]
+fn a_typed_dot_after_other_paths_scans_the_whole_folder() {
+    let dir = fixture(&[("a/1.txt", "Foo\n"), ("b/2.txt", "Foo\n"), ("c.txt", "Foo\n")]);
+    for (paths, files) in [
+        (&["a", "b", "."][..], 3),
+        (&["a", "b", "./"][..], 3),
+        (&["a", "."][..], 3),
+        (&["."][..], 3),
+        (&[][..], 3),
+        (&["a", "b"][..], 2),
+        (&["a"][..], 1),
+    ] {
+        recast()
+            .current_dir(dir.path())
+            .args(["--rename", "Foo=Bar"])
+            .args(paths)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(format!("across {files} scanned")));
+        recast()
+            .current_dir(dir.path())
+            .args(["--search", "Foo"])
+            .args(paths)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(format!("{files} files scanned")));
+    }
+}
+
+#[test]
 fn recover_accepts_overlapping_paths() {
     let dir =
         fixture(&[("src/.a.txt.recast.bak.3", "old\n"), ("src/.a.txt.recast.bak.7", "new\n")]);

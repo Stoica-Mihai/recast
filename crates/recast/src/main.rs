@@ -132,7 +132,6 @@ pub(crate) struct Cli {
 
     /// Paths or globs to scan. Defaults to the current directory if omitted.
     /// .gitignore respected by default.
-    #[arg(default_values_t = [".".to_owned()])]
     paths: Vec<String>,
 
     #[command(flatten)]
@@ -319,7 +318,15 @@ impl Cli {
     }
 
     fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
-        self.paths.iter().map(PathBuf::from).collect()
+        self.typed_paths([])
+    }
+
+    /// The positionals in `before`, then PATHS. The current directory if
+    /// none of them was typed.
+    fn typed_paths<const N: usize>(&self, before: [&Option<String>; N]) -> Vec<PathBuf> {
+        let paths: Vec<PathBuf> =
+            before.into_iter().flatten().chain(&self.paths).map(PathBuf::from).collect();
+        if paths.is_empty() { vec![PathBuf::from(".")] } else { paths }
     }
 
     /// Split each `--rename OLD=NEW` on its first `=`, so a `=` may
@@ -339,46 +346,15 @@ impl Cli {
     /// so `pattern` gets the regex and `replacement` gets the first path.
     /// Fold `replacement` (and any further `paths`) back into a path list.
     fn search_paths(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = Vec::new();
-        if let Some(p) = self.replacement.as_deref() {
-            paths.push(PathBuf::from(p));
-        }
-        for p in &self.paths {
-            if p != "." || paths.is_empty() {
-                paths.push(PathBuf::from(p));
-            }
-        }
-        if paths.is_empty() {
-            paths.push(PathBuf::from("."));
-        }
-        paths
+        self.typed_paths([&self.replacement])
     }
 
-    /// `--recover` accepts any number of paths as positionals. Clap binds
-    /// them to the `pattern` and `replacement` slots first (both
-    /// `Option`), so fold those back into the path list and drop the
-    /// trailing `"."` default-value sentinel if it was tacked on after
-    /// real positionals.
     /// Every positional argument treated as a path. Modes that take no
     /// PATTERN / REPLACEMENT (`--recover`, `--rename`) still have those
     /// two clap slots in front of `paths`, so a bare `recast --recover
-    /// src/` lands `src/` in `pattern`. Pull all three back together and
-    /// drop the trailing `.` default when it was not typed.
+    /// src/` lands `src/` in `pattern`. Pull all three back together.
     fn positional_paths(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = Vec::new();
-        if let Some(p) = self.pattern.as_deref() {
-            paths.push(PathBuf::from(p));
-        }
-        if let Some(p) = self.replacement.as_deref() {
-            paths.push(PathBuf::from(p));
-        }
-        for p in &self.paths {
-            paths.push(PathBuf::from(p));
-        }
-        if paths.len() > 1 && paths.last().map(|p| p.as_os_str() == ".").unwrap_or(false) {
-            paths.pop();
-        }
-        paths
+        self.typed_paths([&self.pattern, &self.replacement])
     }
 }
 
