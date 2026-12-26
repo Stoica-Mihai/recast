@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-5REN2DVQ
 story: STORY-TRZS02RT
 sprint: null
-status: in_progress
+status: review
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "5RP084S7CFRZ"
+revision: "A7BY2ZHT51X4"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T11:28:03Z"
-fingerprint: "sha256:f462396b780af603705c37d506aa74e028a13fb5c06b779d74cc222fb413c3d6"
+updated: "2026-12-26T11:34:08Z"
+fingerprint: "sha256:edd5fa829f859b3ec74eb8cd4c522f09c647725eed6e0f79cd1cf2e6a43b6bfd"
 ---
 
 # Give the full check one command with a time limit
@@ -29,15 +29,29 @@ The full check is five separate cargo commands, none has a time limit, and the t
 
 ## Acceptance criteria
 
-- [ ] AC-1: just check runs formatting, clippy, every test, the docs and cargo deny, and stops itself at a time limit. just test-only FILTER does the same for some of the tests. A planted hanging test is stopped.
-- [ ] AC-2: CI runs the same recipes, and rust-toolchain.toml pins the toolchain for both.
+- [x] AC-1: just check runs formatting, clippy, every test, the docs and cargo deny, and stops itself at a time limit. just test-only FILTER does the same for some of the tests. A planted hanging test is stopped.
+  - Evidence: recast-build 2026-12-26T11:34:08Z
+<!-- task:evidence:start -->
+Commit b323a6c. just check runs fmt, clippy, test, doc and deny, each under scripts/time-limit.sh (1200 seconds; just test-only 300). just check on b323a6c: exit 0, 375 tests passed, 0 failed; the tree was clean except for the untracked fuzz/Cargo.lock. A planted test that starts sleep 4243 and waits for it: just limit=20 check gave exit 124 after 20s with "time limit: stopped after 20 seconds: cargo test --workspace --all-features --no-fail-fast", just test_only_limit=15 test-only planted_hang gave exit 124 after 15s with the same kind of message, and ps showed no test process and no sleep left either time. The plant is removed. A command that ignores TERM is killed after 5 more seconds, and Ctrl-C and TERM stop the group too. The same trials, except Ctrl-C, passed on bash 3.2.57 in a container. Filters "a b", "it's", "say \"x\"" and "$HOME *" reach cargo unchanged.
+<!-- task:evidence:end -->
+- [x] AC-2: CI runs the same recipes, and rust-toolchain.toml pins the toolchain for both.
+  - Evidence: recast-build 2026-12-26T11:34:08Z
+<!-- task:evidence:start -->
+Commit b323a6c. ci.yml runs just fmt, clippy, test, doc and deny; the deny job moved there from audit.yml. rust-toolchain.toml pins 1.101.0, which curl https://static.rust-lang.org/dist/channel-rust-stable.toml gives as the version of pkg.rust, dated 2026-12-24. rustup show active-toolchain names the file as the reason, and it wins over rustup default. In fuzz/, cargo --version gives 1.101.0, and nightly with RUSTUP_TOOLCHAIN=nightly, which fuzz.yml now sets. actionlint reports only one quoting hint, in a line of fuzz.yml this did not change. The workflows themselves have not run yet: they need a push.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
 ## Notes
 
+- 2026-12-26T11:34:08Z recast-build: AGENTS.md is not changed yet: it is the rules file for agents, so its owner is asked first. It still lists the five commands and names this task under "Where the shared rules do not hold".
+
 ## History
 
+- A7BY2ZHT51X4 2026-12-26T11:34:08Z recast-build: Moved in_progress -> review
+- DCP52NY540JC 2026-12-26T11:34:08Z recast-build: Added note
+- WHZF8NBR5118 2026-12-26T11:34:08Z recast-build: Checked AC-2
+- EH8DJ3827YDH 2026-12-26T11:34:08Z recast-build: Checked AC-1
 - 5RP084S7CFRZ 2026-12-26T11:28:03Z recast-build: Moved todo -> in_progress
 - FH6BS997HCPF 2026-12-26T11:28:03Z recast-build: Assigned to recast-build
 - KCBVA49982CT 2026-12-26T11:09:11Z claude: Created
