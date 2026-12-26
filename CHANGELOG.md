@@ -97,6 +97,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   and nothing used the original string any more. Keep the string you pass
   to `CompiledPattern::compile` if you need it.
 
+- **`recast-core` no longer depends on `tempfile`.** Only its tests use it.
+
 - **"atomic" → "rollback-capable" where the claim was unqualified.**
   `commit.rs` gives two-phase commit with rollback: on failure the tree
   is restored to the pre-image. It is not a filesystem transaction — a

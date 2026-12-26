@@ -22,7 +22,6 @@ regex.workspace = true
 ignore.workspace = true
 globset.workspace = true
 similar.workspace = true
-tempfile.workspace = true
 rayon.workspace = true
 fs2.workspace = true
 sha2.workspace = true

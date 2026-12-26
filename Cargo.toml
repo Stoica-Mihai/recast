@@ -18,7 +18,6 @@ version = "0.2.0"
 publish = true
 repository = "https://github.com/Stoica-Mihai/recast"
 homepage = "https://stoica-mihai.github.io/recast/"
-readme = "README.md"
 
 [workspace.dependencies]
 anyhow = "1"
