@@ -40,12 +40,8 @@ jobs:
       - run: just clippy
 
   test:
-    name: test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: test
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain
@@ -54,8 +50,6 @@ jobs:
         with:
           tool: just
       - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.os }}
       - run: just test
 
   features:

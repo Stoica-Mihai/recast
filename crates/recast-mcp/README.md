@@ -19,17 +19,17 @@ client and engine.
 cargo install recast-mcp
 ```
 
-Pre-built binaries for Linux (x86_64 / aarch64, gnu + musl) and macOS
-(x86_64 / aarch64) are also attached to each
-[GitHub release](https://github.com/Stoica-Mihai/recast/releases).
+Pre-built binaries for Linux (x86_64 / aarch64, gnu + musl) are also
+attached to each
+[GitHub release](https://github.com/Stoica-Mihai/recast/releases). Only
+Linux is supported.
 
 ## Configure your MCP client
 
 The server speaks JSON-RPC over stdio. Add one entry to your client's
 MCP config.
 
-**Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`
-on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+**Claude Desktop** (`claude_desktop_config.json`):
 
 ```json
 {

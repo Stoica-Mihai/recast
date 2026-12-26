@@ -55,8 +55,8 @@ Download the matching artifact for your platform from
 |-------------------|----------------------------------------------------------|
 | Linux x86_64      | `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`  |
 | Linux aarch64     | `aarch64-unknown-linux-gnu`, `aarch64-unknown-linux-musl`|
-| macOS x86_64      | `x86_64-apple-darwin`                                    |
-| macOS Apple Silicon | `aarch64-apple-darwin`                                 |
+
+Only Linux is supported. macOS is not built or tested since 0.3.0.
 
 The `musl` builds are statically linked — drop into an Alpine container
 or distroless image without a glibc dependency.
@@ -376,7 +376,7 @@ just check    # formatting, lints, tests, feature sets, docs and dependency poli
 ```
 
 `just check` needs [`just`](https://just.systems) and `cargo-deny`. CI runs
-the same recipes, with the tests on Linux and macOS. Property tests feed random
+the same recipes on Linux. Property tests feed random
 input to patterns, replacements, scripts, structural queries and the syntax
 guard.
 

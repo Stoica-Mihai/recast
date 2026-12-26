@@ -174,7 +174,7 @@ Everything below is this repository's own.
   documented, such as `--force`, which the server leaves out.
 - **The engine's messages name no flag and no tool argument.** It returns a `Remedy`, and each front
   end spells it. `core_messages_never_name_a_front_end_flag` holds it.
-- **Linux and macOS only.** Nothing is written for Windows.
+- **Linux only.** Nothing is written, built or tested for macOS or Windows.
 - **Before 1.0, flags and output may change.** A change that breaks a caller is marked in
   `CHANGELOG.md`.
 

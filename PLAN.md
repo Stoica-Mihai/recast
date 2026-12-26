@@ -450,11 +450,10 @@ Subject ≤ 72 chars. Body explains *why*, not *what*.
 - **Concurrency model.** `rayon` parallel iteration over files is the
   obvious default. Reconsider if a future watch mode wants async.
 - **Binary distribution.** Plain `cargo install`, plus pre-built
-  binaries for Linux (x86_64/aarch64, glibc + musl) and macOS
-  (x86_64/aarch64) from GitHub Releases. Windows is not a
-  supported target — unix-only APIs (parent-dir fsync,
-  permission-preserving stage) are used unconditionally. Optional
-  Homebrew tap once stable.
+  binaries for Linux (x86_64/aarch64, glibc + musl) from GitHub
+  Releases. macOS is not built or tested. Windows cannot work:
+  unix-only APIs (parent-dir fsync, permission-preserving stage) are
+  used unconditionally.
 
 ## 11. Naming context
 

@@ -19,6 +19,7 @@ inside `.git`.
 
 What can break a caller, each under "Removed" or "Changed" below:
 
+- There are no programs for macOS any more.
 - `--recover` and `recast_recover` are gone.
 - A replacement that names an unknown group is refused, such as `$1_new`.
 - The MCP server refuses missing and unknown arguments.
@@ -264,6 +265,10 @@ What can break a caller, each under "Removed" or "Changed" below:
   replaces the whole matched node.
 
 ### Removed
+
+- **Breaking: macOS is no longer supported.** Releases hold programs for Linux
+  only, and nothing is tested on macOS. `cargo install` is not blocked there, and
+  0.2.0 is the last release with macOS programs.
 
 - **Breaking: `--recover`, the MCP tool `recast_recover` and
   `recast_core::recover_sweep` are gone.** An apply that fails still undoes
