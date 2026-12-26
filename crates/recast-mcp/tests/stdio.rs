@@ -264,6 +264,29 @@ fn an_apply_writes_through_the_transport() {
 }
 
 #[test]
+fn a_literal_replacement_keeps_its_dollar_signs_through_the_transport() {
+    let mut server = Server::start();
+    for replacement in ["$100", "$HOME/bin", "${panel.id}-icon", "$$"] {
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("a.txt");
+        fs::write(&target, "a cost b\n").unwrap();
+
+        let reply = server.call_tool(
+            "recast_apply",
+            json!({
+                "pattern": "cost",
+                "replacement": replacement,
+                "paths": [dir.path()],
+                "literal": true,
+            }),
+        );
+
+        assert!(reply.get("error").is_none(), "{reply}");
+        assert_eq!(fs::read_to_string(&target).unwrap(), format!("a {replacement} b\n"));
+    }
+}
+
+#[test]
 fn dependent_renames_stay_apart_through_the_transport() {
     let dir = TempDir::new().unwrap();
     let target = dir.path().join("c.rs");

@@ -50,6 +50,28 @@ fn rewrite_with_no_match_is_unchanged() {
 }
 
 #[test]
+fn a_literal_replacement_keeps_its_dollar_signs() {
+    let literal = PatternOptions { literal: true, ..Default::default() };
+    for replacement in ["$100", "$HOME/bin", "${panel.id}-icon", "$$", "$0", "$", "${1"] {
+        let p = CompiledPattern::compile("cost", replacement, &literal).unwrap();
+        assert_eq!(rewrite_text(&p, "a cost b").after, format!("a {replacement} b"));
+    }
+}
+
+#[test]
+fn a_replacement_that_is_not_literal_is_still_interpolated() {
+    let p = CompiledPattern::compile("(co)st", "$$${1}$0", &PatternOptions::default()).unwrap();
+    assert_eq!(rewrite_text(&p, "a cost b").after, "a $cocost b");
+}
+
+#[test]
+fn a_literal_replacement_combines_with_word_and_ignore_case() {
+    let opts = PatternOptions { literal: true, word: true, ignore_case: true, single_line: false };
+    let p = CompiledPattern::compile("cost", "$100", &opts).unwrap();
+    assert_eq!(rewrite_text(&p, "Cost costly COST").after, "$100 costly $100");
+}
+
+#[test]
 fn unified_diff_has_file_header_and_hunk() {
     let d = unified_diff("a.txt", "alpha\n", "beta\n");
     assert!(d.contains("--- a/a.txt"));

@@ -6,7 +6,7 @@
 //! the resulting probe string would re-match the pattern; if so, the
 //! rewrite is non-convergent and the planner will reject it.
 
-use regex::{Regex, RegexBuilder};
+use regex::{Captures, Regex, RegexBuilder};
 
 use crate::error::Result;
 
@@ -67,6 +67,16 @@ impl CompiledPattern {
 
     pub fn replacement(&self) -> &str {
         &self.replacement
+    }
+
+    /// Append the replacement text for one match to `dst`: as written in
+    /// literal mode, with capture references filled in otherwise.
+    pub(crate) fn expand(&self, caps: &Captures<'_>, dst: &mut String) {
+        if self.literal {
+            dst.push_str(&self.replacement);
+        } else {
+            caps.expand(&self.replacement, dst);
+        }
     }
 
     /// True when the pattern is convergent given its replacement: re-applying

@@ -43,7 +43,7 @@ recast [OPTIONS] <PATTERN> <REPLACEMENT> [PATHS]...
 
 | Flag                  | Effect                                              |
 |-----------------------|-----------------------------------------------------|
-| `-L`, `--literal`     | Treat pattern + replacement as literal text         |
+| `-L`, `--literal`     | Treat pattern + replacement as literal text; `$` in the replacement is an ordinary character |
 | `-w`, `--word`        | Whole words only, same semantics as `rg --word-regexp`. Rejected with `--lang` |
 | `--rename OLD=NEW`    | Whole-word literal rename, repeatable, all in one pass. See [Rename mode](./rename-mode.md) |
 | `-i`, `--ignore-case` | Case-insensitive                                    |

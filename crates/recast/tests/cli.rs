@@ -838,6 +838,44 @@ fn rename_conflicts_with_other_pattern_modes() {
 }
 
 #[test]
+fn literal_flag_writes_dollar_signs_unchanged() {
+    for replacement in ["$100", "$HOME/bin", "${panel.id}-icon", "$$"] {
+        let dir = fixture(&[("a.txt", "a cost b\n"), ("b.txt", "cost\n")]);
+        recast()
+            .arg("--apply")
+            .arg("--literal")
+            .arg("cost")
+            .arg(replacement)
+            .arg(dir.path())
+            .assert()
+            .success();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            format!("a {replacement} b\n")
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("b.txt")).unwrap(),
+            format!("{replacement}\n")
+        );
+    }
+}
+
+#[test]
+fn literal_flag_writes_dollar_signs_unchanged_on_stdin() {
+    for replacement in ["$100", "$HOME/bin", "${panel.id}-icon", "$$"] {
+        recast()
+            .arg("--stdin")
+            .arg("--literal")
+            .arg("cost")
+            .arg(replacement)
+            .write_stdin("a cost b\n")
+            .assert()
+            .success()
+            .stdout(format!("a {replacement} b\n"));
+    }
+}
+
+#[test]
 fn word_flag_rewrites_only_whole_words() {
     let dir = fixture(&[("a.txt", "foo foobar barfoo foo\n")]);
     recast().arg("--apply").arg("--word").arg("foo").arg("X").arg(dir.path()).assert().success();

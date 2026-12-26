@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc cf382b01d3ebe4c70b997f9569565e42524a8b248eee307553e4810ebf8c25c5 # shrinks to s = ""
+cc 0de6163e80e7b42cd6c6ce742609c5b6621ee489d6c5eca37df0e4d959cfdda4 # shrinks to pattern = "¡", replacement = "$A", ignore_case = false, word = false

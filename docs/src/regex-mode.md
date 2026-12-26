@@ -16,7 +16,8 @@ recast 'fn (\w+)_old\b' 'fn ${1}_new' src/
 ```
 
 `$1`, `${name}` interpolated. To treat the pattern and replacement as
-literal text, pass `--literal` (`-L`).
+literal text, pass `--literal` (`-L`). A `$` in the replacement is then an
+ordinary character, so `$100` is written as `$100`.
 
 ## Whole words
 

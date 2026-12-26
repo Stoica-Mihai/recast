@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-75R9AM0A
 story: STORY-V9G6WWPB
 sprint: null
-status: todo
+status: in_progress
 priority: P0
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "2RJ7HTGPX9AS"
+revision: "TQZAJB93A1PA"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:6caf3a54a1e94abe890f1c2224e2286af396e71d79896dc884f4316cc6a378f0"
+updated: "2026-12-26T11:14:45Z"
+fingerprint: "sha256:f9e8e5a653c7caf425f396aef749a443eec092c98d0f14e4a1db76f42169f2b8"
 ---
 
 # Keep dollar signs in a --literal replacement
@@ -38,4 +38,6 @@ rewrite_text always expands the replacement as a template, so with --literal a r
 
 ## History
 
+- TQZAJB93A1PA 2026-12-26T11:14:45Z recast-build: Moved todo -> in_progress
+- 3NECJ926SYPE 2026-12-26T11:14:44Z recast-build: Assigned to recast-build
 - 2RJ7HTGPX9AS 2026-12-26T11:08:12Z claude: Created

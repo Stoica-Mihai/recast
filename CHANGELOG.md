@@ -68,6 +68,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `malformed_plan_digest`; both carry empty `remedies`, because no
   argument makes a stale approval valid — you re-preview.
 
+### Fixed
+
+- **`--literal` keeps dollar signs in the replacement.** The replacement
+  was still read as a template, so `$100` or `${panel.id}-icon` lost text
+  and the run exited 0. It is now written exactly as given, through the
+  CLI, `--stdin` and the MCP `literal` argument. A preview approved
+  before this fix has to be previewed again, because the same command can
+  now write different text.
+
 ### Changed
 
 - **"atomic" → "rollback-capable" where the claim was unqualified.**

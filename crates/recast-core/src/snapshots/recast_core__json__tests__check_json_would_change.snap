@@ -3,4 +3,4 @@ source: crates/recast-core/src/json_tests.rs
 assertion_line: 77
 expression: from_check(&changes_plan()).to_line().unwrap()
 ---
-{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"304ad460a0b0e9c242c366ea4054c262491a15ff7e472c60e1913cec0ceb5b4e","files_would_change":2}
+{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"642abeaa3bd208b0b61d5de2ac5fc8f098c2824766f298753a7998e0c38e0d5e","files_would_change":2}

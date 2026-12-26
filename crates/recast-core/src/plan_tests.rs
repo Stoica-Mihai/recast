@@ -28,6 +28,19 @@ fn plan_collects_changes_across_files() {
 }
 
 #[test]
+fn a_literal_replacement_that_repeats_a_dollar_pattern_is_non_convergent() {
+    let dir = fixture(&[("a.txt", "pay $1 now\n")]);
+    let mut opts = PlanOptions::default();
+    opts.pattern_options.literal = true;
+
+    let err = plan_rewrite("$1", "$1$1", &[dir.path()], &opts).unwrap_err();
+    assert!(matches!(err, Error::NonConvergentReplacement { extra: 2, .. }), "{err:?}");
+
+    let plan = plan_rewrite("$1", "$2", &[dir.path()], &opts).unwrap();
+    assert_eq!(plan.changes[0].after, "pay $2 now\n");
+}
+
+#[test]
 fn plan_zero_matches_violates_default_guard() {
     let dir = fixture(&[("a.txt", "unrelated\n")]);
     let err = plan_rewrite("Zzz", "Q", &[dir.path()], &PlanOptions::default()).unwrap_err();

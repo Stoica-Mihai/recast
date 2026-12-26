@@ -47,6 +47,20 @@ proptest! {
     }
 
     #[test]
+    fn a_literal_replacement_appears_verbatim_in_the_output(
+        pattern in ".{1,16}",
+        replacement in r"[$\{\}a-c0-2_. \PC]{0,16}",
+        ignore_case in any::<bool>(),
+        word in any::<bool>(),
+    ) {
+        let opts = PatternOptions { literal: true, ignore_case, word, ..Default::default() };
+        let compiled = CompiledPattern::compile(&pattern, &replacement, &opts).unwrap();
+        let outcome = rewrite_text(&compiled, &pattern);
+        prop_assert_eq!(outcome.matches, 1);
+        prop_assert_eq!(outcome.after, replacement);
+    }
+
+    #[test]
     fn label_for_path_never_panics_and_never_yields_curdir_prefix(
         s in proptest::string::string_regex("[./a-zA-Z0-9_-]{0,64}").unwrap(),
     ) {

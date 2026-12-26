@@ -28,16 +28,15 @@ pub struct RewriteOutcome {
 
 /// Apply `pattern` to `before` and return the rewrite outcome. Counts
 /// matches and produces the new text in a single pass via
-/// `regex::replace_all` with an `expand`-driven closure.
+/// `regex::replace_all`.
 pub fn rewrite_text(pattern: &CompiledPattern, before: &str) -> RewriteOutcome {
     let regex = pattern.regex();
-    let template = pattern.replacement();
     let mut matches = 0usize;
     let after = regex
         .replace_all(before, |caps: &regex::Captures<'_>| {
             matches += 1;
             let mut dst = String::new();
-            caps.expand(template, &mut dst);
+            pattern.expand(caps, &mut dst);
             dst
         })
         .into_owned();
