@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "09AG10VCSDSK"
+revision: "AGJ0S5YA3EGE"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:30:58Z"
-fingerprint: "sha256:179f9f153b16e4c655404d23fe9bc26a0dd0dfe99e7b79cf4d08a96c2c0223a3"
+updated: "2026-12-26T15:32:12Z"
+fingerprint: "sha256:5327e3476bd63e51955e7772b1ddc884e3087ca1d6de0c63aadfa1334f7a43a7"
 ---
 
 # Make the audit and fuzz jobs worth reading
@@ -39,9 +39,11 @@ The audit job fails because it may not open an issue, so one unmaintained depend
 
 - 2026-12-26T11:18:19Z claude: Last fuzz run: out of memory after five million inputs, with one call site holding 96 percent of live memory over 8.8 million allocations. It looks like a leak; the cause was not isolated. fuzz/Cargo.lock exists untracked and belongs with this task.
 - 2026-12-26T11:30:58Z claude: cargo install --locked warns that pin-project-lite 0.2.17 in Cargo.lock is yanked. Update it with this task.
+- 2026-12-26T15:32:12Z claude: The audit job ran again on c0e48eb and failed: it reports RUSTSEC-2026-0462 in rmcp, which deny.toml ignores with a reason, because audit-check does not read deny.toml. For AC-1 the exceptions have to have one home that both checks read, or the job runs cargo deny instead.
 
 ## History
 
+- AGJ0S5YA3EGE 2026-12-26T15:32:12Z claude: Added note
 - 09AG10VCSDSK 2026-12-26T11:30:58Z claude: Added note
 - KW4K9TSTYHKJ 2026-12-26T11:18:19Z claude: Added note
 - ESTEAC87YXVR 2026-12-26T11:08:12Z claude: Created
