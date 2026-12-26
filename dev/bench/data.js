@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798310620564,
+  "lastUpdate": 1798311377924,
   "repoUrl": "https://github.com/Stoica-Mihai/recast",
   "entries": {
     "recast-core engine benches": [
@@ -2339,6 +2339,84 @@ window.BENCHMARK_DATA = {
             "name": "plan_structural_rewrite/500_files",
             "value": 10903818,
             "range": "± 262102",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "committer": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "distinct": true,
+          "id": "2b044ff07d979ccab052741c0710756e8c0b3f9c",
+          "message": "chore(board): accept the short descriptions, file two quiet failures",
+          "timestamp": "2026-12-26T20:53:53+02:00",
+          "tree_id": "09e3abe953e980ea302b033eb596473091d29b9d",
+          "url": "https://github.com/Stoica-Mihai/recast/commit/2b044ff07d979ccab052741c0710756e8c0b3f9c"
+        },
+        "date": 1798311377358,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "pattern_compile_simple",
+            "value": 1288,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "pattern_compile_complex",
+            "value": 395371,
+            "range": "± 31228",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/10_files",
+            "value": 1571027,
+            "range": "± 108780",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/100_files",
+            "value": 1884833,
+            "range": "± 48583",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/500_files",
+            "value": 4542804,
+            "range": "± 109477",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "structural_rewrite_rename_one_identifier",
+            "value": 1960465,
+            "range": "± 21102",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/10_files",
+            "value": 2620448,
+            "range": "± 82822",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/100_files",
+            "value": 3200711,
+            "range": "± 60523",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/500_files",
+            "value": 6634453,
+            "range": "± 153472",
             "unit": "ns/iter"
           }
         ]
