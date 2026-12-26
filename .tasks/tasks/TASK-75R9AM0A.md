@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-75R9AM0A
 story: STORY-V9G6WWPB
 sprint: null
-status: in_progress
+status: review
 priority: P0
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "TQZAJB93A1PA"
+revision: "NZARWZE06D9W"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:14:45Z"
-fingerprint: "sha256:f9e8e5a653c7caf425f396aef749a443eec092c98d0f14e4a1db76f42169f2b8"
+updated: "2026-12-26T11:21:40Z"
+fingerprint: "sha256:1e10b1086d8dee0644666716fb957659165eb97eae66283d9715b817eed1fe6c"
 ---
 
 # Keep dollar signs in a --literal replacement
@@ -29,8 +29,16 @@ rewrite_text always expands the replacement as a template, so with --literal a r
 
 ## Acceptance criteria
 
-- [ ] AC-1: With --literal, the replacements $100, $HOME/bin, ${panel.id}-icon and $$ are written unchanged, through the CLI, --stdin and recast_apply.
-- [ ] AC-2: A property test shows that any literal replacement appears verbatim in the output, and it fails on the code before the fix.
+- [x] AC-1: With --literal, the replacements $100, $HOME/bin, ${panel.id}-icon and $$ are written unchanged, through the CLI, --stdin and recast_apply.
+  - Evidence: recast-build 2026-12-26T11:21:40Z
+<!-- task:evidence:start -->
+Commit 94b1eba. Tests literal_flag_writes_dollar_signs_unchanged, literal_flag_writes_dollar_signs_unchanged_on_stdin (CLI) and a_literal_replacement_keeps_its_dollar_signs_through_the_transport (recast_apply over stdio), each with $100, $HOME/bin, ${panel.id}-icon and $$. Before the fix all three failed, for example left: "a  b\n", right: "a $100 b\n". All 358 tests pass on 94b1eba alone. Full check on c815acc: fmt, clippy, test, doc and deny all exit 0, 375 tests passed, 0 failed; the tree was clean except for the untracked fuzz/Cargo.lock.
+<!-- task:evidence:end -->
+- [x] AC-2: A property test shows that any literal replacement appears verbatim in the output, and it fails on the code before the fix.
+  - Evidence: recast-build 2026-12-26T11:21:40Z
+<!-- task:evidence:start -->
+Commit 94b1eba. Property test a_literal_replacement_appears_verbatim_in_the_output. Before the fix it failed with left: "", right: "$A", minimal input replacement = "$A"; that case is saved in proptest-regressions. It passes after the fix.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -38,6 +46,9 @@ rewrite_text always expands the replacement as a template, so with --literal a r
 
 ## History
 
+- NZARWZE06D9W 2026-12-26T11:21:40Z recast-build: Moved in_progress -> review
+- Z7GTN3XC35M1 2026-12-26T11:21:40Z recast-build: Checked AC-2
+- TBZR7975CY9E 2026-12-26T11:21:40Z recast-build: Checked AC-1
 - TQZAJB93A1PA 2026-12-26T11:14:45Z recast-build: Moved todo -> in_progress
 - 3NECJ926SYPE 2026-12-26T11:14:44Z recast-build: Assigned to recast-build
 - 2RJ7HTGPX9AS 2026-12-26T11:08:12Z claude: Created

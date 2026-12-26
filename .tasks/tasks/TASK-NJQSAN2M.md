@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NJQSAN2M
 story: STORY-V9G6WWPB
 sprint: null
-status: in_progress
+status: review
 priority: P0
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "31CTRAQX6096"
+revision: "QP82ZGMZYJZ7"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:15:51Z"
-fingerprint: "sha256:258ac0999e8fc9ceb1fce3ef8d25379fc57e2c8ac5c41f1ec3845de6e0d2a3d8"
+updated: "2026-12-26T11:21:40Z"
+fingerprint: "sha256:445300ceaac62ad6d300cbf87f33277ec522fcb712a67a6a18c463bb3c541bc1"
 ---
 
 # Refuse a replacement that names a group the pattern does not have
@@ -29,9 +29,21 @@ The regex crate reads $1_new as a group named 1_new and expands it to nothing, s
 
 ## Acceptance criteria
 
-- [ ] AC-1: $1_new, $1mod, $name and $9 are refused before any write when the pattern has no such group. The message names the reference, and for $1_new it suggests ${1}_new.
-- [ ] AC-2: Expansion and the convergence probe use one parsed template. ${1}_new, a named group and $$ keep working.
-- [ ] AC-3: The refusal has its own error type in JSON and over MCP.
+- [x] AC-1: $1_new, $1mod, $name and $9 are refused before any write when the pattern has no such group. The message names the reference, and for $1_new it suggests ${1}_new.
+  - Evidence: recast-build 2026-12-26T11:21:40Z
+<!-- task:evidence:start -->
+Commit c815acc. CLI test a_reference_to_a_missing_group_is_refused_before_any_write runs --apply over several files with $1_new, $1mod, $name and $9, checks exit 3, the message and that the files are unchanged; before the fix it failed with "Unexpected return code, failed var == 3". Message for $1_new: "the replacement refers to `$1_new`, but the pattern has no such group; write `${1}_new` for a group followed by text, or `$$` for a dollar sign". Unit tests: a_reference_to_a_group_the_pattern_does_not_have_is_refused, the_refusal_suggests_braces_where_a_group_runs_into_text. Full check on c815acc: fmt, clippy, test, doc and deny all exit 0, 375 tests passed, 0 failed; the tree was clean except for the untracked fuzz/Cargo.lock.
+<!-- task:evidence:end -->
+- [x] AC-2: Expansion and the convergence probe use one parsed template. ${1}_new, a named group and $$ keep working.
+  - Evidence: recast-build 2026-12-26T11:21:40Z
+<!-- task:evidence:start -->
+Commit c815acc. replacement.rs parses once; expand and is_convergent both read the result, and replacement_probe is gone. Property test a_template_expands_as_the_regex_crate_expands_it compares with regex 1.12.3 replace_all. dollar_signs_in_a_template_are_read_as_the_regex_crate_documents covers ${1}_new, a named group and $$. a_named_reference_does_not_count_as_text_in_the_convergence_probe failed before the fix. Eight deliberate breaks of replacement.rs each failed at least one test; the unchanged control passed. One million matches on --stdin, median of 7: template 309 ms before, 307 ms after; same output.
+<!-- task:evidence:end -->
+- [x] AC-3: The refusal has its own error type in JSON and over MCP.
+  - Evidence: recast-build 2026-12-26T11:21:40Z
+<!-- task:evidence:start -->
+Commit c815acc. Error type unknown_group with empty remedies. Tests error_json_unknown_group (whole JSON line), a_reference_to_a_missing_group_has_its_own_json_error (CLI --json) and a_reference_to_a_missing_group_is_refused_over_the_wire (recast_preview and recast_apply over stdio, files unchanged, then ${1}_new applies). The last two failed before the fix.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -41,6 +53,10 @@ The regex crate reads $1_new as a group named 1_new and expands it to nothing, s
 
 ## History
 
+- QP82ZGMZYJZ7 2026-12-26T11:21:40Z recast-build: Moved in_progress -> review
+- A1P4J8YYT5FQ 2026-12-26T11:21:40Z recast-build: Checked AC-3
+- QE2MES5CNWZC 2026-12-26T11:21:40Z recast-build: Checked AC-2
+- PYGJNVYM0B5Y 2026-12-26T11:21:40Z recast-build: Checked AC-1
 - 31CTRAQX6096 2026-12-26T11:15:51Z recast-build: Moved todo -> in_progress
 - M3KE6R9F2JGZ 2026-12-26T11:15:50Z recast-build: Assigned to recast-build
 - 7WWD0FR1XPE1 2026-12-26T11:12:15Z claude: Added note
