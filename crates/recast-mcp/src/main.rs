@@ -5,6 +5,7 @@
 //! as a library — no subprocess hop, no CLI string assembly on the
 //! agent side, no version skew between client and engine.
 
+mod arguments;
 mod server;
 
 use anyhow::Result;

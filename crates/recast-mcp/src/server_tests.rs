@@ -12,6 +12,7 @@ use rmcp::handler::server::wrapper::Parameters;
 use tempfile::TempDir;
 
 use super::*;
+use crate::arguments::{MatchArgs, ScanArgs};
 
 fn server() -> RecastServer {
     RecastServer::new()
@@ -58,28 +59,11 @@ fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> Rew
         replacement: replacement.to_owned(),
         script_source: None,
         script_path: None,
-        paths: vec![path.to_string_lossy().into_owned()],
-        literal: false,
-        word: false,
-        ignore_case: false,
-        single_line: false,
-        hidden: false,
-        no_ignore: false,
-        follow_symlinks: false,
-        types: vec![],
-        types_not: vec![],
-        globs: vec![],
-        at_least: Some(1),
-        at_most: None,
+        paths: vec![path.to_path_buf()],
         allow_non_convergent: false,
-        expect: None,
-        allow_syntax_errors: false,
-        split_hard_links: false,
-        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
-        max_bytes: DEFAULT_MAX_BYTES,
-        max_files: DEFAULT_MAX_FILES,
-        max_scan: DEFAULT_MAX_SCAN,
-        strict: false,
+        matching: MatchArgs::default(),
+        scan: ScanArgs::default(),
+        write: WriteArgs::default(),
     }
 }
 
@@ -90,48 +74,20 @@ fn structural_args(path: &std::path::Path) -> StructuralArgs {
         ast_pattern: None,
         template: String::new(),
         include_leading_attrs: false,
-        paths: vec![path.to_string_lossy().into_owned()],
+        paths: vec![path.to_path_buf()],
         apply: false,
-        expect: None,
-        hidden: false,
-        no_ignore: false,
-        follow_symlinks: false,
-        types: vec![],
-        types_not: vec![],
-        globs: vec![],
-        at_least: Some(1),
-        at_most: None,
-        allow_syntax_errors: false,
-        split_hard_links: false,
-        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
-        max_bytes: DEFAULT_MAX_BYTES,
-        max_files: DEFAULT_MAX_FILES,
-        max_scan: DEFAULT_MAX_SCAN,
-        strict: false,
+        scan: ScanArgs::default(),
+        write: WriteArgs::default(),
     }
 }
 
 fn rename_args(pairs: &[(&str, &str)], path: &std::path::Path) -> RenameArgs {
     RenameArgs {
         renames: pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
-        paths: vec![path.to_string_lossy().into_owned()],
+        paths: vec![path.to_path_buf()],
         apply: false,
-        expect: None,
-        hidden: false,
-        no_ignore: false,
-        follow_symlinks: false,
-        types: vec![],
-        types_not: vec![],
-        globs: vec![],
-        at_least: Some(1),
-        at_most: None,
-        allow_syntax_errors: false,
-        split_hard_links: false,
-        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
-        max_bytes: DEFAULT_MAX_BYTES,
-        max_files: DEFAULT_MAX_FILES,
-        max_scan: DEFAULT_MAX_SCAN,
-        strict: false,
+        scan: ScanArgs::default(),
+        write: WriteArgs::default(),
     }
 }
 
@@ -264,7 +220,7 @@ async fn errors_carry_remedies_in_this_server_s_own_vocabulary() {
     fs::write(dir.path().join("a.txt"), "let x = Outcome;\n").unwrap();
 
     let mut args = rewrite_args("Outcome", "ReadOutcome", dir.path());
-    args.literal = true;
+    args.matching.literal = true;
     let err = server().recast_preview(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
 
@@ -281,7 +237,7 @@ async fn a_guard_violation_points_at_its_own_argument() {
     fs::write(dir.path().join("a.txt"), "old\n").unwrap();
 
     let mut args = rewrite_args("old", "x", dir.path());
-    args.at_least = Some(2);
+    args.scan.at_least = Some(2);
     let err = server().recast_preview(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["remedies"], serde_json::json!(["at_least"]), "{data}");
@@ -307,7 +263,7 @@ async fn apply_honours_the_digest_preview_returned() {
     assert_eq!(digest.len(), 64, "digest must be the full hash: {digest}");
 
     let mut args = rewrite_args("old", "new", dir.path());
-    args.expect = Some(digest);
+    args.write.expect = Some(digest);
     server().recast_apply(Parameters(args)).await.unwrap();
     assert_eq!(fs::read_to_string(&target).unwrap(), "new line\n");
 }
@@ -329,7 +285,7 @@ async fn apply_refuses_when_the_tree_moved_under_the_approval() {
     fs::write(dir.path().join("b.txt"), "old news\n").unwrap();
 
     let mut args = rewrite_args("old", "new", dir.path());
-    args.expect = Some(digest);
+    args.write.expect = Some(digest);
     let err = server().recast_apply(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["kind"], "plan_digest_mismatch", "{data}");
@@ -342,7 +298,7 @@ async fn an_abbreviated_digest_is_not_an_approval() {
     fs::write(dir.path().join("a.txt"), "old line\n").unwrap();
 
     let mut args = rewrite_args("old", "new", dir.path());
-    args.expect = Some("deadbeef".to_owned());
+    args.write.expect = Some("deadbeef".to_owned());
     let err = server().recast_apply(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["kind"], "malformed_plan_digest", "{data}");
@@ -365,7 +321,7 @@ async fn preview_returns_already_applied_when_at_least_zero() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("a.txt"), "no match here\n").unwrap();
     let mut args = rewrite_args("nonexistent", "x", dir.path());
-    args.at_least = Some(0);
+    args.scan.at_least = Some(0);
     let out = server().recast_preview(Parameters(args)).await.unwrap();
     let body = extract_text(out);
     assert!(body.contains("\"outcome\":\"already_applied\""), "expected already_applied: {body}");
@@ -376,7 +332,7 @@ async fn preview_surfaces_too_few_matches_when_at_least_exceeds_actual() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("a.txt"), "old\n").unwrap();
     let mut args = rewrite_args("old", "new", dir.path());
-    args.at_least = Some(5); // 1 actual match < 5 required
+    args.scan.at_least = Some(5); // 1 actual match < 5 required
     let err = server().recast_preview(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["kind"], "too_few_matches", "wrong kind: {data}");
@@ -471,23 +427,9 @@ fn search_args(pattern: &str, path: &std::path::Path) -> SearchArgs {
         lang: None,
         query: None,
         ast_pattern: None,
-        paths: vec![path.to_string_lossy().into_owned()],
-        literal: false,
-        word: false,
-        ignore_case: false,
-        single_line: false,
-        hidden: false,
-        no_ignore: false,
-        follow_symlinks: false,
-        types: vec![],
-        types_not: vec![],
-        globs: vec![],
-        at_least: Some(1),
-        at_most: None,
-        max_bytes: DEFAULT_MAX_BYTES,
-        max_files: DEFAULT_MAX_FILES,
-        max_scan: DEFAULT_MAX_SCAN,
-        strict: false,
+        paths: vec![path.to_path_buf()],
+        matching: MatchArgs::default(),
+        scan: ScanArgs::default(),
     }
 }
 
@@ -524,23 +466,9 @@ async fn search_tool_structural_surfaces_capture_name() {
         lang: Some("rust".to_owned()),
         query: None,
         ast_pattern: Some("fn $NAME() {}".to_owned()),
-        paths: vec![dir.path().to_string_lossy().into_owned()],
-        at_least: Some(1),
-        at_most: None,
-        literal: false,
-        word: false,
-        ignore_case: false,
-        single_line: false,
-        hidden: false,
-        no_ignore: false,
-        follow_symlinks: false,
-        types: vec![],
-        types_not: vec![],
-        globs: vec![],
-        max_bytes: DEFAULT_MAX_BYTES,
-        max_files: DEFAULT_MAX_FILES,
-        max_scan: DEFAULT_MAX_SCAN,
-        strict: false,
+        paths: vec![dir.path().to_path_buf()],
+        matching: MatchArgs::default(),
+        scan: ScanArgs::default(),
     };
     let out = server().recast_search(Parameters(args)).await.unwrap();
     let body = extract_text(out);

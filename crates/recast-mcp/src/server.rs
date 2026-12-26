@@ -17,8 +17,7 @@
 use std::path::PathBuf;
 
 use recast_core::{
-    Batch, BatchRule, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Language, PatternOptions, Plan,
-    PlanOptions, Remedy, RenameMap, ScriptRewriter, SearchOptions, WalkOptions,
+    Batch, BatchRule, Language, Plan, Remedy, RenameMap, ScriptRewriter, WorkspaceLock,
     acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json, plan_batch,
     plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
     plan_structural_search,
@@ -28,11 +27,9 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, Content, Implementation, ProtocolVersion, ServerCapabilities, ServerInfo,
 };
-use rmcp::schemars::JsonSchema;
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
-use serde::{Deserialize, Serialize};
 
-const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024;
+use crate::arguments::{BatchArgs, RenameArgs, RewriteArgs, SearchArgs, StructuralArgs, WriteArgs};
 
 /// Server handle. Stateless — every tool call constructs its own plan
 /// from the supplied arguments. `tool_router` is consumed by the
@@ -111,7 +108,7 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let report = finish(&plan_for(&args)?, false, None, args.max_diff_bytes)?;
+        let report = finish(&plan_for(&args)?, false, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -168,13 +165,8 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
-        // Lock BEFORE planning, as the CLI does. Planning first would
-        // let another recast rewrite the inputs between the read that
-        // built these post-images and the write that commits them.
-        let _lock =
-            acquire_workspace_lock_for_paths(&args.paths_as_pathbufs()).map_err(to_mcp_err)?;
-        let plan = plan_for(&args)?;
-        let report = finish(&plan, true, args.expect.as_deref(), args.max_diff_bytes)?;
+        let _lock = lock_to_write(true, &args.paths)?;
+        let report = finish(&plan_for(&args)?, true, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -235,8 +227,6 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<StructuralArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let opts = args.plan_options()?;
-        let paths = args.paths_as_pathbufs();
         let lang = Language::from_name(&args.lang).map_err(to_mcp_err)?;
         let query = match (&args.query, &args.ast_pattern) {
             (Some(_), Some(_)) => {
@@ -248,23 +238,17 @@ impl RecastServer {
                 return Err(invalid_args("one of `query` or `ast_pattern` is required"));
             }
         };
-        // Lock first when writing: planning first would let another
-        // recast move the inputs out from under these post-images.
-        let _lock = if args.apply {
-            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
-        } else {
-            None
-        };
+        let _lock = lock_to_write(args.apply, &args.paths)?;
         let plan = plan_structural_rewrite(
             lang,
             &query,
             &args.template,
-            &paths,
-            &opts,
+            &args.paths,
+            &args.write.plan_options(&args.scan),
             args.include_leading_attrs,
         )
         .map_err(to_mcp_err)?;
-        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+        let report = finish(&plan, args.apply, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -301,17 +285,13 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<RenameArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let map =
-            RenameMap::new(args.renames.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-                .map_err(to_mcp_err)?;
-        let paths = args.paths_as_pathbufs();
-        let _lock = if args.apply {
-            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
-        } else {
-            None
-        };
-        let plan = plan_rename(&map, &paths, &args.plan_options()).map_err(to_mcp_err)?;
-        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+        let map = RenameMap::new(args.renames.into_iter().collect()).map_err(to_mcp_err)?;
+        let _lock = lock_to_write(args.apply, &args.paths)?;
+        // A map checks itself for growth. The check of each file would refuse
+        // the swaps and chains that this tool is for.
+        let opts = args.write.plan_options(&args.scan);
+        let plan = plan_rename(&map, &args.paths, &opts).map_err(to_mcp_err)?;
+        let report = finish(&plan, args.apply, &args.write)?;
         Ok(CallToolResult::success(vec![report, Content::text(rerun_note(&map))]))
     }
 
@@ -348,23 +328,20 @@ impl RecastServer {
         Parameters(args): Parameters<BatchArgs>,
     ) -> Result<CallToolResult, McpError> {
         let mut rules = Vec::with_capacity(args.rewrites.len());
-        for (index, rule) in args.rewrites.iter().enumerate() {
-            let pairs = rule.rename.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-            let map = RenameMap::new(pairs)
+        for (index, rule) in args.rewrites.into_iter().enumerate() {
+            let map = RenameMap::new(rule.rename.into_iter().collect())
                 .map_err(|e| invalid_args(&format!("rule {} of the batch: {e}", index + 1)))?;
-            rules.push(BatchRule { paths: rule.paths.iter().map(PathBuf::from).collect(), map });
+            rules.push(BatchRule { paths: rule.paths, map });
         }
         let batch = Batch::new(rules).map_err(to_mcp_err)?;
 
         let paths: Vec<PathBuf> =
-            args.rewrites.iter().flat_map(|r| r.paths.iter().map(PathBuf::from)).collect();
-        let _lock = if args.apply {
-            Some(acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?)
-        } else {
-            None
-        };
-        let plan = plan_batch(&batch, &args.plan_options()).map_err(to_mcp_err)?;
-        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+            batch.rules().iter().flat_map(|rule| rule.paths.iter().cloned()).collect();
+        let _lock = lock_to_write(args.apply, &paths)?;
+        // The map of each rule has checked itself for growth.
+        let opts = args.write.plan_options(&args.scan);
+        let plan = plan_batch(&batch, &opts).map_err(to_mcp_err)?;
+        let report = finish(&plan, args.apply, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -404,7 +381,7 @@ impl RecastServer {
         Parameters(args): Parameters<SearchArgs>,
     ) -> Result<CallToolResult, McpError> {
         let opts = args.search_options();
-        let paths = args.paths_as_pathbufs();
+        let paths = &args.paths;
 
         let plan = match (&args.lang, &args.query, &args.ast_pattern, &args.pattern) {
             (Some(lang_name), query, ast_pattern, _) => {
@@ -423,10 +400,10 @@ impl RecastServer {
                         ));
                     }
                 };
-                plan_structural_search(lang, &query_str, &paths, &opts).map_err(to_mcp_err)?
+                plan_structural_search(lang, &query_str, paths, &opts).map_err(to_mcp_err)?
             }
             (None, _, _, Some(pattern)) => {
-                plan_search(pattern, &paths, &opts).map_err(to_mcp_err)?
+                plan_search(pattern, paths, &opts).map_err(to_mcp_err)?
             }
             (None, _, _, None) => {
                 return Err(invalid_args(
@@ -509,293 +486,13 @@ impl ServerHandler for RecastServer {
     }
 }
 
-/// Arguments shared by `recast_preview` and `recast_apply`.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-pub struct RewriteArgs {
-    /// Regex pattern to match, with lookaround. Multi-line by default; `.`
-    /// matches `\n`.
-    pub pattern: String,
-    /// Replacement template. `$1`, `${name}` interpolated unless
-    /// `literal: true`. Ignored when `script_source` or `script_path`
-    /// is set — pass `""` in that case.
-    #[serde(default)]
-    pub replacement: String,
-    /// Inline Rhai script source. Mutually exclusive with
-    /// `script_path`. When set, the script runs per regex match and
-    /// its return value is the replacement; `replacement` is ignored.
-    /// Script sees `captures` (array; index 0 is the full match) and
-    /// `whole` (full match alias).
-    #[serde(default)]
-    pub script_source: Option<String>,
-    /// Path to a Rhai script file. Mutually exclusive with
-    /// `script_source`. Same semantics — return value per match
-    /// becomes the replacement.
-    #[serde(default)]
-    pub script_path: Option<PathBuf>,
-    /// Paths or globs to scan. Defaults to `["."]` if omitted.
-    #[serde(default = "default_paths")]
-    pub paths: Vec<String>,
-    /// Treat pattern and replacement as literal strings (no regex metas).
-    #[serde(default)]
-    pub literal: bool,
-    /// Match whole words only, as `rg --word-regexp` does. Wraps the
-    /// pattern in half word boundaries, so a pattern whose own edges
-    /// aren't word characters stays matchable.
-    #[serde(default)]
-    pub word: bool,
-    /// Case-insensitive matching.
-    #[serde(default)]
-    pub ignore_case: bool,
-    /// Disable implicit `(?s)` so `.` no longer matches `\n`.
-    #[serde(default)]
-    pub single_line: bool,
-    /// Include hidden files in the walk. `.git`, `.hg`, `.jj` and `.svn`
-    /// stay out unless a path names something inside.
-    #[serde(default)]
-    pub hidden: bool,
-    /// Disable `.gitignore` filtering.
-    #[serde(default)]
-    pub no_ignore: bool,
-    /// Follow symlinks below the paths. Off by default for safety: a rewrite
-    /// changes the target, also outside the paths, and keeps the link. A
-    /// symlink that is itself a path is always followed.
-    #[serde(default)]
-    pub follow_symlinks: bool,
-    /// Ripgrep `--type` filter (e.g. `["rust", "ts"]`).
-    #[serde(default)]
-    pub types: Vec<String>,
-    /// Ripgrep `--type-not` filter.
-    #[serde(default)]
-    pub types_not: Vec<String>,
-    /// Ripgrep glob include/exclude (e.g. `["!vendor/**"]`), matched
-    /// relative to each of `paths`. A file named in `paths` is always
-    /// searched.
-    #[serde(default)]
-    pub globs: Vec<String>,
-    /// Require at least N total matches. Defaults to 1 — set to 0 to
-    /// allow zero-match runs explicitly.
-    #[serde(default = "default_at_least")]
-    pub at_least: Option<usize>,
-    /// Require at most N total matches. None = unbounded.
-    #[serde(default)]
-    pub at_most: Option<usize>,
-    /// Skip the convergence (idempotency) check.
-    #[serde(default)]
-    pub allow_non_convergent: bool,
-    /// The `digest` a previous `recast_preview` returned. When set,
-    /// apply refuses unless the tree still yields that exact plan — so
-    /// what lands is what was reviewed, not a fresh rescan. Full
-    /// 64-character digest; abbreviations are for reading.
-    #[serde(default)]
-    pub expect: Option<String>,
-    /// Skip the syntax-regression guard. By default a rewrite whose
-    /// output introduces new tree-sitter parse errors (in a file whose
-    /// extension maps to a compiled grammar) is rejected.
-    #[serde(default)]
-    pub allow_syntax_errors: bool,
-    /// Rewrite a file that has other hard links. It becomes a file of its
-    /// own, and the other links keep the old text. By default such a file
-    /// stops the run.
-    #[serde(default)]
-    pub split_hard_links: bool,
-    /// Return at most this many bytes of diff. Defaults to 32768. Every
-    /// file is still listed, and `diffs_truncated` says when some diff was
-    /// cut or left out. 0 leaves out all of them.
-    #[serde(default = "default_max_diff_bytes")]
-    pub max_diff_bytes: usize,
-    /// Skip files larger than this many bytes. Defaults to 10 MiB.
-    #[serde(default = "default_max_bytes")]
-    pub max_bytes: u64,
-    /// Refuse runs that would change more than this many files. Defaults
-    /// to 1000.
-    #[serde(default = "default_max_files")]
-    pub max_files: usize,
-    /// Refuse runs that would read more than this many files. Defaults to
-    /// 100000.
-    #[serde(default = "default_max_scan")]
-    pub max_scan: usize,
-    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
-    /// default such a file is skipped and listed in `skipped`. Binary
-    /// files never stop a run.
-    #[serde(default)]
-    pub strict: bool,
-}
-
-/// Arguments for `recast_structural`.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-pub struct StructuralArgs {
-    /// Target language (rust, ts, tsx, js, python, bash, go, json, markdown).
-    pub lang: String,
-    /// Tree-sitter S-expression query. Mutually exclusive with
-    /// `ast_pattern`; exactly one is required.
-    #[serde(default)]
-    pub query: Option<String>,
-    /// Friendly `--ast` pattern in target-language source with `$NAME`
-    /// / `$$$NAME` placeholders. Compiled to a tree-sitter Query by
-    /// the engine. Mutually exclusive with `query`; exactly one is
-    /// required.
-    #[serde(default)]
-    pub ast_pattern: Option<String>,
-    /// Rewrite template; captures referenced as `$name` / `${name}`.
-    pub template: String,
-    /// Extend each match backward over the `#[attr]`, `///` and `/** */`
-    /// directly above it, so deleting an item also removes its attributes
-    /// and docs instead of orphaning them. What is above a blank line
-    /// stays, and so do `//!`, `/*! */` and plain comments. Default false.
-    #[serde(default)]
-    pub include_leading_attrs: bool,
-    /// Paths or globs to scan.
-    #[serde(default = "default_paths")]
-    pub paths: Vec<String>,
-    /// Apply the changes. Default false = dry-run preview only.
-    #[serde(default)]
-    pub apply: bool,
-    /// The `digest` a previous preview of this same call returned. When
-    /// set, apply refuses unless the tree still yields that exact plan.
-    #[serde(default)]
-    pub expect: Option<String>,
-    /// Shared filters (mirrors RewriteArgs).
-    #[serde(default)]
-    pub hidden: bool,
-    #[serde(default)]
-    pub no_ignore: bool,
-    #[serde(default)]
-    pub follow_symlinks: bool,
-    #[serde(default)]
-    pub types: Vec<String>,
-    #[serde(default)]
-    pub types_not: Vec<String>,
-    #[serde(default)]
-    pub globs: Vec<String>,
-    #[serde(default = "default_at_least")]
-    pub at_least: Option<usize>,
-    #[serde(default)]
-    pub at_most: Option<usize>,
-    /// Skip the syntax-regression guard (see RewriteArgs).
-    #[serde(default)]
-    pub allow_syntax_errors: bool,
-    /// Rewrite a file that has other hard links. It becomes a file of its
-    /// own, and the other links keep the old text. By default such a file
-    /// stops the run.
-    #[serde(default)]
-    pub split_hard_links: bool,
-    /// Return at most this many bytes of diff. Defaults to 32768. Every
-    /// file is still listed, and `diffs_truncated` says when some diff was
-    /// cut or left out. 0 leaves out all of them.
-    #[serde(default = "default_max_diff_bytes")]
-    pub max_diff_bytes: usize,
-    #[serde(default = "default_max_bytes")]
-    pub max_bytes: u64,
-    #[serde(default = "default_max_files")]
-    pub max_files: usize,
-    /// Refuse runs that would read more than this many files. Defaults to
-    /// 100000.
-    #[serde(default = "default_max_scan")]
-    pub max_scan: usize,
-    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
-    /// default such a file is skipped and listed in `skipped`. Binary
-    /// files never stop a run.
-    #[serde(default)]
-    pub strict: bool,
-}
-
-/// Arguments for `recast_search`.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-pub struct SearchArgs {
-    /// Regex pattern to match, with lookaround. Required unless `lang` is set
-    /// (structural search).
-    #[serde(default)]
-    pub pattern: Option<String>,
-    /// Target language for structural search (rust, ts, tsx, js, python, bash, go, json, markdown).
-    #[serde(default)]
-    pub lang: Option<String>,
-    /// Tree-sitter S-expression query (mutually exclusive with `ast_pattern`).
-    #[serde(default)]
-    pub query: Option<String>,
-    /// Friendly structural pattern with `$NAME` placeholders (mutually exclusive with `query`).
-    #[serde(default)]
-    pub ast_pattern: Option<String>,
-    /// Paths or globs to scan. Defaults to `["."]` if omitted.
-    #[serde(default = "default_paths")]
-    pub paths: Vec<String>,
-    #[serde(default)]
-    pub literal: bool,
-    /// Match whole words only, as `rg --word-regexp` does.
-    #[serde(default)]
-    pub word: bool,
-    #[serde(default)]
-    pub ignore_case: bool,
-    #[serde(default)]
-    pub single_line: bool,
-    #[serde(default)]
-    pub hidden: bool,
-    #[serde(default)]
-    pub no_ignore: bool,
-    #[serde(default)]
-    pub follow_symlinks: bool,
-    #[serde(default)]
-    pub types: Vec<String>,
-    #[serde(default)]
-    pub types_not: Vec<String>,
-    #[serde(default)]
-    pub globs: Vec<String>,
-    #[serde(default = "default_at_least")]
-    pub at_least: Option<usize>,
-    #[serde(default)]
-    pub at_most: Option<usize>,
-    #[serde(default = "default_max_bytes")]
-    pub max_bytes: u64,
-    #[serde(default = "default_max_files")]
-    pub max_files: usize,
-    /// Refuse runs that would read more than this many files. Defaults to
-    /// 100000.
-    #[serde(default = "default_max_scan")]
-    pub max_scan: usize,
-    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
-    /// default such a file is skipped and listed in `skipped`. Binary
-    /// files never stop a run.
-    #[serde(default)]
-    pub strict: bool,
-}
-
-impl SearchArgs {
-    fn search_options(&self) -> SearchOptions {
-        SearchOptions {
-            pattern_options: PatternOptions {
-                literal: self.literal,
-                ignore_case: self.ignore_case,
-                single_line: self.single_line,
-                word: self.word,
-            },
-            walk_options: walk_options_from(
-                self.hidden,
-                self.no_ignore,
-                self.follow_symlinks,
-                &self.types,
-                &self.types_not,
-                &self.globs,
-            ),
-            at_least: self.at_least,
-            at_most: self.at_most,
-            max_bytes: self.max_bytes,
-            max_files: self.max_files,
-            max_scan: self.max_scan,
-            strict: self.strict,
-        }
-    }
-
-    fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
-        self.paths.iter().map(PathBuf::from).collect()
-    }
-}
-
 /// Run the planner for a `RewriteArgs` call, picking the regex or
 /// scripted variant based on whether a Rhai script was supplied.
 /// Both `recast_preview` and `recast_apply` route through here so the
 /// script-vs-template branching lives in one place.
 fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
-    let opts = args.plan_options()?;
-    let paths = args.paths_as_pathbufs();
+    let opts = args.plan_options();
+    let paths = &args.paths;
     let script = match (&args.script_source, &args.script_path) {
         (Some(_), Some(_)) => {
             return Err(invalid_args("supply either `script_source` or `script_path`, not both"));
@@ -805,294 +502,16 @@ fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
         (None, None) => None,
     };
     match script {
-        Some(s) => plan_rewrite_scripted(&args.pattern, &s, &paths, &opts).map_err(to_mcp_err),
-        None => plan_rewrite(&args.pattern, &args.replacement, &paths, &opts).map_err(to_mcp_err),
+        Some(s) => plan_rewrite_scripted(&args.pattern, &s, paths, &opts).map_err(to_mcp_err),
+        None => plan_rewrite(&args.pattern, &args.replacement, paths, &opts).map_err(to_mcp_err),
     }
 }
 
-fn default_paths() -> Vec<String> {
-    vec![".".to_owned()]
-}
-
-fn default_at_least() -> Option<usize> {
-    Some(1)
-}
-
-fn default_max_bytes() -> u64 {
-    DEFAULT_MAX_BYTES
-}
-
-fn default_max_files() -> usize {
-    DEFAULT_MAX_FILES
-}
-
-fn default_max_scan() -> usize {
-    DEFAULT_MAX_SCAN
-}
-
-fn default_max_diff_bytes() -> usize {
-    json::DEFAULT_MAX_DIFF_BYTES
-}
-
-impl RewriteArgs {
-    fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
-        self.paths.iter().map(PathBuf::from).collect()
-    }
-
-    fn plan_options(&self) -> Result<PlanOptions, McpError> {
-        Ok(PlanOptions {
-            pattern_options: PatternOptions {
-                literal: self.literal,
-                ignore_case: self.ignore_case,
-                single_line: self.single_line,
-                word: self.word,
-            },
-            walk_options: walk_options_from(
-                self.hidden,
-                self.no_ignore,
-                self.follow_symlinks,
-                &self.types,
-                &self.types_not,
-                &self.globs,
-            ),
-            at_least: self.at_least,
-            at_most: self.at_most,
-            allow_non_convergent: self.allow_non_convergent,
-            allow_syntax_errors: self.allow_syntax_errors,
-            split_hard_links: self.split_hard_links,
-            max_bytes: self.max_bytes,
-            max_files: self.max_files,
-            max_scan: self.max_scan,
-            strict: self.strict,
-        })
-    }
-}
-
-/// One scope of a batch: the paths it covers and the renames inside it.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-pub struct BatchArgsRule {
-    /// Paths or globs this rule's renames apply to.
-    pub paths: Vec<String>,
-    /// Old name -> new name, scoped to `paths`.
-    pub rename: std::collections::BTreeMap<String, String>,
-}
-
-/// Arguments for `recast_batch`.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-pub struct BatchArgs {
-    /// The scoped rules. Order does not matter.
-    pub rewrites: Vec<BatchArgsRule>,
-    #[serde(default)]
-    pub apply: bool,
-    #[serde(default)]
-    pub expect: Option<String>,
-    #[serde(default)]
-    pub hidden: bool,
-    #[serde(default)]
-    pub no_ignore: bool,
-    #[serde(default)]
-    pub follow_symlinks: bool,
-    #[serde(default)]
-    pub types: Vec<String>,
-    #[serde(default)]
-    pub types_not: Vec<String>,
-    #[serde(default)]
-    pub globs: Vec<String>,
-    #[serde(default = "default_at_least")]
-    pub at_least: Option<usize>,
-    #[serde(default)]
-    pub at_most: Option<usize>,
-    #[serde(default)]
-    pub allow_syntax_errors: bool,
-    /// Rewrite a file that has other hard links. It becomes a file of its
-    /// own, and the other links keep the old text. By default such a file
-    /// stops the run.
-    #[serde(default)]
-    pub split_hard_links: bool,
-    /// Return at most this many bytes of diff. Defaults to 32768. Every
-    /// file is still listed, and `diffs_truncated` says when some diff was
-    /// cut or left out. 0 leaves out all of them.
-    #[serde(default = "default_max_diff_bytes")]
-    pub max_diff_bytes: usize,
-    #[serde(default = "default_max_bytes")]
-    pub max_bytes: u64,
-    #[serde(default = "default_max_files")]
-    pub max_files: usize,
-    /// Refuse runs that would read more than this many files. Defaults to
-    /// 100000.
-    #[serde(default = "default_max_scan")]
-    pub max_scan: usize,
-    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
-    /// default such a file is skipped and listed in `skipped`. Binary
-    /// files never stop a run.
-    #[serde(default)]
-    pub strict: bool,
-}
-
-impl BatchArgs {
-    fn plan_options(&self) -> PlanOptions {
-        PlanOptions {
-            pattern_options: PatternOptions::default(),
-            walk_options: walk_options_from(
-                self.hidden,
-                self.no_ignore,
-                self.follow_symlinks,
-                &self.types,
-                &self.types_not,
-                &self.globs,
-            ),
-            at_least: self.at_least,
-            at_most: self.at_most,
-            // Each rule's map validated its own stability when built.
-            allow_non_convergent: true,
-            allow_syntax_errors: self.allow_syntax_errors,
-            split_hard_links: self.split_hard_links,
-            max_bytes: self.max_bytes,
-            max_files: self.max_files,
-            max_scan: self.max_scan,
-            strict: self.strict,
-        }
-    }
-}
-
-/// Arguments for `recast_rename`.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-pub struct RenameArgs {
-    /// Old name -> new name. Every entry lands in a single pass, so
-    /// dependent renames cannot feed each other. Names match as whole
-    /// words and are taken literally, not as regexes.
-    pub renames: std::collections::BTreeMap<String, String>,
-    /// Paths or globs to scan.
-    #[serde(default = "default_paths")]
-    pub paths: Vec<String>,
-    /// Apply the changes. Default false = dry-run preview only.
-    #[serde(default)]
-    pub apply: bool,
-    /// The `digest` a previous preview of this same call returned. When
-    /// set, apply refuses unless the tree still yields that exact plan.
-    #[serde(default)]
-    pub expect: Option<String>,
-    /// Shared filters (mirrors RewriteArgs).
-    #[serde(default)]
-    pub hidden: bool,
-    #[serde(default)]
-    pub no_ignore: bool,
-    #[serde(default)]
-    pub follow_symlinks: bool,
-    #[serde(default)]
-    pub types: Vec<String>,
-    #[serde(default)]
-    pub types_not: Vec<String>,
-    #[serde(default)]
-    pub globs: Vec<String>,
-    #[serde(default = "default_at_least")]
-    pub at_least: Option<usize>,
-    #[serde(default)]
-    pub at_most: Option<usize>,
-    #[serde(default)]
-    pub allow_syntax_errors: bool,
-    /// Rewrite a file that has other hard links. It becomes a file of its
-    /// own, and the other links keep the old text. By default such a file
-    /// stops the run.
-    #[serde(default)]
-    pub split_hard_links: bool,
-    /// Return at most this many bytes of diff. Defaults to 32768. Every
-    /// file is still listed, and `diffs_truncated` says when some diff was
-    /// cut or left out. 0 leaves out all of them.
-    #[serde(default = "default_max_diff_bytes")]
-    pub max_diff_bytes: usize,
-    #[serde(default = "default_max_bytes")]
-    pub max_bytes: u64,
-    #[serde(default = "default_max_files")]
-    pub max_files: usize,
-    /// Refuse runs that would read more than this many files. Defaults to
-    /// 100000.
-    #[serde(default = "default_max_scan")]
-    pub max_scan: usize,
-    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
-    /// default such a file is skipped and listed in `skipped`. Binary
-    /// files never stop a run.
-    #[serde(default)]
-    pub strict: bool,
-}
-
-impl RenameArgs {
-    fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
-        self.paths.iter().map(PathBuf::from).collect()
-    }
-
-    fn plan_options(&self) -> PlanOptions {
-        PlanOptions {
-            pattern_options: PatternOptions::default(),
-            walk_options: walk_options_from(
-                self.hidden,
-                self.no_ignore,
-                self.follow_symlinks,
-                &self.types,
-                &self.types_not,
-                &self.globs,
-            ),
-            at_least: self.at_least,
-            at_most: self.at_most,
-            // A rename map validates its own stability when built; the
-            // per-file idempotency probe would reject exactly the swaps
-            // and chains this mode exists to allow.
-            allow_non_convergent: true,
-            allow_syntax_errors: self.allow_syntax_errors,
-            split_hard_links: self.split_hard_links,
-            max_bytes: self.max_bytes,
-            max_files: self.max_files,
-            max_scan: self.max_scan,
-            strict: self.strict,
-        }
-    }
-}
-
-impl StructuralArgs {
-    fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
-        self.paths.iter().map(PathBuf::from).collect()
-    }
-
-    fn plan_options(&self) -> Result<PlanOptions, McpError> {
-        Ok(PlanOptions {
-            pattern_options: PatternOptions::default(),
-            walk_options: walk_options_from(
-                self.hidden,
-                self.no_ignore,
-                self.follow_symlinks,
-                &self.types,
-                &self.types_not,
-                &self.globs,
-            ),
-            at_least: self.at_least,
-            at_most: self.at_most,
-            allow_non_convergent: true,
-            allow_syntax_errors: self.allow_syntax_errors,
-            split_hard_links: self.split_hard_links,
-            max_bytes: self.max_bytes,
-            max_files: self.max_files,
-            max_scan: self.max_scan,
-            strict: self.strict,
-        })
-    }
-}
-
-fn walk_options_from(
-    hidden: bool,
-    no_ignore: bool,
-    follow_symlinks: bool,
-    types: &[String],
-    types_not: &[String],
-    globs: &[String],
-) -> WalkOptions {
-    WalkOptions {
-        hidden,
-        no_ignore,
-        follow_symlinks,
-        types: types.to_vec(),
-        types_not: types_not.to_vec(),
-        globs: globs.to_vec(),
-    }
+/// The lock of the folder that `paths` are in, for a call that writes. It is
+/// taken before the plan, or another recast could change the files between the
+/// read and the write.
+fn lock_to_write(apply: bool, paths: &[PathBuf]) -> Result<Option<WorkspaceLock>, McpError> {
+    apply.then(|| acquire_workspace_lock_for_paths(paths)).transpose().map_err(to_mcp_err)
 }
 
 #[cfg(test)]
@@ -1153,18 +572,13 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
 }
 
 /// Report `plan`. With `apply`, check the approval and write it first.
-fn finish(
-    plan: &Plan,
-    apply: bool,
-    expect: Option<&str>,
-    max_diff_bytes: usize,
-) -> Result<Content, McpError> {
+fn finish(plan: &Plan, apply: bool, args: &WriteArgs) -> Result<Content, McpError> {
     if !apply {
-        return Content::json(json::from_plan(plan, max_diff_bytes));
+        return Content::json(json::from_plan(plan, args.max_diff_bytes));
     }
-    verify_digest(expect, plan)?;
+    verify_digest(args.expect.as_deref(), plan)?;
     let outcome = apply_changes(plan).map_err(to_mcp_err)?;
-    Content::json(json::from_apply(plan, &outcome, max_diff_bytes))
+    Content::json(json::from_apply(plan, &outcome, args.max_diff_bytes))
 }
 
 /// Refuse unless the tree still yields the plan the caller approved.
