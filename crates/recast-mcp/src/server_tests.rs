@@ -14,7 +14,7 @@ use super::*;
 use crate::arguments::{MatchArgs, ScanArgs};
 
 fn server() -> RecastServer {
-    RecastServer::new()
+    RecastServer::new(AllowedRoots::default())
 }
 
 /// No call can make a rollback fail on demand, so this starts at the error.

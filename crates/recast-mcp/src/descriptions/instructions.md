@@ -19,4 +19,5 @@ ERRORS have a `kind`, and in `remedies` the arguments that could help. Without a
 - `file_changed`: a file was edited during the apply, and everything was undone. Preview again.
 - `hard_linked`: other names of the file would keep the old text. Ask the user before you set `split_hard_links`.
 - `incomplete_rollback`: `not_restored` lists files without their original text, and the `backup` that holds it. Stop and tell the user.
+- `outside_allowed_roots`: the user limited this server to the folders in the message. Do not make the change another way. Ask the user.
 - `apply_leftover`: the path is a file that a killed apply left. A `.NAME.recast.bak.NUMBER` holds the original text of NAME. Tell the user, and do not delete it.

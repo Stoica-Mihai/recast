@@ -26,6 +26,7 @@ impl Roots {
     /// One for all the plain paths, and one for each glob. The globs of
     /// `opts` start at the folder of a walk, so with them each folder gets
     /// its own. No filter applies to a file that is named, so those share one.
+    /// Without any path it is the current folder.
     pub(crate) fn split<P: AsRef<Path>>(typed: &[P], opts: &WalkOptions) -> Result<Vec<Self>> {
         let mut shared = Vec::new();
         let mut all = Vec::new();
@@ -38,7 +39,10 @@ impl Roots {
                 None => shared.push(path.to_path_buf()),
             }
         }
-        if !shared.is_empty() || all.is_empty() {
+        if typed.is_empty() {
+            shared.push(PathBuf::from("."));
+        }
+        if !shared.is_empty() {
             all.insert(0, Self { paths: shared, glob: None });
         }
         Ok(all)

@@ -5,6 +5,7 @@
 //! match-count guard, and runs an idempotency (convergence) check before
 //! applying any change. The binary crate wires this engine to a CLI.
 
+mod allowed_roots;
 mod batch;
 mod candidate;
 mod commit;
@@ -42,6 +43,7 @@ mod template_scan;
 mod text_edit;
 mod walker;
 
+pub use allowed_roots::AllowedRoots;
 pub use batch::{Batch, BatchRule, RuleChange};
 pub use commit::{ApplyOutcome, apply_changes};
 pub use digest::{PlanDigest, SEMANTICS_VERSION};

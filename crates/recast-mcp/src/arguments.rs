@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use recast_core::{PatternOptions, PlanOptions, SearchOptions, TextEdit, WalkOptions, json};
+use recast_core::{
+    AllowedRoots, PatternOptions, PlanOptions, SearchOptions, TextEdit, WalkOptions, json,
+};
 use rmcp::model::JsonObject;
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -52,7 +54,7 @@ impl Default for ScanArgs {
 }
 
 impl ScanArgs {
-    fn walk_options(&self) -> WalkOptions {
+    fn walk_options(&self, allowed_roots: &AllowedRoots) -> WalkOptions {
         WalkOptions {
             hidden: self.hidden,
             no_ignore: self.no_ignore,
@@ -60,6 +62,7 @@ impl ScanArgs {
             types: self.types.clone(),
             types_not: self.types_not.clone(),
             globs: self.globs.clone(),
+            allowed_roots: allowed_roots.clone(),
         }
     }
 }
@@ -109,10 +112,10 @@ impl Default for WriteArgs {
 
 impl WriteArgs {
     /// The options of a rewrite whose tool does not check for growth itself.
-    pub fn plan_options(&self, scan: &ScanArgs) -> PlanOptions {
+    pub fn plan_options(&self, scan: &ScanArgs, allowed_roots: &AllowedRoots) -> PlanOptions {
         PlanOptions {
             pattern_options: PatternOptions::default(),
-            walk_options: scan.walk_options(),
+            walk_options: scan.walk_options(allowed_roots),
             at_least: scan.at_least,
             at_most: scan.at_most,
             allow_non_convergent: true,
@@ -160,11 +163,11 @@ pub struct RewriteArgs {
 }
 
 impl RewriteArgs {
-    pub fn plan_options(&self) -> PlanOptions {
+    pub fn plan_options(&self, allowed_roots: &AllowedRoots) -> PlanOptions {
         PlanOptions {
             pattern_options: self.matching.pattern_options(),
             allow_non_convergent: self.allow_non_convergent,
-            ..self.write.plan_options(&self.scan)
+            ..self.write.plan_options(&self.scan, allowed_roots)
         }
     }
 
@@ -300,10 +303,10 @@ pub struct SearchArgs {
 }
 
 impl SearchArgs {
-    pub fn search_options(&self) -> SearchOptions {
+    pub fn search_options(&self, allowed_roots: &AllowedRoots) -> SearchOptions {
         SearchOptions {
             pattern_options: self.matching.pattern_options(),
-            walk_options: self.scan.walk_options(),
+            walk_options: self.scan.walk_options(allowed_roots),
             at_least: self.scan.at_least,
             at_most: self.scan.at_most,
             max_bytes: self.scan.max_bytes,

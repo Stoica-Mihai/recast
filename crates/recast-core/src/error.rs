@@ -65,6 +65,13 @@ pub enum Error {
     #[error("{} is {}", .path.display(), leftover_note(.original.as_deref()))]
     ApplyLeftover { path: PathBuf, original: Option<PathBuf> },
 
+    /// `resolved` is where `path` leads.
+    #[error(
+        "the path `{}`{} is outside the allowed folders: {}",
+        .path.display(), leads_to_note(.path, .resolved), listed(.allowed)
+    )]
+    OutsideAllowedRoots { path: PathBuf, resolved: PathBuf, allowed: Vec<PathBuf> },
+
     #[error("walk failed: {0}")]
     Walk(#[from] ignore::Error),
 
@@ -195,6 +202,7 @@ pub enum ErrorKind {
     InvalidGlob,
     NoFileMatches,
     ApplyLeftover,
+    OutsideAllowedRoots,
     Walk,
     Io,
     FileChanged,
@@ -293,6 +301,7 @@ impl Error {
             | Error::PatternTooComplex { .. }
             | Error::InvalidGlob(_)
             | Error::ApplyLeftover { .. }
+            | Error::OutsideAllowedRoots { .. }
             | Error::Walk(_)
             | Error::Io { .. }
             | Error::FileChanged { .. }
@@ -324,6 +333,7 @@ impl Error {
             Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
             Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
             Error::ApplyLeftover { .. } => ErrorKind::ApplyLeftover,
+            Error::OutsideAllowedRoots { .. } => ErrorKind::OutsideAllowedRoots,
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,
             Error::FileChanged { .. } => ErrorKind::FileChanged,
@@ -426,6 +436,18 @@ fn too_complex_note(path: Option<&Path>) -> String {
         }
         None => "the input; make the pattern simpler".to_owned(),
     }
+}
+
+fn leads_to_note(path: &Path, resolved: &Path) -> String {
+    if path == resolved {
+        String::new()
+    } else {
+        format!(" leads to {}, which", resolved.display())
+    }
+}
+
+fn listed(paths: &[PathBuf]) -> String {
+    paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ")
 }
 
 fn left_out_note(hidden: bool, ignored: bool) -> &'static str {

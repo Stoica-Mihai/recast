@@ -52,6 +52,22 @@ MCP config.
 **Continue / Cline / other MCP clients:** same shape — point at the
 `recast-mcp` binary on `PATH`. Restart the client.
 
+### Limit the server to a folder
+
+Without an argument the server goes to any path that the agent names. With
+`--root`, once for each folder, it refuses every path that leads out of them:
+
+```json
+{
+  "mcpServers": {
+    "recast": { "command": "recast-mcp", "args": ["--root", "/home/me/project"] }
+  }
+}
+```
+
+This guards against a mistake of the agent and is not a sandbox. See [what it
+covers](https://stoica-mihai.github.io/recast/safety.html#keep-the-mcp-server-in-a-folder).
+
 ## Tools exposed
 
 | Tool | Purpose |

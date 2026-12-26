@@ -16,11 +16,11 @@ use clap_complete::Shell;
 use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
-    CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NamesFound,
-    NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
-    SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
-    acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
-    plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
+    AllowedRoots, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
+    NamesFound, NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy,
+    RenameMap, SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions,
+    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
+    json, plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
 #[cfg(feature = "structural")]
 use recast_core::{
@@ -337,6 +337,7 @@ impl Cli {
             types: self.type_.clone(),
             types_not: self.type_not.clone(),
             globs: self.glob.clone(),
+            allowed_roots: AllowedRoots::default(),
         }
     }
 

@@ -402,6 +402,10 @@ Add to your MCP client config (Claude Desktop example):
 }
 ```
 
+With `"args": ["--root", "/home/me/project"]` beside `command`, the server
+refuses every path outside that folder. See
+[what it covers](docs/src/safety.md#keep-the-mcp-server-in-a-folder).
+
 Restart the client. Six tools become available:
 
 | Tool | Purpose |

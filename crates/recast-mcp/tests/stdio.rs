@@ -40,7 +40,12 @@ impl Server {
     }
 
     fn start_in(dir: &std::path::Path) -> Self {
-        let mut server = Self::spawn(dir);
+        Self::start_with_roots(dir, &[])
+    }
+
+    /// A server in `dir` that may only go into `roots`.
+    fn start_with_roots(dir: &std::path::Path, roots: &[&str]) -> Self {
+        let mut server = Self::spawn(dir, roots);
         let init = server.initialize("2025-03-26");
         let expected = json!({"name": "recast-mcp", "version": env!("CARGO_PKG_VERSION")});
         assert_eq!(init["serverInfo"], expected, "{init}");
@@ -50,8 +55,9 @@ impl Server {
     }
 
     /// A server that has not been spoken to.
-    fn spawn(dir: &std::path::Path) -> Self {
+    fn spawn(dir: &std::path::Path, roots: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_recast-mcp"))
+            .args(roots.iter().flat_map(|root| ["--root", root]))
             .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -187,7 +193,7 @@ fn a_client_gets_the_protocol_version_it_asks_for_or_the_newest_with_a_handshake
         ("2025-11-25", "2025-11-25"),
         ("1999-01-01", "2025-11-25"),
     ] {
-        let init = Server::spawn(".".as_ref()).initialize(asked);
+        let init = Server::spawn(".".as_ref(), &[]).initialize(asked);
         assert_eq!(init["protocolVersion"], answered, "asked for {asked}: {init}");
     }
 }
@@ -197,7 +203,7 @@ fn a_client_gets_the_protocol_version_it_asks_for_or_the_newest_with_a_handshake
 fn a_client_without_a_handshake_can_call_a_tool() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("a.txt"), "foo\n").unwrap();
-    let mut server = Server::spawn(dir.path());
+    let mut server = Server::spawn(dir.path(), &[]);
     let meta = json!({
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientInfo": {"name": "stdio-test", "version": "0"},
@@ -1412,5 +1418,171 @@ fn every_call_with_arguments_that_do_not_fit_together_is_invalid_arguments() {
         assert_eq!(reply["error"]["data"], data, "{tool}: {reply}");
         let message = reply["error"]["message"].as_str().unwrap();
         assert!(message.starts_with("recast: ") && message.contains(named), "{tool}: {message}");
+    }
+}
+
+const TOOLS: [&str; 6] = [
+    "recast_preview",
+    "recast_apply",
+    "recast_rename",
+    "recast_batch",
+    "recast_structural",
+    "recast_search",
+];
+
+/// A call of `tool` that finds something in [`WRITE_MODE_SOURCE`] and writes
+/// if the tool can.
+fn call_args(tool: &str, path: &std::path::Path) -> Value {
+    let mut args = match tool {
+        "recast_search" => json!({"pattern": "Widget", "paths": [path]}),
+        _ => write_mode_args(tool, path),
+    };
+    set_apply(tool, &mut args);
+    args
+}
+
+/// `work` is allowed, `out` and `workshop` are not. `work/file` holds a link to
+/// a file in `out`, and `work/folder` one to the folder.
+fn folders_with_links_out() -> TempDir {
+    let dir = TempDir::new().unwrap();
+    for file in ["work/a.rs", "work/file/a.rs", "work/folder/a.rs", "out/b.rs", "workshop/c.rs"] {
+        let file = dir.path().join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, WRITE_MODE_SOURCE).unwrap();
+    }
+    for (link, target) in [("file/link.rs", "../../out/b.rs"), ("folder/link", "../../out")] {
+        std::os::unix::fs::symlink(target, dir.path().join("work").join(link)).unwrap();
+    }
+    dir
+}
+
+/// The server changed a file outside its folder when given an absolute path.
+#[test]
+fn every_mcp_tool_refuses_a_path_that_leads_out_of_its_roots() {
+    for tool in TOOLS {
+        let dir = folders_with_links_out();
+        let work = fs::canonicalize(dir.path().join("work")).unwrap();
+        let mut server = Server::start_with_roots(&work, &["."]);
+        let absolute = dir.path().join("out/b.rs");
+        for (path, follow_symlinks, named) in [
+            (absolute.to_str().unwrap(), false, absolute.to_str().unwrap()),
+            ("../out", false, "../out"),
+            ("../workshop", false, "../workshop"),
+            ("folder/../../out/b.rs", false, "folder/../../out/b.rs"),
+            ("file/link.rs", false, "file/link.rs"),
+            ("folder/link", false, "folder/link"),
+            ("../out/*.rs", false, "../out"),
+            ("folder/link/*.rs", false, "folder/link"),
+            ("file", true, "file/link.rs"),
+            ("folder", true, "folder/link"),
+            ("fol*", true, "folder/link"),
+        ] {
+            let mut args = call_args(tool, path.as_ref());
+            args["follow_symlinks"] = json!(follow_symlinks);
+            let (kind, message, remedies) = error_of(&server.call_tool(tool, args));
+            let refusal = ("outside_allowed_roots", 0);
+            assert_eq!((kind.as_str(), remedies.len()), refusal, "{tool} {path}: {message}");
+            assert!(message.contains(named), "{tool} {path}: {message}");
+            let allowed = format!("the allowed folders: {}", work.display());
+            assert!(message.ends_with(&allowed), "{tool} {path}: {message}");
+        }
+        for file in ["out/b.rs", "workshop/c.rs", "work/file/a.rs", "work/folder/a.rs"] {
+            let text = fs::read_to_string(dir.path().join(file)).unwrap();
+            assert_eq!(text, WRITE_MODE_SOURCE, "{tool} changed {file}");
+        }
+
+        // A link that is not followed is no problem, and neither is a `..`
+        // that stays inside.
+        for path in [".", "folder/../file", "f*/a.rs", work.to_str().unwrap()] {
+            let mut args = call_args(tool, path.as_ref());
+            args["at_least"] = json!(0);
+            let reply = server.call_tool(tool, args);
+            assert!(reply.get("error").is_none(), "{tool} {path}: {reply}");
+        }
+    }
+}
+
+#[test]
+fn every_mcp_tool_refuses_its_default_path_in_a_folder_outside_its_roots() {
+    let dir = folders_with_links_out();
+    let mut server = Server::start_with_roots(&dir.path().join("out"), &["../work"]);
+    for tool in TOOLS.into_iter().filter(|tool| *tool != "recast_batch") {
+        for paths in [None, Some(json!([]))] {
+            let mut args = call_args(tool, ".".as_ref());
+            args.as_object_mut().unwrap().remove("paths");
+            if let Some(paths) = paths {
+                args["paths"] = paths;
+            }
+            let (kind, message, _) = error_of(&server.call_tool(tool, args));
+            assert_eq!(kind, "outside_allowed_roots", "{tool}: {message}");
+        }
+    }
+    let text = fs::read_to_string(dir.path().join("out/b.rs")).unwrap();
+    assert_eq!(text, WRITE_MODE_SOURCE);
+}
+
+#[test]
+fn a_batch_with_one_rule_outside_the_roots_writes_nothing() {
+    let dir = folders_with_links_out();
+    let mut server = Server::start_with_roots(&dir.path().join("work"), &["."]);
+    let rule = |path: &str| json!({"paths": [path], "rename": {"Widget": "Gadget"}});
+    let args = json!({"rewrites": [rule("a.rs"), rule("../out")], "apply": true});
+    let (kind, message, _) = error_of(&server.call_tool("recast_batch", args));
+    assert_eq!(kind, "outside_allowed_roots", "{message}");
+    for file in ["work/a.rs", "out/b.rs"] {
+        let text = fs::read_to_string(dir.path().join(file)).unwrap();
+        assert_eq!(text, WRITE_MODE_SOURCE, "{file}");
+    }
+}
+
+/// The script outside does not compile, so reading it would be another error.
+#[test]
+fn a_script_file_outside_the_roots_is_not_read() {
+    let dir = folders_with_links_out();
+    fs::write(dir.path().join("out/script.rhai"), "not a script (").unwrap();
+    fs::write(dir.path().join("work/script.rhai"), "\"Gadget\"").unwrap();
+    let mut server = Server::start_with_roots(&dir.path().join("work"), &["."]);
+    for tool in ["recast_preview", "recast_apply"] {
+        let args = |script| json!({"pattern": "Widget", "script_path": script, "paths": ["a.rs"]});
+        for script in ["../out/script.rhai", "folder/link/script.rhai"] {
+            let (kind, message, _) = error_of(&server.call_tool(tool, args(script)));
+            assert_eq!(kind, "outside_allowed_roots", "{tool}: {message}");
+            assert!(message.contains(script), "{tool}: {message}");
+        }
+        let reply = server.call_tool(tool, args("script.rhai"));
+        assert!(reply.get("error").is_none(), "{tool}: {reply}");
+    }
+    assert!(fs::read_to_string(dir.path().join("work/a.rs")).unwrap().contains("Gadget"));
+}
+
+#[test]
+fn a_link_from_one_root_to_another_is_followed() {
+    let dir = folders_with_links_out();
+    let mut server = Server::start_with_roots(&dir.path().join("work"), &[".", "../out"]);
+    let args = json!({"pattern": "Widget", "paths": ["folder"], "follow_symlinks": true});
+    let reply = server.call_tool("recast_search", args);
+    let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
+    assert_eq!(report["files_scanned"], 2, "{report}");
+}
+
+/// A server that ignored a wrong argument would run without the limit.
+#[test]
+fn a_server_with_a_wrong_argument_does_not_start() {
+    let dir = folders_with_links_out();
+    for (args, named) in [
+        (["--root", "missing"], "missing: No such file or directory"),
+        (["--root", "a.rs"], "a.rs: Not a directory"),
+        (["--rot", "."], "'--rot'"),
+    ] {
+        let run = Command::new(env!("CARGO_BIN_EXE_recast-mcp"))
+            .current_dir(dir.path().join("work"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(run.stderr).unwrap();
+        assert!(!run.status.success(), "{args:?}: {stderr}");
+        assert!(stderr.contains(named), "{args:?}: {stderr}");
+        assert!(run.stdout.is_empty(), "{args:?}");
     }
 }

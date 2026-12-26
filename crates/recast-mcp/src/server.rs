@@ -18,10 +18,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use recast_core::{
-    Batch, BatchRule, Language, Plan, Remedy, RenameMap, RuleChange, ScriptRewriter, TextEdit,
-    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json,
-    plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
-    plan_structural_rewrite, plan_structural_search,
+    AllowedRoots, Batch, BatchRule, Language, Plan, Remedy, RenameMap, RuleChange, ScriptRewriter,
+    TextEdit, WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes,
+    compile_friendly_query, json, plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted,
+    plan_search, plan_structural_rewrite, plan_structural_search,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -41,15 +41,17 @@ use crate::parameters::{Parameters, quoted};
 #[derive(Clone)]
 pub struct RecastServer {
     tool_router: ToolRouter<RecastServer>,
+    allowed_roots: AllowedRoots,
 }
 
 impl RecastServer {
-    pub fn new() -> Self {
+    /// A server that reads and writes only in `allowed_roots`.
+    pub fn new(allowed_roots: AllowedRoots) -> Self {
         let mut tool_router = Self::tool_router();
         for tool in tool_router.map.values_mut() {
             shorten_schema(Arc::make_mut(&mut tool.attr.input_schema));
         }
-        Self { tool_router }
+        Self { tool_router, allowed_roots }
     }
 }
 
@@ -61,7 +63,7 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let report = finish(&plan_for(&args)?, false, &args.write)?;
+        let report = finish(&plan_for(&args, &self.allowed_roots)?, false, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -72,7 +74,7 @@ impl RecastServer {
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
         let _lock = lock_to_write(true, &args.paths)?;
-        let report = finish(&plan_for(&args)?, true, &args.write)?;
+        let report = finish(&plan_for(&args, &self.allowed_roots)?, true, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
     }
 
@@ -99,7 +101,7 @@ impl RecastServer {
             &query,
             &args.template,
             &args.paths,
-            &args.write.plan_options(&args.scan),
+            &args.write.plan_options(&args.scan, &self.allowed_roots),
             args.include_leading_attrs,
         )
         .map_err(to_mcp_err)?;
@@ -117,7 +119,7 @@ impl RecastServer {
         let _lock = lock_to_write(args.apply, &args.paths)?;
         // A map checks itself for growth. The check of each file would refuse
         // the swaps and chains that this tool is for.
-        let opts = args.write.plan_options(&args.scan);
+        let opts = args.write.plan_options(&args.scan, &self.allowed_roots);
         let plan = plan_rename(&map, &args.paths, &opts).map_err(to_mcp_err)?;
         let report = finish(&plan, args.apply, &args.write)?;
         Ok(CallToolResult::success(vec![report, ContentBlock::text(rerun_note(&map))]))
@@ -141,7 +143,7 @@ impl RecastServer {
             batch.rules().iter().flat_map(|rule| rule.paths.iter().cloned()).collect();
         let _lock = lock_to_write(args.apply, &paths)?;
         // The map of each rule has checked itself for growth.
-        let opts = args.write.plan_options(&args.scan);
+        let opts = args.write.plan_options(&args.scan, &self.allowed_roots);
         let plan = plan_batch(&batch, &opts).map_err(to_mcp_err)?;
         let report = finish(&plan, args.apply, &args.write)?;
         Ok(CallToolResult::success(vec![report]))
@@ -153,7 +155,7 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<SearchArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let opts = args.search_options();
+        let opts = args.search_options(&self.allowed_roots);
         let paths = &args.paths;
 
         let plan = match (&args.lang, &args.query, &args.ast_pattern, &args.pattern) {
@@ -200,7 +202,11 @@ impl ServerHandler for RecastServer {
 }
 
 /// Plan a list of edits, which takes the place of the arguments for one.
-fn plan_edits(args: &RewriteArgs, edits: &[EditArgs]) -> Result<Plan, McpError> {
+fn plan_edits(
+    args: &RewriteArgs,
+    edits: &[EditArgs],
+    allowed_roots: &AllowedRoots,
+) -> Result<Plan, McpError> {
     let beside = args.given_for_one_edit();
     if !beside.is_empty() {
         let beside = quoted(&beside);
@@ -211,27 +217,31 @@ fn plan_edits(args: &RewriteArgs, edits: &[EditArgs]) -> Result<Plan, McpError> 
     }
     let change = RuleChange::Edits(edits.iter().cloned().map(TextEdit::from).collect());
     let batch = Batch::new(vec![BatchRule { paths: args.paths.clone(), change }]);
-    batch.and_then(|batch| plan_batch(&batch, &args.plan_options())).map_err(to_mcp_err)
+    let opts = args.plan_options(allowed_roots);
+    batch.and_then(|batch| plan_batch(&batch, &opts)).map_err(to_mcp_err)
 }
 
 /// Run the planner for a `RewriteArgs` call: a list of edits, a script or a
 /// replacement. Both `recast_preview` and `recast_apply` route through here so
 /// the choice lives in one place.
-fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
+fn plan_for(args: &RewriteArgs, allowed_roots: &AllowedRoots) -> Result<Plan, McpError> {
     if let Some(edits) = &args.edits {
-        return plan_edits(args, edits);
+        return plan_edits(args, edits, allowed_roots);
     }
     let Some(pattern) = &args.pattern else {
         return Err(invalid_args("`pattern` is missing. Give it or `edits`"));
     };
-    let opts = args.plan_options();
+    let opts = args.plan_options(allowed_roots);
     let paths = &args.paths;
     let script = match (&args.script_source, &args.script_path) {
         (Some(_), Some(_)) => {
             return Err(invalid_args("supply either `script_source` or `script_path`, not both"));
         }
         (Some(src), None) => Some(ScriptRewriter::from_source(src).map_err(to_mcp_err)?),
-        (None, Some(path)) => Some(ScriptRewriter::from_file(path).map_err(to_mcp_err)?),
+        (None, Some(path)) => {
+            let script = allowed_roots.check(path).and_then(|()| ScriptRewriter::from_file(path));
+            Some(script.map_err(to_mcp_err)?)
+        }
         (None, None) => None,
     };
     match (script, &args.replacement) {

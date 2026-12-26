@@ -247,6 +247,7 @@ Diffs are included in file order. When they pass the limit:
     | "invalid_glob"
     | "no_file_matches"
     | "apply_leftover"
+    | "outside_allowed_roots" // only from the MCP server
     | "walk"
     | "io"
     | "file_changed"

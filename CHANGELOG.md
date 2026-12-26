@@ -7,7 +7,21 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ## [Unreleased]
 
+### Added
+
+- **`recast-mcp --root DIR` limits the MCP server to a folder.** Give it once
+  for each folder. Every tool then refuses a path that leads out of them, also
+  through `..`, a glob or a symlink, with the new error
+  `outside_allowed_roots`. Without it nothing changes. It guards against a
+  mistake of the agent and is not a sandbox: see
+  [the safety page](docs/src/safety.md#keep-the-mcp-server-in-a-folder).
+- `recast-mcp` has `--help` and `--version`.
+
 ### Changed
+
+- **`recast-mcp` refuses an argument it does not know**, and does not start. It
+  used to ignore every argument, so a misspelled `--root` would have gone
+  unnoticed.
 
 - **The MCP server is built on `rmcp` 3.17.0**, up from 1.7.0. The tools, their
   arguments, their reports and their errors are the same. What a client sees

@@ -22,13 +22,14 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
 use ignore::{DirEntry, Match, WalkBuilder, WalkState};
 use rayon::prelude::*;
 
+use crate::allowed_roots::AllowedRoots;
 use crate::error::{Error, IoCtx, Result};
 use crate::left_out::{no_file_matches, with_folders_above};
 use crate::lockfile::is_version_control;
@@ -51,6 +52,8 @@ pub struct WalkOptions {
     pub types: Vec<String>,
     pub types_not: Vec<String>,
     pub globs: Vec<String>,
+    /// A path or a followed link that leads out of these ends the walk.
+    pub allowed_roots: AllowedRoots,
 }
 
 /// Enumerate every regular file under `roots` honoring `opts`, sorted. A root
@@ -161,6 +164,10 @@ impl Found {
 /// lead to a file.
 pub(crate) fn find_files<P: AsRef<Path>>(typed: &[P], opts: &WalkOptions) -> Result<Found> {
     let walks = Roots::split(typed, opts)?;
+    walks
+        .iter()
+        .flat_map(|roots| &roots.paths)
+        .try_for_each(|path| opts.allowed_roots.check(path))?;
     // Starting every thread for each small folder takes longer than the walk.
     let threads = rayon::current_num_threads().div_ceil(walks.len().max(1));
     let all: Vec<Result<Found>> =
@@ -299,9 +306,14 @@ fn enters_version_control(entry: &DirEntry) -> bool {
         // A link without a target is reported when the walk opens it.
         std::fs::canonicalize(path).is_ok_and(|path| path.iter().any(is_version_control))
     };
-    let is_followed_link =
-        entry.path_is_symlink() && !entry.file_type().is_some_and(|file| file.is_symlink());
-    is_followed_link && is_inside(entry.path()) && !entry.path().parent().is_some_and(is_inside)
+    is_followed_link(entry)
+        && is_inside(entry.path())
+        && !entry.path().parent().is_some_and(is_inside)
+}
+
+/// Whether the walk goes on to the target of the link `entry`.
+fn is_followed_link(entry: &DirEntry) -> bool {
+    entry.path_is_symlink() && !entry.file_type().is_some_and(|file| file.is_symlink())
 }
 
 /// Lock `mutex`, also after a thread that held it panicked. Each holds a list
@@ -315,6 +327,8 @@ pub(crate) struct Walk {
     builder: WalkBuilder,
     roots: HashSet<PathBuf>,
     follows_links: bool,
+    /// The error for each followed link that leads out of the allowed roots.
+    leading_out: Arc<Mutex<BTreeMap<PathBuf, Error>>>,
 }
 
 impl Walk {
@@ -354,6 +368,9 @@ impl Walk {
             })
         });
 
+        if let Some((_, error)) = locked(&self.leading_out).pop_first() {
+            return Err(error);
+        }
         if let Some(e) = locked(&first_error).take() {
             return Err(Error::Walk(e));
         }
@@ -371,7 +388,6 @@ impl Walk {
         }
         let named = roots.paths.iter().cloned().collect();
         builder
-            .filter_entry(|entry| !enters_version_control(entry))
             // Honor the surrounding rayon pool's thread count. Falls back
             // to ignore's own default (num_cpus) outside a rayon scope.
             .threads(rayon::current_num_threads().max(1))
@@ -386,14 +402,22 @@ impl Walk {
 
         let NameFilter { roots, globs, types } = NameFilter::new(roots, opts)?;
         builder.overrides(globs).types(types);
-        if roots.glob.is_some() {
-            builder.filter_entry(move |entry| {
-                let is_dir = entry.file_type().is_some_and(|file| file.is_dir());
-                !enters_version_control(entry)
-                    && (entry.depth() == 0 || roots.admits(entry.path(), is_dir))
-            });
-        }
-        Ok(Self { builder, roots: named, follows_links: opts.follow_symlinks })
+        let leading_out = Arc::new(Mutex::new(BTreeMap::new()));
+        let (allowed_roots, refused) = (opts.allowed_roots.clone(), Arc::clone(&leading_out));
+        builder.filter_entry(move |entry| {
+            let is_dir = entry.file_type().is_some_and(|file| file.is_dir());
+            let is_meant = !enters_version_control(entry)
+                && (entry.depth() == 0 || roots.admits(entry.path(), is_dir));
+            if is_meant
+                && is_followed_link(entry)
+                && let Err(error) = allowed_roots.check(entry.path())
+            {
+                locked(&refused).insert(entry.path().to_path_buf(), error);
+                return false;
+            }
+            is_meant
+        });
+        Ok(Self { builder, roots: named, follows_links: opts.follow_symlinks, leading_out })
     }
 }
 

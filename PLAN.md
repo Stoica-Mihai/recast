@@ -328,6 +328,7 @@ and `digest`. Each mode adds the count it owns.
          | "invalid_glob"
          | "no_file_matches"
          | "apply_leftover"
+         | "outside_allowed_roots"
          | "walk"
          | "io"
          | "file_changed"

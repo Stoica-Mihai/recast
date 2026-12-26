@@ -222,3 +222,35 @@ No scan enters `.git`, `.hg`, `.jj` or `.svn`. A rename over `.` with
 between a worktree and its repository. This holds for every mode and for each
 scope of a batch, and there is no option to turn it off.
 The one way in is to name a path inside, such as `.git/config`.
+
+## Keep the MCP server in a folder
+
+An agent can give the server any path that you may read and write. To limit it,
+start it with `recast-mcp --root DIR`, once for each folder it may go into:
+
+```json
+{ "command": "recast-mcp", "args": ["--root", "/home/me/project"] }
+```
+
+Every tool then refuses a path that leads out of these folders with the error
+`outside_allowed_roots`, which names the path and the folders. Nothing is read
+or written, also not by a batch with only one rule outside. What counts is where
+a path leads once every `..` and symlink in it is resolved. This holds for:
+
+- each path and each folder in front of a glob
+- the default path, when the server runs in a folder outside
+- the file in `script_path`
+- a symlink that `follow_symlinks` finds on the way. One that is not followed,
+  or that a filter leaves out, is no problem.
+
+A `DIR` that does not exist or is not a folder stops the server at the start. A
+relative one starts at the folder the server runs in.
+
+**This guards against a mistake of the agent. It is not a sandbox.** An agent
+with a shell or another tool can still go anywhere. A link that is changed
+between the check and the write is not noticed, and a hard link inside to a file
+that also has a name outside is a file inside. To say why it stops, the server
+looks up where a refused path leads.
+
+The `recast` command has no such option: whoever types the command names its
+paths.
