@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::server::invalid_args;
 
-/// The arguments of a call. The type of this name in rmcp 1.7.0 ignores an
+/// The arguments of a call. The type of this name in rmcp 3.17.0 ignores an
 /// argument it does not know. The `tool` macro finds the schema by the name.
 pub struct Parameters<T>(pub T);
 

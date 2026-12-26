@@ -145,8 +145,8 @@ async fn rename_tool_refuses_a_map_that_feeds_itself() {
 
 fn extract_text(result: CallToolResult) -> String {
     assert!(!result.is_error.unwrap_or(false), "tool returned isError=true: {result:?}");
-    match &result.content[0].raw {
-        rmcp::model::RawContent::Text(t) => t.text.clone(),
+    match &result.content[0] {
+        ContentBlock::Text(text) => text.text.clone(),
         other => panic!("expected text content, got {other:?}"),
     }
 }

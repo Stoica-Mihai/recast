@@ -7,6 +7,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP server is built on `rmcp` 3.17.0**, up from 1.7.0. The tools, their
+  arguments, their reports and their errors are the same. What a client sees
+  differently:
+  - The server speaks the protocol versions `2024-11-05`, `2025-03-26`,
+    `2025-06-18` and `2025-11-25`, and answers with the one the client asks
+    for. It used to answer `2025-03-26` to a client that asked for a newer one.
+    To a version it does not know it answers `2025-11-25`, and no longer repeats
+    that version.
+  - A client on version `2026-07-28`, which has no `initialize`, can use the
+    server.
+  - `resources/list` and `prompts/list` answer "method not found". They used to
+    answer with an empty list, though the server never offered either.
+  - The argument schemas have no `title` any more.
+  - A first message that is neither `initialize` nor a request of version
+    `2026-07-28` gets an error. The server used to stop without an answer.
+
 ## [0.3.0] - 2026-12-26
 
 Several edits fit in one call, a report shows its diffs, and many runs that

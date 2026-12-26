@@ -54,7 +54,7 @@ assert_cmd = "2"
 predicates = "3"
 proptest = "1"
 criterion = { version = "0.5", features = ["html_reports"] }
-rmcp = { version = "1", default-features = false }
+rmcp = { version = "3.17", default-features = false }
 tokio = { version = "1", default-features = false }
 schemars = "1"
 

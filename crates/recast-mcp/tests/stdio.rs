@@ -40,6 +40,17 @@ impl Server {
     }
 
     fn start_in(dir: &std::path::Path) -> Self {
+        let mut server = Self::spawn(dir);
+        let init = server.initialize("2025-03-26");
+        let expected = json!({"name": "recast-mcp", "version": env!("CARGO_PKG_VERSION")});
+        assert_eq!(init["serverInfo"], expected, "{init}");
+        let instructions = init["instructions"].as_str().unwrap_or_default();
+        assert!(instructions.contains("recast_preview"), "no instructions: {init}");
+        server
+    }
+
+    /// A server that has not been spoken to.
+    fn spawn(dir: &std::path::Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_recast-mcp"))
             .current_dir(dir)
             .stdin(Stdio::piped())
@@ -61,22 +72,21 @@ impl Server {
             }
         });
 
-        let mut server = Server { child, stdin, lines, next_id: 0 };
-        let init = server.request(
+        Server { child, stdin, lines, next_id: 0 }
+    }
+
+    /// Ask for a version of the protocol, and return what the server says.
+    fn initialize(&mut self, version: &str) -> Value {
+        let init = self.request(
             "initialize",
             json!({
-                "protocolVersion": "2025-03-26",
+                "protocolVersion": version,
                 "capabilities": {},
                 "clientInfo": {"name": "stdio-test", "version": "0"}
             }),
         );
-        let result = init.get("result").unwrap_or_else(|| panic!("initialize failed: {init}"));
-        let expected = json!({"name": "recast-mcp", "version": env!("CARGO_PKG_VERSION")});
-        assert_eq!(result["serverInfo"], expected, "{init}");
-        let instructions = result["instructions"].as_str().unwrap_or_default();
-        assert!(instructions.contains("recast_preview"), "no instructions: {init}");
-        server.notify("notifications/initialized", json!({}));
-        server
+        self.notify("notifications/initialized", json!({}));
+        init.get("result").unwrap_or_else(|| panic!("initialize failed: {init}")).clone()
     }
 
     fn send(&mut self, msg: &Value) {
@@ -166,6 +176,38 @@ fn error_of(reply: &Value) -> (String, String, Vec<String>) {
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     (kind, message, remedies)
+}
+
+#[test]
+fn a_client_gets_the_protocol_version_it_asks_for_or_the_newest_with_a_handshake() {
+    for (asked, answered) in [
+        ("2024-11-05", "2024-11-05"),
+        ("2025-03-26", "2025-03-26"),
+        ("2025-06-18", "2025-06-18"),
+        ("2025-11-25", "2025-11-25"),
+        ("1999-01-01", "2025-11-25"),
+    ] {
+        let init = Server::spawn(".".as_ref()).initialize(asked);
+        assert_eq!(init["protocolVersion"], answered, "asked for {asked}: {init}");
+    }
+}
+
+/// Version 2026-07-28 has no handshake: every request says who sends it.
+#[test]
+fn a_client_without_a_handshake_can_call_a_tool() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.txt"), "foo\n").unwrap();
+    let mut server = Server::spawn(dir.path());
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "stdio-test", "version": "0"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    });
+    let arguments = json!({"pattern": "foo", "replacement": "bar"});
+    let call = json!({"name": "recast_apply", "arguments": arguments, "_meta": meta});
+    let reply = server.request("tools/call", call);
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "bar\n");
 }
 
 #[test]

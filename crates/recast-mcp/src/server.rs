@@ -24,9 +24,7 @@ use recast_core::{
     plan_structural_rewrite, plan_structural_search,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::model::{
-    CallToolResult, Content, Implementation, ProtocolVersion, ServerCapabilities, ServerInfo,
-};
+use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
 
 use crate::arguments::{
@@ -122,7 +120,7 @@ impl RecastServer {
         let opts = args.write.plan_options(&args.scan);
         let plan = plan_rename(&map, &args.paths, &opts).map_err(to_mcp_err)?;
         let report = finish(&plan, args.apply, &args.write)?;
-        Ok(CallToolResult::success(vec![report, Content::text(rerun_note(&map))]))
+        Ok(CallToolResult::success(vec![report, ContentBlock::text(rerun_note(&map))]))
     }
 
     #[doc = include_str!("descriptions/batch.md")]
@@ -187,17 +185,16 @@ impl RecastServer {
             }
         };
 
-        Ok(CallToolResult::success(vec![Content::json(json::from_search(&plan))?]))
+        Ok(CallToolResult::success(vec![ContentBlock::json(json::from_search(&plan))?]))
     }
 }
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for RecastServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
-            // `from_build_env` is compiled in rmcp, so it names rmcp 1.7.0.
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            // Without this the name and the version are those of rmcp 3.17.0.
             .with_server_info(Implementation::new("recast-mcp", env!("CARGO_PKG_VERSION")))
-            .with_protocol_version(ProtocolVersion::V_2025_03_26)
             .with_instructions(include_str!("descriptions/instructions.md"))
     }
 }
@@ -308,13 +305,13 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
 }
 
 /// Report `plan`. With `apply`, check the approval and write it first.
-fn finish(plan: &Plan, apply: bool, args: &WriteArgs) -> Result<Content, McpError> {
+fn finish(plan: &Plan, apply: bool, args: &WriteArgs) -> Result<ContentBlock, McpError> {
     if !apply {
-        return Content::json(json::from_plan(plan, args.max_diff_bytes));
+        return ContentBlock::json(json::from_plan(plan, args.max_diff_bytes));
     }
     verify_digest(args.expect.as_deref(), plan)?;
     let outcome = apply_changes(plan).map_err(to_mcp_err)?;
-    Content::json(json::from_apply(plan, &outcome, args.max_diff_bytes))
+    ContentBlock::json(json::from_apply(plan, &outcome, args.max_diff_bytes))
 }
 
 /// Refuse unless the tree still yields the plan the caller approved.

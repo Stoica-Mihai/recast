@@ -8,22 +8,11 @@ all-features = true
 
 [advisories]
 version = 2
-ignore = [
-    { id = "RUSTSEC-2026-0462", reason = "only in the HTTP clients of rmcp, which are not built, see [bans]" },
-]
 unmaintained = "workspace"
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-
-# reason: the ignored advisory above is about these.
-[[bans.features]]
-crate = "rmcp"
-deny = [
-    "transport-streamable-http-client-reqwest",
-    "transport-streamable-http-client-unix-socket",
-]
 
 [licenses]
 version = 2
