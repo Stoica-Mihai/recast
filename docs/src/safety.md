@@ -121,8 +121,9 @@ the file it belongs to exists.
 
 **A temp file is never easier to read than its original.** It is created for its
 owner only, and gets the mode of the original once the text is in it. It also
-gets the owner and the group where the system allows that. Where it does not,
-the new group gets no more rights than everyone else had.
+gets the owner and the group where the system allows that. Without its group, the
+new group and everyone else get only the rights that both had: `640` becomes
+`600`.
 
 **What belongs to a file stays with it.** The new file gets the extended
 attributes and the access list of the original. An attribute that cannot be set

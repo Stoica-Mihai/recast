@@ -26,7 +26,8 @@ pub(crate) fn create_stand_in(
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut file = create_private(path)?;
-    let mode = copy_owner(&file, metadata)?;
+    let (has_owner, has_group) = copy_owner(&file, metadata.uid(), metadata.gid())?;
+    let mode = mode_for(metadata.mode() & 0o7777, has_owner, has_group);
     // The list opens the file to others, so the mode closes it again.
     copy_access_list(original, &file)?;
     file.set_permissions(Permissions::from_mode(0o600))?;
@@ -42,25 +43,26 @@ fn create_private(path: &Path) -> io::Result<File> {
     OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
 }
 
-/// Give `file` the owner and the group of `original` as far as the system
-/// allows, and return the mode for it. An owner or a group that is not the
-/// same gets no rights that it did not have.
-fn copy_owner(file: &File, original: &Metadata) -> io::Result<u32> {
+/// Give `file` this owner and this group, and return which of the two it has.
+/// Only root can give a file to any owner, and others only to a group they are
+/// in, so a refusal is no error: `mode_for` makes up for it.
+fn copy_owner(file: &File, owner: u32, group: u32) -> io::Result<(bool, bool)> {
     let created = file.metadata()?;
-    let mut mode = original.mode() & 0o7777;
-    // Only root can give a file away. For others the mode is what is left.
-    if created.uid() != original.uid() && fchown(file, Some(original.uid()), None).is_err() {
-        mode &= !0o4000;
-    }
-    if created.gid() != original.gid() && fchown(file, None, Some(original.gid())).is_err() {
-        mode = without_group_rights(mode);
-    }
-    Ok(mode)
+    let has_owner = created.uid() == owner || fchown(file, Some(owner), None).is_ok();
+    let has_group = created.gid() == group || fchown(file, None, Some(group)).is_ok();
+    Ok((has_owner, has_group))
 }
 
-/// `mode` for a group that had only the rights of everyone.
-fn without_group_rights(mode: u32) -> u32 {
-    (mode & !0o2070) | ((mode & 0o007) << 3)
+/// The rights in `mode` for a file that may have another owner or group than
+/// the one that `mode` is from.
+fn mode_for(mode: u32, has_owner: bool, has_group: bool) -> u32 {
+    let mode = if has_owner { mode } else { mode & !0o4000 };
+    if has_group {
+        return mode;
+    }
+    // The former group is a part of everyone else now, and the present one was.
+    let shared = (mode >> 3) & mode & 0o7;
+    (mode & !0o2077) + shared * 0o11
 }
 
 /// Give `file` the access list of `original`, or none if that has none. A
@@ -80,6 +82,7 @@ fn copy_access_list(original: &Path, file: &File) -> io::Result<()> {
 fn copy_attributes(original: &Path, file: &File) -> io::Result<()> {
     let Some(names) = if_supported(xattr::list(original))? else { return Ok(()) };
     for name in names {
+        // The access list would open the file again before its mode is set.
         if name == ACCESS_LIST || SYSTEM_ATTRIBUTES.iter().any(|system| name == *system) {
             continue;
         }

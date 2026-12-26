@@ -49,18 +49,37 @@ fn no_stand_in_can_be_read_by_others_before_its_text_is_complete() {
     assert_eq!(mode_of(&private), 0o600);
 }
 
+/// Without its group, a file that shut that group out could be read by it,
+/// because the group had become a part of everyone else.
 #[test]
-fn a_group_that_is_not_the_same_gets_the_rights_of_everyone() {
-    for (mode, expected) in [
-        (0o640, 0o600),
-        (0o644, 0o644),
-        (0o664, 0o644),
-        (0o600, 0o600),
-        (0o2775, 0o755),
-        (0o4750, 0o4700),
+fn a_file_that_loses_its_owner_or_group_opens_to_nobody_else() {
+    for (mode, without_owner, without_group) in [
+        (0o600, 0o600, 0o600),
+        (0o640, 0o640, 0o600),
+        (0o604, 0o604, 0o600),
+        (0o644, 0o644, 0o644),
+        (0o664, 0o664, 0o644),
+        (0o754, 0o754, 0o744),
+        (0o2775, 0o2775, 0o755),
+        (0o4750, 0o750, 0o4700),
     ] {
-        assert_eq!(without_group_rights(mode), expected, "{mode:o}");
+        assert_eq!(mode_for(mode, true, true), mode, "{mode:o}");
+        assert_eq!(mode_for(mode, false, true), without_owner, "{mode:o}");
+        assert_eq!(mode_for(mode, true, false), without_group, "{mode:o}");
+        assert_eq!(mode_for(mode, false, false), without_owner & without_group, "{mode:o}");
     }
+}
+
+#[test]
+fn an_owner_or_a_group_that_cannot_be_kept_is_reported() {
+    let dir = TempDir::new().unwrap();
+    let file = create_private(&dir.path().join("a.txt")).unwrap();
+    let created = file.metadata().unwrap();
+    assert_eq!(copy_owner(&file, created.uid(), created.gid()).unwrap(), (true, true));
+    // Only root can give a file to root.
+    let root = fs::metadata("/").unwrap();
+    let is_root = created.uid() == root.uid();
+    assert_eq!(copy_owner(&file, root.uid(), root.gid()).unwrap(), (is_root, is_root));
 }
 
 fn attributes(path: &Path) -> Vec<(String, Vec<u8>)> {
