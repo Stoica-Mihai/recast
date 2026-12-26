@@ -42,6 +42,11 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
 | `--recover`         | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings |
 | `--batch FILE`      | Apply a scoped rename batch from a JSON file. Replaces PATTERN and REPLACEMENT. See [Scoped rename batches](./batch-mode.md) |
 
+recast looks for the smallest diff of a file for at most one second. A file with
+tens of thousands of changed lines can take longer. Its diff is then still
+complete, but shows larger blocks of removed and added lines, and may look
+different the next time. The rewrite and its digest are not affected.
+
 ## Match guards
 
 | Flag                | Default | Effect                                          |

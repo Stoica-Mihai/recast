@@ -190,6 +190,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `Error::remedies` returns a `Vec`, and `json::from_error` borrows the
   error.
 
+- **The search for the smallest diff of a file stops after one second.** A
+  file with 40000 changed lines took more than 10 seconds to preview. Past the
+  limit the diff is still complete, with larger blocks of changed lines.
+
 - **A diff is built only when it is shown.** `--check` and an apply without
   `--json` used to build all of them. On one file with 40000 changed lines
   that took about 10 seconds, and takes a few milliseconds now.

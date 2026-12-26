@@ -8,6 +8,7 @@
 //! readable when the user passes `.` as the root.
 
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use similar::TextDiff;
 
@@ -106,9 +107,15 @@ pub fn label_for_path(path: &Path) -> String {
 }
 
 /// Render a unified diff between `before` and `after` with three lines
-/// of context, using `label` for the `a/`+`b/` header paths.
+/// of context, using `label` for the `a/`+`b/` header paths. A diff that
+/// takes longer than a second to find shows larger blocks of changed lines
+/// than it has to.
 pub fn unified_diff(label: &str, before: &str, after: &str) -> String {
-    let diff = TextDiff::from_lines(before, after);
+    diff_within(Duration::from_secs(1), label, before, after)
+}
+
+fn diff_within(limit: Duration, label: &str, before: &str, after: &str) -> String {
+    let diff = TextDiff::configure().timeout(limit).diff_lines(before, after);
     let mut out = diff
         .unified_diff()
         .context_radius(3)

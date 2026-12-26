@@ -129,6 +129,26 @@ fn diff_snapshot_no_trailing_newline() {
     assert_snapshot!(unified_diff("nonl.txt", before, after));
 }
 
+/// The text on the lines of `diff` that start with one of `signs`.
+fn side(diff: &str, signs: [char; 2]) -> String {
+    let lines = diff.lines().skip(3).filter(|line| line.starts_with(signs));
+    lines.map(|line| format!("{}\n", &line[1..])).collect()
+}
+
+/// The diff of a file with 40000 changed lines took over 10 seconds.
+#[test]
+fn a_diff_that_runs_out_of_time_is_less_tidy_and_still_whole() {
+    let before = "same\nold 1\n}\nold 2\n}\nold 3\nsame\n";
+    let after = before.replace("old", "new");
+    let in_time = diff_within(Duration::from_secs(60), "a.txt", before, &after);
+    let too_late = diff_within(Duration::ZERO, "a.txt", before, &after);
+    assert_ne!(in_time, too_late);
+    for diff in [in_time, too_late] {
+        assert_eq!(side(&diff, [' ', '-']), before, "{diff}");
+        assert_eq!(side(&diff, [' ', '+']), after, "{diff}");
+    }
+}
+
 #[test]
 fn diff_snapshot_added_lines_only() {
     let before = "header\n";
