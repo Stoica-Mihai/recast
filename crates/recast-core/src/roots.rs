@@ -133,25 +133,15 @@ fn compile(glob: &str) -> Result<GlobMatcher> {
 /// Compile the glob up to each `/`, and say whether it goes deeper than that.
 fn compile_levels(glob: &str) -> (Vec<GlobMatcher>, bool) {
     let mut levels = Vec::new();
-    let mut start = 0;
-    let mut open_braces = 0_usize;
-    for (at, sign) in glob.char_indices() {
-        match sign {
-            '{' => open_braces += 1,
-            '}' => open_braces = open_braces.saturating_sub(1),
-            '/' => {
-                let is_one_level = open_braces == 0 && !glob[start..at].contains("**");
-                // A `/` in brackets leaves a part that is no glob on its own.
-                let Some(level) = is_one_level.then(|| compile(&glob[..at]).ok()).flatten() else {
-                    return (levels, true);
-                };
-                levels.push(level);
-                start = at + 1;
-            }
-            _ => {}
+    for (at, _) in glob.match_indices('/') {
+        let above = &glob[..at];
+        // A `/` in braces or brackets leaves a part that is no glob on its own.
+        match compile(above) {
+            Ok(level) if !above.contains("**") => levels.push(level),
+            _ => return (levels, true),
         }
     }
-    (levels, glob[start..].contains("**"))
+    (levels, glob.contains("**"))
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ fn a_walk_enters_only_folders_that_can_lead_to_a_match() {
         ("**/s*/*.rs", &["a", "a/b/c"], &[]),
         // The braces hide a `/`, so nothing can be ruled out.
         ("{a/b,c}/*.rs", &["a", "a/b", "c", "d"], &[]),
+        ("{a,{b/c,d}}/*.rs", &["a", "b", "b/c", "e"], &[]),
         ("{a,b}/*.rs", &["a", "b"], &["c", "a/b"]),
         ("[a/b]c/*.rs", &["ac", "d"], &[]),
         // A folder that matches is entered to the bottom.

@@ -102,7 +102,7 @@ fn find_only_hidden(
     if opts.hidden || hidden.is_empty() {
         return HashSet::new();
     }
-    let opts = WalkOptions { hidden: true, follow_symlinks: false, ..opts.clone() };
+    let opts = WalkOptions { hidden: true, ..opts.clone() };
     // Without this answer both options are offered, and both together help.
     find_among(roots, &opts, &hidden)
         .map(|found| found.files.into_iter().map(|file| file.identity).collect())
@@ -149,8 +149,10 @@ fn list_left_out(
         if !seen.insert(folder.identity.clone()) {
             continue;
         }
-        // One more than there can be room for shows that there is no room.
-        for entry in sorted_entries(&folder.path, budget.entries + searched.len() + 1) {
+        let (entries, is_whole) =
+            sorted_entries(&folder.path, budget.entries.saturating_add(searched.len()));
+        budget.is_exhausted |= !is_whole;
+        for entry in entries {
             let name = entry.file_name();
             let Ok(entry_type) = entry.file_type() else { continue };
             let path = folder.path.join(&name);
@@ -180,12 +182,13 @@ fn list_left_out(
     Ok(files)
 }
 
-/// At most `limit` entries of a folder, by name.
-fn sorted_entries(folder: &Path, limit: usize) -> Vec<DirEntry> {
-    let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
-    let mut entries: Vec<DirEntry> = entries.filter_map(|entry| entry.ok()).take(limit).collect();
+/// At most `limit` entries of a folder, by name, and whether that is all.
+fn sorted_entries(folder: &Path, limit: usize) -> (Vec<DirEntry>, bool) {
+    let Ok(entries) = fs::read_dir(folder) else { return (Vec::new(), true) };
+    let mut rest = entries.filter_map(|entry| entry.ok());
+    let mut entries: Vec<DirEntry> = rest.by_ref().take(limit).collect();
     entries.sort_by_key(DirEntry::file_name);
-    entries
+    (entries, rest.next().is_none())
 }
 
 fn is_hidden(name: &OsStr) -> bool {

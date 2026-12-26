@@ -243,6 +243,43 @@ fn a_strict_plan_rejects_files_over_max_bytes() {
     assert_eq!(plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap().total_matches, 2000);
 }
 
+/// An approval given for one set of options must not pass for another.
+#[test]
+fn every_option_is_part_of_the_approval() {
+    let plain = PlanOptions::default;
+    let pattern = |pattern_options| PlanOptions { pattern_options, ..plain() };
+    let walk = |walk_options| PlanOptions { walk_options, ..plain() };
+    let names = || vec!["rust".to_owned()];
+    let all = [
+        plain(),
+        pattern(PatternOptions { literal: true, ..Default::default() }),
+        pattern(PatternOptions { word: true, ..Default::default() }),
+        pattern(PatternOptions { ignore_case: true, ..Default::default() }),
+        pattern(PatternOptions { single_line: true, ..Default::default() }),
+        walk(WalkOptions { hidden: true, ..Default::default() }),
+        walk(WalkOptions { no_ignore: true, ..Default::default() }),
+        walk(WalkOptions { follow_symlinks: true, ..Default::default() }),
+        walk(WalkOptions { types: names(), ..Default::default() }),
+        walk(WalkOptions { types_not: names(), ..Default::default() }),
+        walk(WalkOptions { globs: names(), ..Default::default() }),
+        PlanOptions { at_least: Some(2), ..plain() },
+        PlanOptions { at_least: None, ..plain() },
+        PlanOptions { at_most: Some(2), ..plain() },
+        PlanOptions { allow_non_convergent: true, ..plain() },
+        PlanOptions { allow_syntax_errors: true, ..plain() },
+        PlanOptions { max_bytes: 2, ..plain() },
+        PlanOptions { max_files: 2, ..plain() },
+        PlanOptions { max_scan: 2, ..plain() },
+        PlanOptions { strict: true, ..plain() },
+    ];
+    let digest = |mode: &str, opts: &PlanOptions| base_digest(mode, opts).finish().to_hex();
+    let mut seen = std::collections::HashMap::from([(digest("rename", &plain()), "rename".into())]);
+    for opts in &all {
+        let same = seen.insert(digest("regex", opts), format!("{opts:?}"));
+        assert_eq!(same, None, "the same approval as {opts:?}");
+    }
+}
+
 /// Reading a file over the limit to hash it would cost what the limit saves.
 #[test]
 fn an_approval_knows_an_oversized_file_by_its_size_alone() {

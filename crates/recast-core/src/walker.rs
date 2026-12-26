@@ -180,7 +180,7 @@ pub(crate) fn find_among(roots: &Roots, opts: &WalkOptions, files: &[&FoundFile]
         .into_iter()
         .map(Path::to_path_buf)
         .collect();
-    walk.builder.filter_entry(move |entry| entry.depth() == 0 || wanted.contains(entry.path()));
+    walk.builder.filter_entry(move |entry| wanted.contains(entry.path()));
     distinct_files(&walk, |path| std::fs::canonicalize(path))
 }
 

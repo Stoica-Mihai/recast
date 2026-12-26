@@ -242,7 +242,6 @@ pub(crate) fn find_near_misses(
     walk: &WalkOptions,
     limits: ReadLimits,
 ) -> NearMisses {
-    let limits = ReadLimits { strict: false, ..limits };
     let mut budget = Budget::new();
     let mut total = NearMisses::default();
     for scope in scopes {

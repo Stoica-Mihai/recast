@@ -65,7 +65,7 @@ fn wide_encoding(bytes: &[u8]) -> Option<&'static str> {
     }
     let nuls = |offset: usize| sample.iter().skip(offset).step_by(2).filter(|&&b| b == 0).count();
     let (first, second) = (nuls(0), nuls(1));
-    let mostly = |nuls: usize| nuls > 0 && nuls * 4 >= sample.len();
+    let mostly = |nuls: usize| nuls * 4 >= sample.len();
     let little = bytes.starts_with(b"\xff\xfe") || (first == 0 && mostly(second));
     let big = bytes.starts_with(b"\xfe\xff") || (second == 0 && mostly(first));
     if little && utf16(u16::from_le_bytes) {

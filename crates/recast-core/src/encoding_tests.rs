@@ -37,6 +37,9 @@ fn utf16_and_utf32_are_named_with_their_byte_order() {
         (utf16(ascii, u16::to_be_bytes), "UTF-16 BE"),
         (utf16(half, u16::to_le_bytes), "UTF-16 LE"),
         (utf16(half, u16::to_be_bytes), "UTF-16 BE"),
+        // Without a single NUL the mark alone tells.
+        (utf16("\u{feff}\u{4e2d}\u{6587}", u16::to_le_bytes), "UTF-16 LE"),
+        (utf16("\u{feff}\u{4e2d}\u{6587}", u16::to_be_bytes), "UTF-16 BE"),
         (utf32(marked, u32::to_le_bytes), "UTF-32 LE"),
         (utf32(marked, u32::to_be_bytes), "UTF-32 BE"),
     ] {

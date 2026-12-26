@@ -147,8 +147,33 @@ fn the_budget_counts_what_the_run_did_not_enter() {
     assert!(short.is_exhausted);
 }
 
+/// A folder was read up to a limit, and what lay past it was never missed.
+#[test]
+fn a_folder_that_is_not_read_to_its_end_is_an_incomplete_search() {
+    let opts = WalkOptions { globs: vec!["!*.png".to_owned()], ..WalkOptions::default() };
+    let search = |dir: &TempDir, entries: usize| {
+        let mut budget = Budget { entries, bytes: 1000, is_exhausted: false };
+        (left_out(dir, &["."], &opts, &mut budget).len(), budget.is_exhausted)
+    };
+    let three = tree(&[".a", ".b", ".c"]);
+    // The folders above a searched file add some room, so nothing is searched here.
+    assert_eq!(search(&three, 3), (3, false));
+    assert_eq!(search(&three, 2), (2, true));
+
+    // The files that a filter leaves out use up no budget.
+    let pictures: Vec<String> = (0..20).map(|n| format!("{n}.png")).collect();
+    let pictures = tree(&pictures.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(search(&pictures, 20), (0, false));
+    assert_eq!(search(&pictures, 5), (0, true));
+}
+
 #[test]
 fn the_budget_counts_bytes_and_passes_over_a_file_the_run_would_not_read() {
+    let dir = tree(&[]);
+    fs::write(dir.path().join(".exact"), [b'x'; 1000]).unwrap();
+    let mut large = Budget { entries: 10, bytes: 1000, is_exhausted: false };
+    let opts = WalkOptions::default();
+    assert_eq!(left_out(&dir, &["."], &opts, &mut large), [".exact (hidden)"]);
     let dir = tree(&[]);
     fs::write(dir.path().join(".a"), [b'x'; 1001]).unwrap();
     fs::write(dir.path().join(".b"), [b'x'; 60]).unwrap();

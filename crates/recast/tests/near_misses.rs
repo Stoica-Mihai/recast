@@ -237,6 +237,10 @@ fn matches_that_the_replacement_leaves_alone_are_named() {
     let expected = "; 1 match(es) already read as the replacement does; there would be 1 \
                     match(es) ignoring case";
     assert_eq!(message(&report), format!("{NO_MATCH}{expected}"));
+
+    let dir = fixture(&[("a.rs", "fn same() {}\n")]);
+    let args = ["--lang", "rust", "--ast", "fn same() {}", "unused", "fn same() {}", "."];
+    assert_eq!(no_match(dir.path(), &args)["near_misses"], json!({"unchanged": 1}));
 }
 
 #[test]

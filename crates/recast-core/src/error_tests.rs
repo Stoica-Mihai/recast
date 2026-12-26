@@ -174,6 +174,16 @@ fn too_few_matches_says_how_many_files_were_not_searched() {
 }
 
 #[test]
+fn too_few_matches_hands_over_the_skipped_files_of_either_sort() {
+    let binary = SkippedFile::binary(Path::new("a.png"));
+    for files in [vec![latin1_file("a.c")], vec![binary]] {
+        let skipped = SkippedFiles::new(files);
+        assert_eq!(too_few(0).with_skipped(&skipped).skipped(), Some(&skipped));
+    }
+    assert_eq!(too_few(0).skipped(), None);
+}
+
+#[test]
 fn a_held_lock_offers_only_the_force_knob() {
     let locked = Error::Locked { path: PathBuf::new(), root: PathBuf::new() };
     assert_eq!(locked.remedies(), &[Remedy::ForceLock]);

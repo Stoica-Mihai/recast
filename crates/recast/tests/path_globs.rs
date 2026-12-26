@@ -98,6 +98,13 @@ fn a_glob_matches_as_a_shell_expands_it() {
 }
 
 #[test]
+fn what_each_glob_and_path_finds_is_put_together() {
+    let dir = sources();
+    let expected = ["src/a.txt", "tests/c.rs", "top.rs"];
+    assert_eq!(found(dir.path(), &["*.rs", "tests", "src/*.txt"]), expected);
+}
+
+#[test]
 fn a_file_that_a_glob_and_a_path_reach_is_counted_once() {
     let dir = sources();
     let args = ["--search", "foo", "src/**/*.rs", "src/a.rs", "src", "**/a.*"];
