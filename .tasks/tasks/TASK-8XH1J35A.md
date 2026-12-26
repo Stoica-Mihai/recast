@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "0HC3N3V09HG2"
+revision: "H98XENJ1289W"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:34439191593fc3caa45b440d6c730bd471490cfb8a670580f47224e719501163"
+updated: "2026-12-26T11:18:19Z"
+fingerprint: "sha256:05e50a7335fd3cc8600f219feb1d1b18ddcb1d708102d535ec94005f979cedbc"
 ---
 
 # Make every documented feature set compile
@@ -36,6 +36,9 @@ The install command in the README, --no-default-features --features lang-rust, d
 
 ## Notes
 
+- 2026-12-26T11:18:19Z claude: tempfile and globset are normal dependencies of recast-core. tempfile is used only in tests and benches, globset only for the InvalidGlob error variant. Move or remove them with the feature work.
+
 ## History
 
+- H98XENJ1289W 2026-12-26T11:18:19Z claude: Added note
 - 0HC3N3V09HG2 2026-12-26T11:08:12Z claude: Created

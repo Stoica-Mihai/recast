@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "7MX1VRY1DN0Q"
+revision: "25BQQ4G3XK2V"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:9b8914cbcfe0dbe6029a87daa5bef71531abeb801a640c11a51c0fefb48c0452"
+updated: "2026-12-26T11:18:19Z"
+fingerprint: "sha256:48936259d9452e28baf0a2c13b0e1ac628b8d03be9f31f3155705ec042247ea9"
 ---
 
 # Recover the whole apply, not one file at a time
@@ -37,6 +37,9 @@ After a crash between two files, --recover keeps the new first file and the old 
 
 ## Notes
 
+- 2026-12-26T11:18:19Z claude: Proposed design: write a journal before the first rename that lists every target, temp file and backup. --verify and undo would build on it.
+
 ## History
 
+- 25BQQ4G3XK2V 2026-12-26T11:18:19Z claude: Added note
 - 7MX1VRY1DN0Q 2026-12-26T11:08:12Z claude: Created

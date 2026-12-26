@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "KMRZX1CN6P96"
+revision: "5JJCVH0QVQG7"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:8fd22852fecb8071635966820faab2c06476881ea4e3c3f5b0b49be7a72589f4"
+updated: "2026-12-26T11:18:19Z"
+fingerprint: "sha256:4064b53845c613ffb824c8a03900a0ae16b5807ecdd558659983066b2f831755"
 ---
 
 # Handle a file once when paths overlap
@@ -31,6 +31,8 @@ Files are told apart by how their path is spelled. Scanning both . and src rewri
 
 - [ ] AC-1: Roots . and src, src twice, and src with an absolute path to it each count a file and its matches once.
 - [ ] AC-2: A batch whose scopes are . and src, with different new names for one identifier, is refused as batch_conflict and writes nothing. The same renames deduplicate.
+- [ ] AC-3: recast --rename Foo=Bar a b . scans the whole folder. Today a typed . after two paths is dropped, so other files are missed with exit 0. Without any path the default is still the current folder.
+- [ ] AC-4: When two batch rules claim partly overlapping text, such as a-b and b-c in a-b-c, the error names both rules, numbered from 1. Today it says rule 0.
 
 ## Removed criteria
 
@@ -38,4 +40,6 @@ Files are told apart by how their path is spelled. Scanning both . and src rewri
 
 ## History
 
+- 5JJCVH0QVQG7 2026-12-26T11:18:19Z claude: Added AC-4
+- MWYW6Y9W0S32 2026-12-26T11:18:19Z claude: Added AC-3
 - KMRZX1CN6P96 2026-12-26T11:08:12Z claude: Created

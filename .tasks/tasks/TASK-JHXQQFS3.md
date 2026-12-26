@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "F1VDYS91V75M"
+revision: "N2DV0Y78TKH1"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:7b8c12939ed39e8fb8b0744c41d91976a48833060709d9e3a7e7e18019bfec30"
+updated: "2026-12-26T11:18:19Z"
+fingerprint: "sha256:09fe548464db15c0fec32d833f627ece0fa38c3d6ee2dde4a4b76cbcbde2c5f7"
 ---
 
 # Return the diff from previews and applies
@@ -37,6 +37,9 @@ recast_preview promises unified diffs but returns only paths and match counts, a
 
 ## Notes
 
+- 2026-12-26T11:18:19Z claude: A preview of 1000 changed files was 10 MB of text, so the size limit matters. The diff is computed today and dropped at json.rs:115.
+
 ## History
 
+- N2DV0Y78TKH1 2026-12-26T11:18:19Z claude: Added note
 - F1VDYS91V75M 2026-12-26T11:08:12Z claude: Created
