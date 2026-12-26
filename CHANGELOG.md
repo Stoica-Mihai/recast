@@ -292,9 +292,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   still offered when some matches were found and more were required. Pass
   `--at-least 0` when no match is what you expect.
 
+- **Breaking: the `outcome` of a run that searched no file is
+  `nothing_searched`,** with `--json` and over MCP. With `--at-least 0` it was
+  `already_applied`, which reads as finished work. The outcome is still
+  `already_applied` when at least one file was searched and nothing matched.
+
 - **Breaking for users of `recast-core`:** `PlanOptions` and `SearchOptions`
   have `max_scan` and `strict`, `Plan` and `SearchPlan` have `skipped`,
-  `Plan` has `files_searched`, `Error::TooFewMatches` has `skipped` and `near_misses`,
+  `PlanOutcome` has `NothingSearched`, `Error::TooFewMatches` has `skipped` and `near_misses`,
   `Error::remedies` returns a `Vec`, and `json::from_error` borrows the
   error.
 

@@ -78,6 +78,23 @@ fn a_run_that_changes_nothing_lists_no_files() {
     }
 }
 
+/// One file that is searched is enough for `already_applied`.
+#[test]
+fn a_run_that_searched_no_file_says_so_and_not_that_it_is_done() {
+    let dir = fixture(&[("binary/a.bin", "a\0b"), ("mixed/a.bin", "a\0b"), ("mixed/b.txt", "b\n")]);
+    fs::create_dir(dir.path().join("empty")).unwrap();
+    for (folder, outcome) in [
+        ("empty", "nothing_searched"),
+        ("binary", "nothing_searched"),
+        ("mixed", "already_applied"),
+    ] {
+        for mode in [&[][..], &["--apply"], &["--check"]] {
+            let args = [mode, &["--at-least", "0", "Foo", "Bar", folder]].concat();
+            assert_eq!(report(dir.path(), &args)["outcome"], outcome, "{args:?}");
+        }
+    }
+}
+
 #[test]
 fn diffs_are_cut_one_byte_past_the_limit_and_every_file_stays_listed() {
     let dir = fixture(&[("a.txt", "Foo\n"), ("b.txt", "Foo\n"), ("c.txt", "Foo\n")]);

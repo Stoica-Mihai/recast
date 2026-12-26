@@ -636,7 +636,7 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
         if cli.output.json {
             println!("{}", json::from_check(plan).to_line()?);
         }
-        if matches!(plan.outcome, PlanOutcome::AlreadyApplied) || would_change == 0 {
+        if would_change == 0 {
             return Ok(EXIT_OK);
         }
         return Ok(EXIT_CHECK_WOULD_CHANGE);
@@ -748,11 +748,11 @@ fn list_skipped(out: &OutputOptions, to: &mut impl Write, files: &[SkippedFile])
 }
 
 /// What a run says that found nothing to change and may.
-fn no_change_note(plan: &Plan) -> &'static str {
-    if plan.files_searched == 0 {
-        "recast: no file was searched, so nothing changes."
-    } else {
-        "recast: already applied; no changes needed."
+fn no_change_note(outcome: PlanOutcome) -> Option<&'static str> {
+    match outcome {
+        PlanOutcome::Changes => None,
+        PlanOutcome::AlreadyApplied => Some("recast: already applied; no changes needed."),
+        PlanOutcome::NothingSearched => Some("recast: no file was searched, so nothing changes."),
     }
 }
 
@@ -763,8 +763,8 @@ fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
     }
 
     let mut stdout = io::stdout().lock();
-    if matches!(plan.outcome, PlanOutcome::AlreadyApplied) {
-        writeln!(stdout, "{}", no_change_note(plan))?;
+    if let Some(note) = no_change_note(plan.outcome) {
+        writeln!(stdout, "{note}")?;
         return Ok(());
     }
     if !out.quiet {
@@ -789,8 +789,8 @@ fn emit_apply(out: &OutputOptions, plan: &Plan) -> Result<()> {
         return Ok(());
     }
     let mut stderr = io::stderr().lock();
-    if matches!(plan.outcome, PlanOutcome::AlreadyApplied) {
-        writeln!(stderr, "{}", no_change_note(plan))?;
+    if let Some(note) = no_change_note(plan.outcome) {
+        writeln!(stderr, "{note}")?;
         return Ok(());
     }
     if out.verbose {

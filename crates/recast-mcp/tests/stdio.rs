@@ -366,6 +366,18 @@ fn every_example_in_a_tool_description_does_what_its_text_says() {
 }
 
 #[test]
+fn a_call_that_searched_no_file_says_so_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.bin"), "a\0b").unwrap();
+    let mut server = Server::start();
+    for tool in ["recast_preview", "recast_apply"] {
+        let args = json!({"pattern": "x", "paths": [dir.path()], "at_least": 0});
+        let report = contents(&server.call_tool(tool, args)).concat();
+        assert!(report.contains(r#""outcome":"nothing_searched""#), "{tool}: {report}");
+    }
+}
+
+#[test]
 fn a_newline_in_a_json_replacement_is_a_newline_in_the_file() {
     let dir = TempDir::new().unwrap();
     let target = dir.path().join("a.txt");

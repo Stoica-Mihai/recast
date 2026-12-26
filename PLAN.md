@@ -239,15 +239,15 @@ parse). Snapshot-locked in `crates/recast-core/src/snapshots/` — changing
 field names or order is a breaking change.
 
 Every report carries a `kind` discriminator: `plan` | `apply` | `check` |
-`search` | `error`. The reports of a rewrite share `outcome` (`"changes"` or
-`"already_applied"`), `files_scanned`, `total_matches` and `digest`. Each mode
-adds the count it owns.
+`search` | `error`. The reports of a rewrite share `outcome` (`"changes"`,
+`"already_applied"` or `"nothing_searched"`), `files_scanned`, `total_matches`
+and `digest`. Each mode adds the count it owns.
 
 ```jsonc
 // plan (default mode)
 {
   "kind": "plan",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",
@@ -269,7 +269,7 @@ adds the count it owns.
 // apply
 {
   "kind": "apply",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",
@@ -282,7 +282,7 @@ adds the count it owns.
 // check
 {
   "kind": "check",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",

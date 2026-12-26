@@ -1,9 +1,10 @@
 //! JSON output schema for the recast CLI.
 //!
 //! Stable, single-line-per-invocation. Every report carries a `kind`
-//! discriminator. Non-error reports share `outcome` (`"changes"` or
-//! `"already_applied"`), `files_scanned`, and `total_matches` via the
-//! shared [`JsonHeader`]. Each mode adds the count it owns:
+//! discriminator. The reports of a rewrite share `outcome` (`"changes"`,
+//! `"already_applied"` or `"nothing_searched"`), `files_scanned`,
+//! `total_matches` and `digest` via the shared [`JsonHeader`]. Each mode adds
+//! the count it owns:
 //!
 //! - `plan`: `files_changed`, `diffs_truncated`, `changes`
 //! - `apply`: `files_written`, `diffs_truncated`, `changes`

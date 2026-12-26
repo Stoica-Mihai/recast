@@ -135,12 +135,15 @@ impl FileChange {
 /// `at_least` guard permits zero. Reaching this variant means the caller
 /// explicitly asked for a no-op to be acceptable; a zero-match run under
 /// the default `at_least = Some(1)` is [`Error::TooFewMatches`] instead.
+/// `NothingSearched`: the same, when every file was skipped or there was
+/// none, so nobody knows what they hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum PlanOutcome {
     Changes,
     AlreadyApplied,
+    NothingSearched,
 }
 
 /// Output of [`plan_rewrite`]. Pass to [`crate::apply_changes`] to commit.
@@ -150,8 +153,6 @@ pub struct Plan {
     pub changes: Vec<FileChange>,
     pub total_matches: usize,
     pub files_scanned: usize,
-    /// How many of `files_scanned` were not skipped.
-    pub files_searched: usize,
     pub outcome: PlanOutcome,
     /// The files that were found and could not be searched.
     pub skipped: SkippedFiles,

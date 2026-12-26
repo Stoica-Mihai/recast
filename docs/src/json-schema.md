@@ -20,6 +20,16 @@ The reports of a rewrite share `outcome`, `files_scanned`, `total_matches` and
 count (`files_changed` / `files_written` / `files_would_change`) follows.
 `files_scanned` counts every file that was found, also the skipped ones.
 
+`outcome` says what the run means for the caller:
+
+- `changes`: at least one file changes, or would.
+- `already_applied`: some file was searched, and nothing in it changes.
+- `nothing_searched`: every file was skipped, or there was none. Nothing is known
+  about what they hold.
+
+The last two need `--at-least 0`. Without it such a run is the error
+`too_few_matches`.
+
 ### `skipped`
 
 Every report but an error says what was not searched:
@@ -79,7 +89,7 @@ counted.
 ```jsonc
 {
   "kind": "plan",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",
@@ -136,7 +146,7 @@ Diffs are included in file order. When they pass the limit:
 ```jsonc
 {
   "kind": "apply",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",
@@ -171,7 +181,7 @@ Diffs are included in file order. When they pass the limit:
 ```jsonc
 {
   "kind": "check",
-  "outcome": "changes" | "already_applied",
+  "outcome": "changes" | "already_applied" | "nothing_searched",
   "files_scanned": 5,
   "total_matches": 3,
   "digest": "<64 hex characters>",
