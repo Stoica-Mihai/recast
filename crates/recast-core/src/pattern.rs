@@ -6,8 +6,11 @@
 //! pattern; if so, the rewrite is non-convergent and the planner will
 //! reject it.
 
-use crate::error::Result;
+use std::path::Path;
+
+use crate::error::{Error, Result};
 use crate::matcher::{Groups, Matcher};
+use crate::rename::Edit;
 use crate::replacement::Replacement;
 
 /// Knobs controlling how a pattern string is compiled into a regex.
@@ -71,6 +74,31 @@ impl CompiledPattern {
     /// literal mode, with capture references filled in otherwise.
     pub(crate) fn expand(&self, groups: &Groups<'_>, dst: &mut String) {
         self.replacement.expand(groups, dst);
+    }
+
+    /// Every match in `text`, with what replaces it.
+    pub(crate) fn edits(&self, text: &str) -> Result<Vec<Edit>> {
+        self.matcher
+            .captures_iter(text)
+            .map(|found| {
+                let (range, groups) = found?;
+                let mut replacement = String::new();
+                self.expand(&groups, &mut replacement);
+                Ok(Edit { start: range.start, end: range.end, replacement })
+            })
+            .collect()
+    }
+
+    /// Refuse the rewrite of `path` into `after` if a second run would match
+    /// again, and say whether the replacement or its surroundings do.
+    pub(crate) fn check_growth(&self, path: &Path, after: &str) -> Result<()> {
+        let extra = self.matcher.count(after)?;
+        let path = path.to_path_buf();
+        match extra {
+            0 => Ok(()),
+            _ if self.is_convergent() => Err(Error::NonConvergentContext { path, extra }),
+            _ => Err(Error::NonConvergentReplacement { path, extra }),
+        }
     }
 
     /// True when the pattern is convergent given its replacement: re-applying

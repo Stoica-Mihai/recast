@@ -247,13 +247,20 @@ pub(crate) struct Cli {
     )]
     rename: Vec<String>,
 
-    /// Apply a scoped rename batch from a JSON file: one preview, one
-    /// apply, for renames that differ per path scope. Each rule is
-    /// evaluated against the same original snapshot, so rules never
-    /// feed each other and their order does not matter.
+    /// Make the changes that a JSON file lists, in one preview and one
+    /// apply: renames that differ per path scope, and several edits at
+    /// once. Each rule and each edit is evaluated against the same
+    /// original snapshot, so they never feed each other and their order
+    /// does not matter. Each has to match.
     ///
     /// {"rewrites":[{"paths":["src/glob.rs"],
-    ///               "rename":{"Outcome":"GlobOutcome"}}]}
+    ///               "rename":{"Outcome":"GlobOutcome"}},
+    ///              {"paths":["src"],
+    ///               "edits":[{"pattern":"foo\\((\\w+)\\)",
+    ///                         "replacement":"bar($1)"}]}]}
+    ///
+    /// An edit can also have literal, word, ignore_case,
+    /// allow_non_convergent and at_least.
     #[arg(
         long,
         value_name = "FILE",
@@ -828,7 +835,7 @@ fn handle_plan_error(err: CoreError, out: &OutputOptions) -> Result<u8> {
     if out.json {
         return Err(err.into());
     }
-    eprintln!("recast: {err}{}", remedy_hint(&err.remedies()));
+    eprintln!("recast: {err}{}", remedy_hint(&err));
     if let Some(skipped) = err.skipped() {
         emit_skipped(out, skipped)?;
     }
@@ -858,12 +865,30 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
     }
 }
 
-fn remedy_hint(remedies: &[Remedy]) -> String {
+/// What an edit in a batch file has in place of a flag.
+fn edit_option(remedy: Remedy) -> Option<&'static str> {
+    match remedy {
+        Remedy::AtLeast => Some("`at_least` in the edit"),
+        Remedy::Word => Some("`word` in the edit"),
+        Remedy::WithoutWord => Some("the edit without `word`"),
+        Remedy::IgnoreCase => Some("`ignore_case` in the edit"),
+        Remedy::AllowNonConvergent => Some("`allow_non_convergent` in the edit"),
+        _ => None,
+    }
+}
+
+fn remedy_hint(err: &CoreError) -> String {
+    let remedies = err.remedies();
     if remedies.is_empty() {
         return String::new();
     }
-    let flags: Vec<&str> = remedies.iter().copied().map(remedy_flag).collect();
-    format!("; see {}", flags.join(" / "))
+    // Of the parts of a batch, only an edit has options, so only its errors
+    // offer one of them.
+    let is_part = matches!(err, CoreError::InPlace { .. });
+    let spell =
+        |remedy| edit_option(remedy).filter(|_| is_part).unwrap_or_else(|| remedy_flag(remedy));
+    let names: Vec<&str> = remedies.into_iter().map(spell).collect();
+    format!("; see {}", names.join(" / "))
 }
 
 fn run_batch(cli: &Cli) -> Result<u8> {

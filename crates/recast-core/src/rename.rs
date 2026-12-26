@@ -31,6 +31,13 @@ pub struct Edit {
     pub replacement: String,
 }
 
+impl Edit {
+    /// False when `text` already reads as the replacement does.
+    pub(crate) fn changes(&self, text: &str) -> bool {
+        text[self.start..self.end] != self.replacement
+    }
+}
+
 /// Apply `edits` to `text`. Callers pass them in ascending,
 /// non-overlapping order — batch mode checks that before it gets here.
 pub fn splice(text: &str, edits: &[Edit]) -> String {

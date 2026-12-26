@@ -21,6 +21,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
   A file name that is not UTF-8 no longer makes a `--json` preview fail.
 
+- **Several edits in one call.** `recast_preview` and `recast_apply` take
+  `edits`, a list of patterns with their replacements, and so does a rule in
+  the `--batch` file:
+
+  ```json
+  { "edits": [
+      { "pattern": "width", "replacement": "height" },
+      { "pattern": "height", "replacement": "width" }
+  ] }
+  ```
+
+  One preview, one digest and one apply cover the list. Each edit reads the
+  original text, so their order does not matter and a swap works. Each has its
+  own `literal`, `word`, `ignore_case`, `at_least` and
+  `allow_non_convergent`. An edit that matches nothing, or two that claim the
+  same text, end the run before any write, and the error names them. A list
+  holds no scripts and no structural patterns.
+
 - **A rename says which of its names matched nothing.** With one name
   misspelled and another found, `--rename` succeeded without a word. The names
   are on stderr, and in `unmatched_names` with `--json` and from
@@ -314,7 +332,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   rename map that a batch refuses keeps the `kind` it has in `recast_rename`.
 
 - **The MCP tool descriptions are much shorter.** The list of tools takes about
-  12,100 bytes, where it had grown to 32,063, and the instructions of the
+  13,400 bytes, where it had grown to 32,063, and the instructions of the
   server are shorter too. Each tool says what a call with it can do wrong,
   because a client may load one without the others.
 
@@ -327,7 +345,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   have `max_scan` and `strict`, `Plan` and `SearchPlan` have `skipped`,
   `PlanOutcome` has `NothingSearched`, `Error::TooFewMatches` has `skipped` and `near_misses`,
   `Error::remedies` returns a `Vec`, and `json::from_error` borrows the
-  error.
+  error. `Plan` has `unmatched_names`, and an error of one rule or edit is
+  wrapped in `Error::InPlace`, so ask an error for its `kind()`.
 
 - **The search for the smallest diff of a file stops after one second.** A
   file with 40000 changed lines took more than 10 seconds to preview. Past the

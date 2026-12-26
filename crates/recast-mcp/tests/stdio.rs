@@ -228,10 +228,10 @@ fn the_advertised_schema_matches_the_documented_arguments() {
 /// A client pays for this text in every session, or each time it loads a
 /// tool. It once took 32,063 bytes.
 #[test]
-fn the_tool_list_takes_at_most_12200_bytes() {
+fn the_tool_list_takes_at_most_13400_bytes() {
     let reply = Server::start().request("tools/list", json!({}));
     let size = reply["result"]["tools"].to_string().len();
-    assert!((1..=12_200).contains(&size), "the tool list takes {size} bytes");
+    assert!((1..=13_400).contains(&size), "the tool list takes {size} bytes");
 }
 
 #[test]
@@ -243,8 +243,10 @@ fn a_schema_leaves_out_what_says_nothing_and_keeps_types_and_defaults() {
         argument.as_object_mut().unwrap().remove("description");
         argument
     };
-    assert_eq!(schema["required"], json!(["pattern"]));
-    assert_eq!(argument("pattern"), json!({"type": "string"}));
+    let edit = &schema["$defs"]["EditArgs"];
+    assert_eq!(edit["required"], json!(["pattern", "replacement"]));
+    assert_eq!(edit["properties"]["pattern"], json!({"type": "string"}));
+    assert_eq!(edit["properties"]["at_least"], json!({"type": "integer", "default": 1}));
     assert_eq!(argument("word"), json!({"type": "boolean"}));
     assert_eq!(argument("expect"), json!({"type": ["string", "null"]}));
     assert_eq!(argument("globs"), json!({"type": "array", "items": {"type": "string"}}));
@@ -268,7 +270,14 @@ struct Example {
     expected: &'static str,
 }
 
-const EXAMPLES: [Example; 7] = [
+const EXAMPLES: [Example; 8] = [
+    Example {
+        tool: "recast_preview",
+        arguments: r#"{ "edits":[{"pattern":"width", "replacement":"height"}, {"pattern":"height", "replacement":"width"}] }"#,
+        file: "src/a.rs",
+        before: "fn area(width: u8, height: u8) {}\n",
+        expected: "fn area(height: u8, width: u8) {}\n",
+    },
     Example {
         tool: "recast_preview",
         arguments: r#"{ "pattern":"pane_title\\(([^(),]+)\\)", "replacement":"pane_title($1, slot)" }"#,
@@ -1139,6 +1148,132 @@ fn a_rule_or_a_name_that_matched_nothing_is_named_over_the_wire() {
     let reply = server.call_tool("recast_rename", args);
     let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
     assert_eq!(report["unmatched_names"], json!(["Bra"]), "{report}");
+}
+
+/// The text of the only file of a call that must read `before` after a
+/// preview, and what an apply with the digest of that preview makes of it.
+fn apply_edits(before: &str, edits: &Value) -> String {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, before).unwrap();
+    let mut server = Server::start();
+    let mut args = json!({"edits": edits, "paths": [dir.path()]});
+    let preview = server.call_tool("recast_preview", args.clone());
+    assert_eq!(fs::read_to_string(&file).unwrap(), before, "{preview}");
+    let report: Value = serde_json::from_str(&contents(&preview)[0]).unwrap();
+    args["expect"] = report["digest"].clone();
+    contents(&server.call_tool("recast_apply", args));
+    fs::read_to_string(&file).unwrap()
+}
+
+/// The type and the message of the error for an apply of `edits` beside
+/// `more`, which must write nothing.
+fn refuse_edits(before: &str, edits: Value, more: Value) -> (String, String) {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, before).unwrap();
+    let mut args = json!({"edits": edits, "paths": [dir.path()]});
+    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let reply = Server::start().call_tool("recast_apply", args);
+    assert_eq!(fs::read_to_string(&file).unwrap(), before, "{reply}");
+    let (kind, message, _) = error_of(&reply);
+    (kind, message)
+}
+
+#[test]
+fn several_edits_read_the_original_text_each_with_its_own_options() {
+    let swap =
+        [json!({"pattern": "a", "replacement": "b"}), json!({"pattern": "b", "replacement": "a"})];
+    assert_eq!(apply_edits("a b a\n", &json!(swap)), "b a b\n");
+    let swapped_order = [&swap[1], &swap[0]];
+    assert_eq!(apply_edits("a b a\n", &json!(swapped_order)), "b a b\n");
+
+    let edits = json!([
+        {"pattern": "f(x)", "replacement": "$1", "literal": true},
+        {"pattern": "id", "replacement": "key", "word": true},
+        {"pattern": "todo", "replacement": "", "ignore_case": true},
+        {"pattern": "v(\\d)", "replacement": "v${1}0", "allow_non_convergent": true},
+        {"pattern": "absent", "replacement": "x", "at_least": 0},
+    ]);
+    assert_eq!(apply_edits("f(x) id idle TODO v1\n", &edits), "$1 key idle  v10\n");
+}
+
+#[test]
+fn edits_that_overlap_are_refused_and_edits_that_touch_are_made() {
+    let edits = |first: &str, second: &str| {
+        json!([
+            {"pattern": first, "replacement": "X"},
+            {"pattern": "absent", "replacement": "", "at_least": 0},
+            {"pattern": second, "replacement": "Y"},
+        ])
+    };
+    assert_eq!(apply_edits("a-b\n", &edits("a-", "b")), "XY\n");
+
+    let (kind, message) = refuse_edits("a-b-c\n", edits("a-b", "b-c"), json!({}));
+    assert_eq!(kind, "batch_conflict", "{message}");
+    assert!(
+        message.contains("/a.txt: `a-b-c` would become `X-c` under edit 1 and `a-Y` under edit 3")
+    );
+    // The same edit twice is a mistake in the list.
+    let twice = json!({"pattern": "a", "replacement": "X"});
+    let (kind, message) = refuse_edits("a\n", json!([twice, twice]), json!({}));
+    assert_eq!(kind, "batch_conflict", "{message}");
+}
+
+#[test]
+fn an_edit_that_cannot_be_made_is_named_with_its_reason() {
+    let first = json!({"pattern": "old", "replacement": "new"});
+    for (edit, expected_type, reason) in [
+        (
+            json!({"pattern": "Old", "replacement": "x"}),
+            "too_few_matches",
+            "found 0, required at least 1",
+        ),
+        (
+            json!({"pattern": "text", "replacement": "x", "at_least": 2}),
+            "too_few_matches",
+            "found 1, required at least 2",
+        ),
+        (json!({"pattern": "text", "replacement": "texts"}), "non_convergent_replacement", "a.txt"),
+        (json!({"pattern": "(", "replacement": "x"}), "invalid_regex", "unclosed group"),
+    ] {
+        // The exception of one edit is not one for the other.
+        let mut lenient = first.clone();
+        lenient["allow_non_convergent"] = json!(true);
+        let (kind, message) = refuse_edits("old text\n", json!([lenient, edit]), json!({}));
+        assert_eq!(kind, expected_type, "{message}");
+        assert!(message.starts_with("recast: edit 2: "), "{message}");
+        assert!(message.contains(reason), "{message}");
+    }
+}
+
+#[test]
+fn edits_beside_an_argument_they_replace_and_wrong_edits_are_refused() {
+    let edit = json!({"pattern": "old", "replacement": "new"});
+    for (name, value) in [
+        ("pattern", json!("old")),
+        ("replacement", json!("new")),
+        ("script_source", json!("whole")),
+        ("script_path", json!("x.rhai")),
+        ("literal", json!(true)),
+        ("word", json!(true)),
+        ("ignore_case", json!(true)),
+        ("single_line", json!(true)),
+        ("allow_non_convergent", json!(true)),
+    ] {
+        let (kind, message) = refuse_edits("old\n", json!([edit]), json!({name: value}));
+        assert_eq!(kind, "invalid_arguments", "{message}");
+        assert!(message.contains(&format!("`{name}`")), "{message}");
+    }
+    for (edits, named) in [
+        (json!([]), "`edits` is empty"),
+        (json!([{"pattern": "old"}]), "`replacement`"),
+        (json!([{"pattern": "old", "replacement": "new", "wrod": true}]), "`wrod`"),
+    ] {
+        let (kind, message) = refuse_edits("old\n", edits, json!({}));
+        assert_eq!(kind, "invalid_arguments", "{message}");
+        assert!(message.contains(named), "{message}");
+    }
 }
 
 /// Without a replacement, every match was deleted and the call succeeded.

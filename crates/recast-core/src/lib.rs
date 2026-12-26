@@ -39,9 +39,10 @@ mod stand_in;
 #[cfg(feature = "structural")]
 mod structural;
 mod template_scan;
+mod text_edit;
 mod walker;
 
-pub use batch::{Batch, BatchRule};
+pub use batch::{Batch, BatchRule, RuleChange};
 pub use commit::{ApplyOutcome, apply_changes};
 pub use digest::{PlanDigest, SEMANTICS_VERSION};
 pub use error::{Error, Remedy, Result};
@@ -72,4 +73,5 @@ pub use structural::{
     Language, StructuralOutcome, compile_friendly_query, plan_structural_rewrite,
     plan_structural_search, structural_rewrite, structural_rewrite_friendly, structural_search,
 };
+pub use text_edit::TextEdit;
 pub use walker::{WalkOptions, walk_paths};

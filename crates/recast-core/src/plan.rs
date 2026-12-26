@@ -14,7 +14,7 @@ use tracing::debug;
 
 use std::os::unix::ffi::OsStrExt;
 
-use crate::batch::{Batch, CoveredFile};
+use crate::batch::{Batch, CoveredFile, RuleChange};
 use crate::candidate::ReadLimits;
 use crate::digest::{DigestBuilder, PlanDigest};
 use crate::error::{Error, Result};
@@ -197,11 +197,6 @@ pub fn plan_rewrite<P: AsRef<Path>>(
     digest.str_field("pattern", pattern);
     digest.str_field("replacement", replacement);
 
-    let non_convergence = if compiled.is_convergent() {
-        NonConvergence::Context
-    } else {
-        NonConvergence::Replacement
-    };
     let scan = Scan::new(find_files(roots, &opts.walk_options)?, opts)?;
     let results = scan
         .files()
@@ -210,8 +205,7 @@ pub fn plan_rewrite<P: AsRef<Path>>(
             scan.process(file, |text| {
                 let outcome = rewrite_text(&compiled, text)?;
                 if outcome.after != text && !opts.allow_non_convergent {
-                    let extra = compiled.matcher().count(&outcome.after)?;
-                    non_convergence.check(&file.path, extra)?;
+                    compiled.check_growth(&file.path, &outcome.after)?;
                 }
                 Ok(outcome)
             })
@@ -220,35 +214,6 @@ pub fn plan_rewrite<P: AsRef<Path>>(
     scan.finish(results, digest, |files| {
         vec![Scope::new(roots, files, NearPatterns::of_pattern(pattern, &opts.pattern_options))]
     })
-}
-
-/// Which of the two ways a rewrite can fail to converge, so the error
-/// can give advice that fits. `Replacement` is decidable from the
-/// pattern alone via [`CompiledPattern::is_convergent`]; `Context` is
-/// only observable per file; `Script` is neither, because the
-/// replacement is computed at match time.
-#[derive(Debug, Clone, Copy)]
-enum NonConvergence {
-    Replacement,
-    Context,
-    #[cfg(feature = "script")]
-    Script,
-}
-
-impl NonConvergence {
-    /// Refuse a rewrite of `path` that a second run would match `extra` times.
-    fn check(self, path: &Path, extra: usize) -> Result<()> {
-        if extra == 0 {
-            return Ok(());
-        }
-        let path = path.to_path_buf();
-        Err(match self {
-            Self::Replacement => Error::NonConvergentReplacement { path, extra },
-            Self::Context => Error::NonConvergentContext { path, extra },
-            #[cfg(feature = "script")]
-            Self::Script => Error::NonConvergentScript { path, extra },
-        })
-    }
 }
 
 /// Like [`plan_rewrite`] but each match drives a Rhai script callback
@@ -286,8 +251,10 @@ pub fn plan_rewrite_scripted<P: AsRef<Path>>(
                     let outcome = rewrite_text_scripted(&compiled, worker, text)?;
                     if outcome.after != text && !opts.allow_non_convergent {
                         let again = rewrite_text_scripted(&compiled, worker, &outcome.after)?;
-                        let extra = if again.after == outcome.after { 0 } else { again.matches };
-                        NonConvergence::Script.check(&file.path, extra)?;
+                        if again.after != outcome.after && again.matches > 0 {
+                            let (path, extra) = (file.path.clone(), again.matches);
+                            return Err(Error::NonConvergentScript { path, extra });
+                        }
                     }
                     Ok(outcome)
                 })
@@ -335,7 +302,7 @@ pub fn plan_rename<P: AsRef<Path>>(
     Ok(plan)
 }
 
-/// Plan a scoped rename batch: one traversal of the union of every
+/// Plan a batch of renames and edits: one traversal of the union of every
 /// rule's scope, one snapshot per file, one approval digest.
 ///
 /// Each file is read once and shown to every rule that claims it, so no
@@ -350,9 +317,16 @@ pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
         for path in &rule.paths {
             digest.field("scope", path.as_os_str().as_bytes());
         }
-        for (old, new) in rule.map.pairs() {
-            digest.str_field("rename_old", old);
-            digest.str_field("rename_new", new);
+        match &rule.change {
+            RuleChange::Rename(map) => {
+                for (old, new) in map.pairs() {
+                    digest.str_field("rename_old", old);
+                    digest.str_field("rename_new", new);
+                }
+            }
+            RuleChange::Edits(edits) => {
+                edits.iter().for_each(|edit| edit.add_to_digest(&mut digest));
+            }
         }
     }
 

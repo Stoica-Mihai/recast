@@ -18,14 +18,15 @@ use crate::leftovers::IncompleteRollback;
 use crate::near_miss::NearMisses;
 use crate::skipped::SkippedFiles;
 
-/// Where two batch rules claim the same site with different results.
+/// Where two rules of a batch, or two edits of a list, claim the same text.
+/// A place is `rule 2` or `edit 3`.
 #[derive(Debug)]
 pub struct BatchConflict {
     pub path: PathBuf,
     pub text: String,
-    pub first_rule: usize,
+    pub first_place: String,
     pub first: String,
-    pub second_rule: usize,
+    pub second_place: String,
     pub second: String,
 }
 
@@ -117,8 +118,8 @@ pub enum Error {
     // Boxed: six fields of conflict detail would otherwise set the
     // size of every Result in the crate.
     #[error(
-        "batch rules disagree in {}: `{}` would become `{}` under rule {} and `{}` under rule {}. Narrow the scopes so each site is claimed once",
-        .0.path.display(), .0.text, .0.first, .0.first_rule, .0.second, .0.second_rule
+        "two changes claim the same text in {}: `{}` would become `{}` under {} and `{}` under {}. Each text can be changed only once",
+        .0.path.display(), .0.text, .0.first, .0.first_place, .0.second, .0.second_place
     )]
     BatchConflict(Box<BatchConflict>),
 

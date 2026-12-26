@@ -44,7 +44,7 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
 | `--check`           | Exit 1 if any file would change. Writes nothing, and prints only the [skipped files](#skipped-files) |
 | `--search`          | Report match locations (`file:line:col:snippet`) without rewriting |
 | `--stdin`           | Read one buffer from stdin → stdout                         |
-| `--batch FILE`      | Apply a scoped rename batch from a JSON file. Replaces PATTERN and REPLACEMENT. See [Scoped rename batches](./batch-mode.md) |
+| `--batch FILE`      | Make the scoped renames and the edits that a JSON file lists. Replaces PATTERN and REPLACEMENT. See [Several changes at once](./batch-mode.md) |
 
 recast looks for the smallest diff of a file for at most one second. A file with
 tens of thousands of changed lines can take longer. Its diff is then still
@@ -168,9 +168,10 @@ follows no link and never enters `.git` and the like.
 
 What is counted depends on the mode:
 
-- `--rename` and `--batch` count another case and longer words too, but name no
-  flag, because they have none for it. A batch counts for the rule that the
-  error names, the first one that matched nothing.
+- `--rename` counts another case and longer words too, but names no flag,
+  because it has none for it.
+- `--batch` counts for the rule or the edit that the error names, the first
+  one that matched too little. For an edit it names the option of the edit.
 - `--lang` counts no case, words or line ends.
 - `--stdin` looks only at the text it was given. With `--lang` it counts
   nothing.

@@ -9,14 +9,13 @@ use tempfile::TempDir;
 use super::*;
 use crate::plan::{Plan, PlanOptions, plan_batch};
 
+fn rename(pairs: &[(&str, &str)]) -> RuleChange {
+    let pairs = pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    RuleChange::Rename(RenameMap::new(pairs).unwrap())
+}
+
 fn rule(paths: &[&str], pairs: &[(&str, &str)]) -> BatchRule {
-    BatchRule {
-        paths: paths.iter().map(PathBuf::from).collect(),
-        map: RenameMap::new(
-            pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
-        )
-        .unwrap(),
-    }
+    BatchRule { paths: paths.iter().map(PathBuf::from).collect(), change: rename(pairs) }
 }
 
 /// Rewrite `before` as a file that every rule of `batch` covers.
@@ -207,11 +206,7 @@ fn an_empty_batch_is_refused() {
 
 #[test]
 fn a_rule_without_paths_is_refused() {
-    let err = Batch::new(vec![BatchRule {
-        paths: vec![],
-        map: RenameMap::new(vec![("A".to_owned(), "B".to_owned())]).unwrap(),
-    }])
-    .unwrap_err();
+    let err = Batch::new(vec![rule(&[], &[("A", "B")])]).unwrap_err();
     assert!(matches!(err, Error::InvalidBatch { .. }), "{err:?}");
 }
 

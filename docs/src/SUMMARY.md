@@ -11,7 +11,7 @@
 
 - [Regex mode](./regex-mode.md)
 - [Rename mode (`--rename`)](./rename-mode.md)
-- [Scoped rename batches (`--batch`)](./batch-mode.md)
+- [Several changes at once (`--batch`)](./batch-mode.md)
 - [Script mode (`--script`)](./script-mode.md)
 - [Structural mode (`--lang` / `--query` / `--ast`)](./structural-mode.md)
 

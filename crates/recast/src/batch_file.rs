@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use recast_core::json::ErrorKind;
-use recast_core::{Batch, BatchRule, RenameMap};
+use recast_core::{Batch, BatchRule, RenameMap, RuleChange, TextEdit};
 
 use crate::failure::CliError;
 
@@ -17,12 +17,14 @@ struct BatchFile {
     rewrites: Vec<serde_json::Value>,
 }
 
+/// It has either `rename` or `edits`.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BatchFileRule {
     paths: Vec<PathBuf>,
     /// Old name -> new name, as `--rename` takes, but scoped to `paths`.
-    rename: BTreeMap<String, String>,
+    rename: Option<BTreeMap<String, String>>,
+    edits: Option<Vec<TextEdit>>,
 }
 
 pub(crate) fn load(path: &Path) -> Result<Batch> {
@@ -42,9 +44,19 @@ pub(crate) fn load(path: &Path) -> Result<Batch> {
         };
         let rule: BatchFileRule = serde_json::from_value(rule)
             .map_err(|err| error(ErrorKind::InvalidBatch, err.to_string()))?;
-        let pairs: Vec<(String, String)> = rule.rename.into_iter().collect();
-        let map = RenameMap::new(pairs).map_err(|err| error(err.kind(), err.to_string()))?;
-        rules.push(BatchRule { paths: rule.paths, map });
+        let change = match (rule.rename, rule.edits) {
+            (Some(names), None) => {
+                let map = RenameMap::new(names.into_iter().collect())
+                    .map_err(|err| error(err.kind(), err.to_string()))?;
+                RuleChange::Rename(map)
+            }
+            (None, Some(edits)) => RuleChange::Edits(edits),
+            (Some(_), Some(_)) | (None, None) => {
+                let message = "it needs either `rename` or `edits`".to_owned();
+                return Err(error(ErrorKind::InvalidBatch, message).into());
+            }
+        };
+        rules.push(BatchRule { paths: rule.paths, change });
     }
     Batch::new(rules).map_err(anyhow::Error::from)
 }

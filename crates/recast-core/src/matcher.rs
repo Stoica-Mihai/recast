@@ -100,7 +100,10 @@ impl Matcher {
         Ok((after, matches))
     }
 
-    fn captures_iter<'a>(&'a self, text: &'a str) -> Results<'a, (Range<usize>, Groups<'a>)> {
+    pub(crate) fn captures_iter<'a>(
+        &'a self,
+        text: &'a str,
+    ) -> Results<'a, (Range<usize>, Groups<'a>)> {
         match self {
             Self::Plain(regex) => Box::new(regex.captures_iter(text).map(|captures| {
                 let groups = captures.iter().map(|group| group.map(|group| group.as_str()));

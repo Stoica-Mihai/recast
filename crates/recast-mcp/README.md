@@ -83,6 +83,19 @@ does not have is refused before anything is read, with the `kind`
 `invalid_arguments`. `recast_preview` and `recast_apply` need a
 `replacement` or a script: only `"replacement": ""` deletes the matches.
 
+Both also take a list of `edits` in place of one `pattern`, for several
+different edits to the same files with one preview, one digest and one apply:
+
+```json
+{ "edits": [
+    { "pattern": "width", "replacement": "height" },
+    { "pattern": "height", "replacement": "width" }
+], "paths": ["src/"] }
+```
+
+See [Several changes at
+once](https://stoica-mihai.github.io/recast/batch-mode.html#a-list-of-edits).
+
 Engine errors propagate as MCP errors with a stable `kind`
 discriminator (`too_few_matches`, `non_convergent_replacement`, `io`, …) — agents
 branch on `kind` instead of string-matching messages.

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use recast_core::{PatternOptions, PlanOptions, SearchOptions, WalkOptions, json};
+use recast_core::{PatternOptions, PlanOptions, SearchOptions, TextEdit, WalkOptions, json};
 use rmcp::model::JsonObject;
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -130,11 +130,16 @@ impl WriteArgs {
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct RewriteArgs {
     /// Regex with lookaround. `.` matches a newline too.
-    pub pattern: String,
+    #[serde(default)]
+    pub pattern: Option<String>,
     /// Required without a script. `$1` and `${name}` are groups, unless
     /// `literal`.
     #[serde(default)]
     pub replacement: Option<String>,
+    /// In place of `pattern`, `replacement` and their options. Each has to
+    /// match the original text, and no two may overlap.
+    #[serde(default)]
+    pub edits: Option<Vec<EditArgs>>,
     /// Rhai code that returns the replacement, from `whole` and `captures[1]`.
     #[serde(default)]
     pub script_source: Option<String>,
@@ -160,6 +165,56 @@ impl RewriteArgs {
             pattern_options: self.matching.pattern_options(),
             allow_non_convergent: self.allow_non_convergent,
             ..self.write.plan_options(&self.scan)
+        }
+    }
+
+    /// The arguments of this call that a list of edits takes the place of.
+    pub fn given_for_one_edit(&self) -> Vec<&'static str> {
+        [
+            ("pattern", self.pattern.is_some()),
+            ("replacement", self.replacement.is_some()),
+            ("script_source", self.script_source.is_some()),
+            ("script_path", self.script_path.is_some()),
+            ("literal", self.matching.literal),
+            ("word", self.matching.word),
+            ("ignore_case", self.matching.ignore_case),
+            ("single_line", self.matching.single_line),
+            ("allow_non_convergent", self.allow_non_convergent),
+        ]
+        .into_iter()
+        .filter_map(|(name, is_given)| is_given.then_some(name))
+        .collect()
+    }
+}
+
+// Without a doc comment, which would be a text in the schema.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditArgs {
+    pub pattern: String,
+    pub replacement: String,
+    #[serde(default)]
+    pub literal: bool,
+    #[serde(default)]
+    pub word: bool,
+    #[serde(default)]
+    pub ignore_case: bool,
+    #[serde(default = "TextEdit::default_at_least")]
+    pub at_least: usize,
+    #[serde(default)]
+    pub allow_non_convergent: bool,
+}
+
+impl From<EditArgs> for TextEdit {
+    fn from(edit: EditArgs) -> Self {
+        Self {
+            pattern: edit.pattern,
+            replacement: edit.replacement,
+            literal: edit.literal,
+            word: edit.word,
+            ignore_case: edit.ignore_case,
+            at_least: edit.at_least,
+            allow_non_convergent: edit.allow_non_convergent,
         }
     }
 }
@@ -264,7 +319,8 @@ fn default_paths() -> Vec<PathBuf> {
 }
 
 /// Leave out what says nothing to a caller: the comment on the Rust type, the
-/// size of a number, and a default that is empty.
+/// size of a number, a default that is empty, and that an unknown name is
+/// refused, which holds for every tool.
 pub fn shorten_schema(schema: &mut JsonObject) {
     schema.remove("description");
     drop_noise(schema);
@@ -279,6 +335,7 @@ fn drop_noise(schema: &mut JsonObject) {
     };
     schema.retain(|key, value| match key.as_str() {
         "$schema" | "format" | "minimum" => false,
+        "additionalProperties" => *value != Value::Bool(false),
         "default" => !is_empty(value),
         _ => true,
     });

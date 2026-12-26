@@ -1,7 +1,8 @@
-# Scoped rename batches (`--batch`)
+# Several changes at once (`--batch`)
 
-Rename the **same** identifier differently in different parts of the
-tree, in one preview and one apply.
+Make different changes in one preview and one apply: rename the **same**
+identifier differently in different parts of the tree, or make several edits
+to the same files.
 
 ```bash
 recast --batch rewrites.json
@@ -12,7 +13,7 @@ recast --apply --expect <digest> --batch rewrites.json
 
 [`--rename`](./rename-mode.md) applies one map everywhere it is pointed.
 That covers chains and swaps, but not `Outcome` becoming `GlobOutcome`
-under `src/glob/` and `ReadOutcome` under `src/editor/` — those are two
+under `src/glob/` and `ReadOutcome` under `src/editor/`: those are two
 maps over two scopes.
 
 Doing it as two invocations means two previews, two approvals, and a
@@ -64,7 +65,45 @@ Each rule's map is validated exactly as a lone `--rename` would be, so a
 batch cannot smuggle in a [self-feeding
 map](./rename-mode.md#how-the-check-works).
 
-## Every rule has to match
+## A list of edits
+
+A rule can have `edits` in place of `rename`:
+
+```json
+{
+  "rewrites": [
+    {"paths": ["src"], "edits": [
+      {"pattern": "parse\\((\\w+)\\)", "replacement": "parse($1, mode)"},
+      {"pattern": "use old;", "replacement": "use new;", "literal": true}
+    ]}
+  ]
+}
+```
+
+`pattern` and `replacement` are required, and mean what they do in
+[regex mode](./regex-mode.md). An empty `replacement` deletes the matches. The
+rest is optional and holds for that edit alone:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `literal` | `false` | as `--literal` |
+| `word` | `false` | as `--word` |
+| `ignore_case` | `false` | as `--ignore-case` |
+| `at_least` | `1` | how many matches this edit has to find; `0` allows none |
+| `allow_non_convergent` | `false` | as `--allow-non-convergent` |
+
+The [idempotency check](./regex-mode.md#idempotency-check) runs for each edit
+as if it were the only one. So two edits that swap `width` and `height` pass,
+and an edit that would match its own result is refused also when another one
+may.
+
+A list holds no scripts and no structural patterns. Those stay runs of their
+own.
+
+Over MCP, `recast_preview` and `recast_apply` take the same `edits`, with the
+`paths` of the call.
+
+## Every rule and every edit has to match
 
 A rule that matches nothing in its own paths ends the run with exit code 2,
 before any write, also when the other rules matched:
@@ -73,25 +112,27 @@ before any write, also when the other rules matched:
 recast: rule 2: match-count guard violated: found 0, required at least 1
 ```
 
-`--at-least 0` allows it. A larger `--at-least` counts the matches of all rules
-together.
+For an edit the error says `edit 2 of rule 1`, or `edit 2` when there is only
+one rule. When several fall short, it names the first.
+
+`--at-least 0` allows a rename to match nothing. An edit has its own `at_least`
+for that. A larger `--at-least` counts the matches of all rules together.
 
 ## Order does not matter
 
 Every rule is evaluated against the **same original snapshot** of each
-file, never against another rule's output. Rules are independent views
-of one tree, not a pipeline — so there is no rule ordering for a caller
-to get wrong, and swapping two entries in the file cannot change the
-result.
+file, never against another rule's output, and so is every edit of a list.
+They are independent views of one tree, not a pipeline, so there is no
+ordering for a caller to get wrong, and swapping two entries in the file
+cannot change the result.
 
-Edits from the rules that cover a file are then merged by position.
+What they change in one file is then merged by position.
 
 ## Conflicts
 
-Two scopes may overlap. What matters is whether they claim the same site
-for the same text.
+Two scopes may overlap. What matters is whether they claim the same text.
 
-Same replacement — the edits collapse into one, and the batch proceeds:
+Two renames with the same new name collapse into one, and the batch proceeds:
 
 ```json
 {
@@ -102,7 +143,7 @@ Same replacement — the edits collapse into one, and the batch proceeds:
 }
 ```
 
-Different replacements — the whole batch refuses, before any write:
+With different names the whole batch refuses, before any write:
 
 ```json
 {
@@ -114,38 +155,41 @@ Different replacements — the whole batch refuses, before any write:
 ```
 
 ```text
-recast: batch rules disagree in src/editor/mod.rs: `Outcome` would
-become `GlobOutcome` under rule 1 and `ReadOutcome` under rule 2. Narrow
-the scopes so each site is claimed once
+recast: two changes claim the same text in src/editor/mod.rs: `Outcome`
+would become `GlobOutcome` under rule 1 and `ReadOutcome` under rule 2.
+Each text can be changed only once
 ```
 
 Claims that only partly overlap conflict too. With `a-b` renamed to `X` by
 rule 1 and `b-c` to `Y` by rule 2, the text `a-b-c` is refused:
 
 ```text
-recast: batch rules disagree in src/a.txt: `a-b-c` would become `X-c`
-under rule 1 and `a-Y` under rule 2. Narrow the scopes so each site is
-claimed once
+recast: two changes claim the same text in src/a.txt: `a-b-c` would become
+`X-c` under rule 1 and `a-Y` under rule 2. Each text can be changed only
+once
 ```
 
-Exit code 3, zero writes. Rules are numbered from 1, in file order.
+Edits are held to the same, and two of them conflict also when they would write
+the same. Claims that touch without overlapping are both made.
+
+Exit code 3, zero writes. Rules and edits are numbered from 1, in file order.
 
 ## One approval for the whole batch
 
-A batch carries a digest like any other plan, so the scoped rewrite gets
+A batch carries a digest like any other plan, so it gets
 a single [approval](./approved-apply.md) rather than one per scope:
 
 ```bash
-recast --apply --expect 3543a412…b859 --batch rewrites.json
+recast --apply --expect 3543a412...b859 --batch rewrites.json
 ```
 
-If anything inside the scopes moved between preview and apply — including
-a file that matched nothing — the run stops:
+If anything inside the scopes moved between preview and apply, including
+a file that matched nothing, the run stops:
 
 ```text
 recast: plan digest mismatch: the tree is not the one that preview
 produced, so applying would write something nobody reviewed. Approved
-3543a412…b859, tree now yields 14602de0…4c15. Re-run the preview, read
+3543a412...b859, tree now yields 14602de0...4c15. Re-run the preview, read
 the new diff, and approve that
 ```
 
@@ -161,12 +205,14 @@ paths are passed on the command line and none are assumed.
 ## Notes
 
 - `--batch` takes the place of PATTERN and REPLACEMENT; pass neither.
-- Keys are literal and match as whole words, the same as `--rename`.
+- The keys of `rename` are literal and match as whole words, the same as
+  `--rename`.
+- A key that a rule or an edit does not have is an error.
 - Works with `--check`, `--diff`, `--json`, `--expect`, the match-count
-  guard, and every filter flag.
+  guard, and every filter flag. `--allow-non-convergent` has no effect on it.
 - `-g` globs are matched relative to **each path** of each rule, not to the
   working directory. With the paths `src/glob` and `src/editor`,
   `-g '**/*.rs'` matches and `-g '**/editor/**'` does not, because nothing
   below those paths is named `editor` any more.
-- Over MCP this is the `recast_batch` tool, with the same `rewrites`
-  shape as the file.
+- Over MCP the scoped renames are the `recast_batch` tool, with the same
+  `rewrites` shape as the file. It takes no `edits`.

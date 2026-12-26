@@ -1,7 +1,7 @@
 Rewrites and searches many files at once. For the same change in several files, use these tools and not a loop of edits, `sed` or a script of your own: they fail when nothing matches, and undo everything when one file fails.
 
 WHICH TOOL
-- `recast_preview`, then `recast_apply` with the same arguments: a regex, literal text or a script, in any language.
+- `recast_preview`, then `recast_apply` with the same arguments: a regex, literal text or a script, in any language. Different edits to the same files go in one call, as `edits`.
 - `recast_rename`: several names at once, also when they touch, such as a swap.
 - `recast_batch`: one name that gets a different new name in each folder.
 - `recast_structural`: code by its syntax tree.

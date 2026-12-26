@@ -55,15 +55,18 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    and `Bar`→`Baz`, or a swap) → `recast_rename` with every entry in
    ONE call. Two separate calls turn the original `Foo` and the
    original `Bar` into the same `Baz`, and both calls exit 0.
-4. Preview returned 0 matches:
+4. Making **several different edits to the same files**: ONE call of
+   `recast_preview` with `edits`, then ONE `recast_apply`. Not a call for
+   each, and not a script that picks between them.
+5. Preview returned 0 matches:
    - After an apply of the same change, it is most likely done. Stop.
    - Otherwise read `near_misses` in the error. Set `ignore_case` or
      `word=false` if `remedies` lists it, or **iterate the pattern**. Do
      NOT fall back to per-file `Edit`.
    - Set `hidden` or `no_ignore` ONLY when those files are meant to be
      changed. Ignored files are mostly build output and dependencies.
-5. Preview looks right → `recast_apply` with identical args.
-6. If an apply was killed mid-run, stop and tell the user. The originals are
+6. Preview looks right: `recast_apply` with identical args.
+7. If an apply was killed mid-run, stop and tell the user. The originals are
    beside their files as `.NAME.recast.bak.NUMBER`. Do NOT delete them.
 
 ### Concrete triggers

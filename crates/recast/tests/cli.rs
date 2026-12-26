@@ -633,7 +633,7 @@ fn conflicting_batch_rules_write_nothing() {
         .arg(&batch)
         .assert()
         .code(3)
-        .stderr(predicate::str::contains("batch rules disagree"));
+        .stderr(predicate::str::contains("two changes claim the same text"));
     assert_eq!(
         fs::read_to_string(dir.path().join("editor/mod.rs")).unwrap(),
         "fn f() -> Outcome {}\n",

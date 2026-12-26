@@ -18,10 +18,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use recast_core::{
-    Batch, BatchRule, Language, Plan, Remedy, RenameMap, ScriptRewriter, WorkspaceLock,
-    acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json, plan_batch,
-    plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
-    plan_structural_search,
+    Batch, BatchRule, Language, Plan, Remedy, RenameMap, RuleChange, ScriptRewriter, TextEdit,
+    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json,
+    plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
+    plan_structural_rewrite, plan_structural_search,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{
@@ -30,9 +30,10 @@ use rmcp::model::{
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
 
 use crate::arguments::{
-    BatchArgs, RenameArgs, RewriteArgs, SearchArgs, StructuralArgs, WriteArgs, shorten_schema,
+    BatchArgs, EditArgs, RenameArgs, RewriteArgs, SearchArgs, StructuralArgs, WriteArgs,
+    shorten_schema,
 };
-use crate::parameters::Parameters;
+use crate::parameters::{Parameters, quoted};
 
 /// Server handle. Every tool call makes its own plan from its arguments.
 ///
@@ -134,7 +135,7 @@ impl RecastServer {
         for (index, rule) in args.rewrites.into_iter().enumerate() {
             let map = RenameMap::new(rule.rename.into_iter().collect())
                 .map_err(|e| to_mcp_err(e.in_place(format!("rule {}", index + 1))))?;
-            rules.push(BatchRule { paths: rule.paths, map });
+            rules.push(BatchRule { paths: rule.paths, change: RuleChange::Rename(map) });
         }
         let batch = Batch::new(rules).map_err(to_mcp_err)?;
 
@@ -201,11 +202,31 @@ impl ServerHandler for RecastServer {
     }
 }
 
-/// Run the planner for a `RewriteArgs` call, picking the regex or
-/// scripted variant based on whether a Rhai script was supplied.
-/// Both `recast_preview` and `recast_apply` route through here so the
-/// script-vs-template branching lives in one place.
+/// Plan a list of edits, which takes the place of the arguments for one.
+fn plan_edits(args: &RewriteArgs, edits: &[EditArgs]) -> Result<Plan, McpError> {
+    let beside = args.given_for_one_edit();
+    if !beside.is_empty() {
+        let beside = quoted(&beside);
+        return Err(invalid_args(&format!("`edits` cannot be given together with {beside}")));
+    }
+    if edits.is_empty() {
+        return Err(invalid_args("`edits` is empty"));
+    }
+    let change = RuleChange::Edits(edits.iter().cloned().map(TextEdit::from).collect());
+    let batch = Batch::new(vec![BatchRule { paths: args.paths.clone(), change }]);
+    batch.and_then(|batch| plan_batch(&batch, &args.plan_options())).map_err(to_mcp_err)
+}
+
+/// Run the planner for a `RewriteArgs` call: a list of edits, a script or a
+/// replacement. Both `recast_preview` and `recast_apply` route through here so
+/// the choice lives in one place.
 fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
+    if let Some(edits) = &args.edits {
+        return plan_edits(args, edits);
+    }
+    let Some(pattern) = &args.pattern else {
+        return Err(invalid_args("`pattern` is missing. Give it or `edits`"));
+    };
     let opts = args.plan_options();
     let paths = &args.paths;
     let script = match (&args.script_source, &args.script_path) {
@@ -217,8 +238,8 @@ fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
         (None, None) => None,
     };
     match (script, &args.replacement) {
-        (Some(script), _) => plan_rewrite_scripted(&args.pattern, &script, paths, &opts),
-        (None, Some(replacement)) => plan_rewrite(&args.pattern, replacement, paths, &opts),
+        (Some(script), _) => plan_rewrite_scripted(pattern, &script, paths, &opts),
+        (None, Some(replacement)) => plan_rewrite(pattern, replacement, paths, &opts),
         (None, None) => {
             return Err(invalid_args(
                 "`replacement` is missing. Give it or a script. An empty one deletes every match",

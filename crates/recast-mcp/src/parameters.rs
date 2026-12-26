@@ -2,6 +2,7 @@
 //! have.
 
 use std::borrow::Cow;
+use std::fmt::Display;
 
 use rmcp::ErrorData as McpError;
 use rmcp::handler::server::common::FromContextPart;
@@ -56,6 +57,6 @@ where
     }
 }
 
-fn quoted(names: &[&String]) -> String {
+pub(crate) fn quoted(names: &[impl Display]) -> String {
     names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
 }

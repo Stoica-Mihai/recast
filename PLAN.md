@@ -127,8 +127,10 @@ the last two columns plus a rollback-capable apply.
    - `--lang rust --match 'fn $name($args) { $body }'` for syntactic
      patterns. Comby/ast-grep territory.
 10. **Watch mode** — re-apply on file change.
-11. **Multi-pattern playbooks** — a TOML/JSON file describing a sequence
-    of rewrites; useful for codemods and migrations.
+11. **Multi-pattern playbooks**: a TOML/JSON file describing a sequence
+    of rewrites; useful for codemods and migrations. `--batch` makes several
+    edits at once, each on the original text. A sequence, where one rewrite
+    reads the result of the one before, is not built.
 
 ## 5. Non-goals
 

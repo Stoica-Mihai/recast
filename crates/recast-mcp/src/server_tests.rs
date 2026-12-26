@@ -54,8 +54,9 @@ fn a_failed_rollback_lists_its_files_in_the_data_of_the_error() {
 
 fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> RewriteArgs {
     RewriteArgs {
-        pattern: pattern.to_owned(),
+        pattern: Some(pattern.to_owned()),
         replacement: Some(replacement.to_owned()),
+        edits: None,
         script_source: None,
         script_path: None,
         paths: vec![path.to_path_buf()],

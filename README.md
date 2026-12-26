@@ -153,7 +153,7 @@ applies the whole map in one pass, so the two stay apart. Permutations
 exactly once; a map that feeds itself (`Foo=Foo Bar`) is refused. See
 [Rename mode](https://stoica-mihai.github.io/recast/rename-mode.html).
 
-### Scoped rename batches
+### Several changes at once
 
 ```bash
 recast --apply --batch rewrites.json
@@ -163,17 +163,21 @@ recast --apply --batch rewrites.json
 {
   "rewrites": [
     {"paths": ["src/glob"],   "rename": {"Outcome": "GlobOutcome"}},
-    {"paths": ["src/editor"], "rename": {"Outcome": "ReadOutcome"}}
+    {"paths": ["src/editor"], "rename": {"Outcome": "ReadOutcome"}},
+    {"paths": ["src"], "edits": [
+      {"pattern": "parse\\((\\w+)\\)", "replacement": "parse($1, mode)"},
+      {"pattern": "use old;", "replacement": "use new;", "literal": true}
+    ]}
   ]
 }
 ```
 
-One identifier, a different new name per scope, in one preview and one
-apply. Every rule sees the same original snapshot of each file, never
-another rule's output, so rule order cannot change the result. Two scopes
-claiming one site with the same replacement deduplicate; with different
-replacements the whole batch refuses before any write. See [Scoped rename
-batches](https://stoica-mihai.github.io/recast/batch-mode.html).
+One identifier with a different new name per scope, or several edits, in
+one preview and one apply. Every rule and every edit sees the same original
+snapshot of each file, never another one's output, so their order cannot
+change the result. Each has to match, and if two claim the same text the
+whole batch refuses before any write. See [Several changes at
+once](https://stoica-mihai.github.io/recast/batch-mode.html).
 
 ### Approve the plan you reviewed
 
@@ -402,8 +406,8 @@ Restart the client. Six tools become available:
 
 | Tool | Purpose |
 |---|---|
-| `recast_preview` | Dry-run a regex rewrite, return plan + diffs. |
-| `recast_apply`   | Apply a regex rewrite to disk, with rollback on failure. |
+| `recast_preview` | Dry-run a regex rewrite or a list of edits, return plan + diffs. |
+| `recast_apply`   | Apply a regex rewrite or a list of edits to disk, with rollback on failure. |
 | `recast_rename`  | N whole-word renames in one pass, so dependent renames stay apart. |
 | `recast_batch`   | One identifier renamed differently per path scope, in one plan. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). |
