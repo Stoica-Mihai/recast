@@ -140,8 +140,10 @@ Everything below is this repository's own.
 
 ### Commands
 
-- `just check` is the full check, everything a change has to pass. `just --list` shows its steps, and
-  each one can be run alone. A step that takes too long is stopped and fails.
+- `just check` is the full check, everything a change has to pass. It skips code that already passed,
+  in any worktree, and says when that was. That line is evidence of the pass. `just check --force`
+  runs it again. `just --list` shows its steps, and each one can be run alone. A step that takes too
+  long is stopped and fails.
 - `just test-only <filter>` runs some of the tests, and `just test-only -p <package> <filter>` those
   of one package. The packages are `recast-core`, `recast-cli` and `recast-mcp`.
 - `fuzz/README.md` explains the fuzz targets. They are not part of the full check.
