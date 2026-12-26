@@ -26,6 +26,16 @@ jobs:
           tool: just
       - run: just fmt
 
+  text:
+    name: text rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just text
+
   clippy:
     name: clippy
     runs-on: ubuntu-latest

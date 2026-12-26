@@ -70,6 +70,9 @@ unwrap_used = "warn"
 expect_used = "warn"
 todo = "warn"
 dbg_macro = "warn"
+# A lint is silenced with `#[expect]` and a reason.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 # An ignored error needs an `#[expect]` with its reason.
 let_underscore_must_use = "warn"
 unused_result_ok = "warn"

@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::field_reassign_with_default)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::fs;
 
@@ -60,8 +60,8 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
 #[test]
 fn a_literal_replacement_that_repeats_a_dollar_pattern_is_non_convergent() {
     let dir = fixture(&[("a.txt", "pay $1 now\n")]);
-    let mut opts = PlanOptions::default();
-    opts.pattern_options.literal = true;
+    let pattern_options = PatternOptions { literal: true, ..PatternOptions::default() };
+    let opts = PlanOptions { pattern_options, ..PlanOptions::default() };
 
     let err = plan_rewrite("$1", "$1$1", &[dir.path()], &opts).unwrap_err();
     assert!(matches!(err, Error::NonConvergentReplacement { extra: 2, .. }), "{err:?}");
@@ -194,8 +194,7 @@ fn non_convergent_script_is_not_blamed_on_a_static_replacement() {
 #[test]
 fn plan_match_guard_too_few() {
     let dir = fixture(&[("a.txt", "Old\n")]);
-    let mut opts = PlanOptions::default();
-    opts.at_least = Some(2);
+    let opts = PlanOptions { at_least: Some(2), ..PlanOptions::default() };
     let err = plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap_err();
     assert!(matches!(err, Error::TooFewMatches { found: 1, required: 2, .. }));
 }
@@ -203,8 +202,7 @@ fn plan_match_guard_too_few() {
 #[test]
 fn plan_match_guard_too_many() {
     let dir = fixture(&[("a.txt", "Old Old Old\n")]);
-    let mut opts = PlanOptions::default();
-    opts.at_most = Some(2);
+    let opts = PlanOptions { at_most: Some(2), ..PlanOptions::default() };
     let err = plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap_err();
     assert!(matches!(err, Error::TooManyMatches { found: 3, allowed: 2 }));
 }
@@ -212,8 +210,7 @@ fn plan_match_guard_too_many() {
 #[test]
 fn plan_match_guard_zero_allows_empty_match() {
     let dir = fixture(&[("a.txt", "unrelated\n")]);
-    let mut opts = PlanOptions::default();
-    opts.at_least = Some(0);
+    let opts = PlanOptions { at_least: Some(0), ..PlanOptions::default() };
     let plan = plan_rewrite("Zzz", "Q", &[dir.path()], &opts).unwrap();
     assert_eq!(plan.outcome, PlanOutcome::AlreadyApplied);
 }
@@ -312,8 +309,7 @@ fn plan_rejects_syntax_regression() {
 #[test]
 fn plan_allows_syntax_regression_with_override() {
     let dir = fixture(&[("a.rs", "fn a() {\n    work();\n}\nfn b() {}\n")]);
-    let mut opts = PlanOptions::default();
-    opts.allow_syntax_errors = true;
+    let opts = PlanOptions { allow_syntax_errors: true, ..PlanOptions::default() };
     let plan = plan_rewrite(r"fn a\(\) \{\n", "", &[dir.path()], &opts).unwrap();
     assert_eq!(plan.outcome, PlanOutcome::Changes);
 }
@@ -346,10 +342,9 @@ fn plan_syntax_guard_skips_non_grammar_extension() {
 #[test]
 fn plan_too_many_files() {
     let dir = fixture(&[("a.txt", "x"), ("b.txt", "x"), ("c.txt", "x"), ("d.txt", "y")]);
-    let mut opts = PlanOptions::default();
-    opts.max_files = 2;
+    let opts = PlanOptions { max_files: 2, ..PlanOptions::default() };
     let err = plan_rewrite("x", "Q", &[dir.path()], &opts).unwrap_err();
     assert!(matches!(err, Error::TooManyFiles { count: 3, limit: 2 }), "{err}");
-    opts.max_files = 3;
+    let opts = PlanOptions { max_files: 3, ..opts };
     assert_eq!(plan_rewrite("x", "Q", &[dir.path()], &opts).unwrap().changes.len(), 3);
 }

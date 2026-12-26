@@ -4,7 +4,7 @@
 //! up the stdio server and exercises the same code paths the live
 //! handler does.
 
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::fs;
 

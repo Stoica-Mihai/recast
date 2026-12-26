@@ -11,7 +11,7 @@
 //! No JSON-RPC client crate: `CARGO_BIN_EXE_recast-mcp` is the binary
 //! Cargo just built, and the protocol is newline-delimited JSON.
 
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::collections::HashMap;
 use std::fs;

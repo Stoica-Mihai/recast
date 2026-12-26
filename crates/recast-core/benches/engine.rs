@@ -3,7 +3,7 @@
 //! Run with `cargo bench --features lang-rust,script`. HTML reports
 //! land under `target/criterion/`.
 
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::fs;
 

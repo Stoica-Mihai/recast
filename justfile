@@ -13,11 +13,15 @@ default:
 # Run everything a change has to pass, unless this code already passed. `--force` runs it anyway.
 [positional-arguments]
 check *options:
-    @scripts/skip-if-passed.sh "$@" -- just limit={{limit}} fmt clippy test features doc deny
+    @scripts/skip-if-passed.sh "$@" -- just limit={{limit}} fmt text clippy test features doc deny
 
 # Check the formatting.
 fmt:
     scripts/time-limit.sh {{limit}} cargo fmt --all -- --check
+
+# Check what no lint covers.
+text:
+    scripts/time-limit.sh {{limit}} scripts/text-rules.sh
 
 # Run the lints.
 clippy:

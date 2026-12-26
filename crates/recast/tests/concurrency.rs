@@ -3,7 +3,7 @@
 //! `Locked` error variant, not silently proceed and clobber the first
 //! invocation's commit phase.
 
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::fs::{self, OpenOptions};
 use std::path::Path;
