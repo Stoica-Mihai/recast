@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "PB9TD0VZ87RX"
+revision: "V9JA8156ZVPP"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T12:17:52Z"
-fingerprint: "sha256:3480507ed81af0e0cb1fd0647b0897ab88100f2e9f8d6a34c2ad1f13515080ca"
+updated: "2026-12-26T15:37:33Z"
+fingerprint: "sha256:6b4f81771ea5e61b059b415ba584595310bbdbcb31167362dc8bb23ffe376a5c"
 ---
 
 # Recover the whole apply, not one file at a time
@@ -24,7 +24,7 @@ fingerprint: "sha256:3480507ed81af0e0cb1fd0647b0897ab88100f2e9f8d6a34c2ad1f13515
 ## Description
 
 <!-- task:description:start -->
-After a crash between two files, --recover keeps the new first file and the old second file, deletes the first backup and exits 0. The tree is then neither the old nor the new one.
+After a crash between two files, --recover keeps the new first file and the old second file, deletes the first backup and exits 0. The tree is then neither the old nor the new one. The owner decided on 2026-12-26: recovery puts the old text back, and keeps the new text only when every file already had it. The journal is a hidden file .recast.journal.<number> in every folder in which the apply changes a file.
 <!-- task:description:end -->
 
 ## Acceptance criteria
@@ -33,6 +33,10 @@ After a crash between two files, --recover keeps the new first file and the old 
 - [ ] AC-2: A backup is never deleted while another file of the same apply is unfinished.
 - [ ] AC-3: Leftovers without a journal, from an older version, are reported and their backups are kept.
 - [ ] AC-4: recast --recover --json prints one JSON line on stdout for success as well. Today it prints text on stderr and nothing on stdout.
+- [ ] AC-5: Until a crashed apply is recovered, the next apply that meets its journal is refused with an error of its own that points to recovery, through the CLI and MCP. Previews and searches still run.
+- [ ] AC-6: Recovery over one folder of the apply restores its files in every other folder too, also in a second checkout, and names each. A file edited after the crash is left alone and named with its backup, and the exit code is 3.
+- [ ] AC-7: No walk lists a temp file, a backup or a journal as an ordinary file, also with --hidden, --no-ignore or a glob that matches it. Today an apply with --hidden after a crash rewrites the text in the backups. Named as a path by itself, such a file is refused.
+- [ ] AC-8: An apply that works without a journal works with one: a top folder that may not be written, two folders with only / in common, and two checkouts in one run.
 
 ## Removed criteria
 
@@ -42,6 +46,11 @@ After a crash between two files, --recover keeps the new first file and the old 
 
 ## History
 
+- V9JA8156ZVPP 2026-12-26T15:37:33Z claude: Added AC-8
+- 6ZJJV004APFJ 2026-12-26T15:37:33Z claude: Added AC-7
+- 3DVDVQ8AGHER 2026-12-26T15:37:33Z claude: Added AC-6
+- K9HNF6SEBZY6 2026-12-26T15:37:33Z claude: Added AC-5
+- 20QX3H6VAYTX 2026-12-26T15:37:33Z claude: Edited description
 - PB9TD0VZ87RX 2026-12-26T12:17:52Z claude: Added AC-4
 - 25BQQ4G3XK2V 2026-12-26T11:18:19Z claude: Added note
 - 7MX1VRY1DN0Q 2026-12-26T11:08:12Z claude: Created
