@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2ZDA6G5K
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "K23HCE2JMQKZ"
+revision: "DBD6R9AYRF14"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:49:51Z"
-fingerprint: "sha256:f9bcdfdac0ad54b1e4222e2a2fe8f104e6508c7a831839446a4cfbfd936a4903"
+updated: "2026-12-26T11:52:32Z"
+fingerprint: "sha256:5b66bcf8c4ac5ba2ba3b978ba080591c1de42c543177d591fa157e4d2bdd6cef"
 ---
 
 # Handle a file once when paths overlap
@@ -55,9 +55,12 @@ Files are told apart by how their path is spelled. Scanning both . and src rewri
 ## Notes
 
 - 2026-12-26T11:49:51Z recast-build: `just check` on 105f97c: exit 0, 392 tests passed, 0 failed. `just test` on 64d4944 alone: exit 0, 391 passed. Mutation testing of walker.rs and batch.rs, with the tests of recast-core: 45 mutants, 30 caught, 10 unviable, 5 missed. One miss changes nothing (a file compared with itself); four are the hidden, .ignore, global ignore and exclude filters, which this task did not change. Not checked: macOS, bind mounts, disks that ignore case, time with links followed.
+- 2026-12-26T11:52:32Z claude: Reviewed at 105f97c in a separate checkout. just check exits 0, 392 tests. Old and new release builds compared by hand: ten overlapping spellings, linked folder and file, hard links, a b ., six batches, --recover over overlapping paths and --expect all behave as the criteria and the docs say. Mutation run repeated: 45 mutants, 30 caught, 10 unviable, 5 missed, one of them equivalent and four in older lines of build_walker, now a criterion of TASK-4YG7KP4Q. The added cost is real and small: --search over 20000 files took 58 to 63 ms at the median, against 46 to 51.
 
 ## History
 
+- DBD6R9AYRF14 2026-12-26T11:52:32Z claude: Moved review -> done: Accepted: all four criteria hold, compared by hand with the installed build
+- F5PFMKWE9Y62 2026-12-26T11:52:32Z claude: Added note
 - K23HCE2JMQKZ 2026-12-26T11:49:51Z recast-build: Moved in_progress -> review
 - MHR1XA2YN61F 2026-12-26T11:49:51Z recast-build: Added note
 - KH2F7VD4XC5R 2026-12-26T11:49:51Z recast-build: Checked AC-4
