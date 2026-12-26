@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-DCHNWC8Q
 story: STORY-YMT98SAZ
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "R9MFGJD5E92Q"
+revision: "W123WP7Q1YC6"
 created: "2026-12-26T20:56:10Z"
-updated: "2026-12-26T20:59:27Z"
-fingerprint: "sha256:00c664b73658fff77d687699f90033e15a26dfd3794408f33084eef3afaa1a77"
+updated: "2026-12-26T20:59:50Z"
+fingerprint: "sha256:b15c86e997df7663c56f30bf4dafc5004d1b01de3da21bf828668cbd550840b0"
 ---
 
 # Leave hidden files out with --type
@@ -46,6 +46,7 @@ Commit 97ff3ac. a_file_type_that_finds_nothing_counts_the_matches_in_hidden_file
 
 ## History
 
+- W123WP7Q1YC6 2026-12-26T20:59:50Z claude: Moved review -> done: Accepted: read the change and tried --type with and without --hidden, a named file and an include glob on a release build
 - R9MFGJD5E92Q 2026-12-26T20:59:27Z recast-build: Moved in_progress -> review
 - D89QYMAB0AZH 2026-12-26T20:59:27Z recast-build: Checked AC-2
 - HKBZQX33CVD1 2026-12-26T20:59:27Z recast-build: Checked AC-1
