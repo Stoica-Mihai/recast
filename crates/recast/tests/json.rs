@@ -1,15 +1,17 @@
 //! What `--json` prints, checked on the real program.
 #![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/mode.rs"]
+mod mode;
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use predicates::str::contains;
 use serde_json::{Value, json};
 
+use mode::set_mode;
 use support::{fixture, recast};
 
 /// The default size limit for the diffs of one report, from json-schema.md.
@@ -155,7 +157,7 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
         ("bad.rhai", "let x = ;"),
     ]);
     let locked = dir.path().join("locked");
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+    let read_only = set_mode(&locked, 0o555);
 
     let cases: [(&[&str], &str, i32, &str); 24] = [
         // The four of the report: batch file, read-only folder, script, rename.
@@ -203,7 +205,7 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
         assert!(!plain.get_output().stderr.is_empty(), "{args:?} said nothing");
     }
 
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    drop(read_only);
     assert_eq!(fs::read_to_string(locked.join("a.txt")).unwrap(), "Foo\n");
 }
 
