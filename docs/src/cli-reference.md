@@ -109,7 +109,7 @@ report says so:
 | `other_encoding` | Text that is not UTF-8, such as Latin-1 or UTF-16           |
 | `unreadable`     | A file or a folder that could not be opened, or a link without a target when links are followed |
 | `too_large`      | Larger than `--max-bytes`                                   |
-| `binary`         | Not text: images, archives, compiled files                  |
+| `binary`         | Not text: images, archives, compiled files, and any file with a NUL byte in it |
 
 The first three may hold matches that were not seen, so they are listed on
 stderr with the reason, at most 50 of them. `--quiet` leaves the number and
@@ -120,9 +120,18 @@ the list are in [`skipped`](json-schema.md#skipped).
 A path that you name yourself has to exist and be readable. If it is not,
 that is an error, not a skip.
 
-recast tells binary from text by looking for NUL bytes and other control
-characters. UTF-16 without a byte order mark is recognized when most of it is
-ASCII. Otherwise it counts as binary.
+One NUL byte anywhere makes a file binary, also when the rest is text. An
+uncompressed tar of text files is such a file, and a rewrite in it would break
+the archive. So a text file with a NUL byte in it is skipped too. Without
+one, a file that is not UTF-8 is binary when it holds many other control
+characters. A file over `--max-bytes` is judged by its first 8 KiB.
+
+UTF-16 and UTF-32 are full of NUL bytes and still count as `other_encoding`.
+Without a byte order mark they are recognized when most of the text is ASCII,
+and are binary otherwise.
+
+`--stdin` rewrites text with NUL bytes in it, such as a list from
+`find -print0`, because it changes no file.
 
 ## When nothing matches
 

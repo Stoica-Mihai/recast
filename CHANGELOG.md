@@ -210,8 +210,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   stops instead, and does so for text in another encoding too. A path that
   you name yourself still has to exist and be readable.
 
-  UTF-16 text without a byte order mark can pass for UTF-8. It is recognized
-  now, and skipped like any other encoding.
+  UTF-16 and UTF-32 text without a byte order mark can pass for UTF-8. It is
+  recognized now, and skipped like any other encoding.
+
+- **Breaking: a file with a NUL byte in it is binary, and is skipped.** An
+  uncompressed tar of text files is valid UTF-8, so `--apply Foo Barbar .`
+  changed the text inside one, and tar could then no longer read the archive.
+  A text file with a NUL byte in it is skipped too, in every mode. Such files
+  are counted and not listed, like other binary files. `--stdin` still
+  rewrites text with NUL bytes.
 
 - **Breaking: `--max-files` counts the files that would change,** not the
   files that were read. A run over 1001 files with one match used to be

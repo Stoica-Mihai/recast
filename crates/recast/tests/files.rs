@@ -9,6 +9,7 @@ mod support;
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use predicates::prelude::*;
 use predicates::str::contains;
@@ -145,6 +146,71 @@ fn many_binaries_do_not_hide_the_one_text_file_that_was_skipped() {
         report["skipped"]["files"],
         json!([{"path": "./z.c", "reason": "other_encoding", "detail": "not UTF-8"}])
     );
+}
+
+/// A tar of text files is valid UTF-8. An apply changed the length of a text
+/// in it, and tar then failed on the archive and lost the files after it.
+#[test]
+fn an_archive_of_text_files_is_left_as_it_is() {
+    let dir = fixture(&[("one.rs", "fn Foo() {}\n"), ("two.rs", "fn Foo() {}\n")]);
+    let tar = |args: &[&str]| {
+        let run = Command::new("tar").current_dir(dir.path()).args(args).output().unwrap();
+        assert!(run.status.success(), "{run:?}");
+        String::from_utf8(run.stdout).unwrap()
+    };
+    tar(&["-cf", "all.tar", "one.rs", "two.rs"]);
+    // The type of a file does not matter, only what is in it.
+    fs::rename(dir.path().join("all.tar"), dir.path().join("all.rs")).unwrap();
+    let archive = fs::read(dir.path().join("all.rs")).unwrap();
+    assert!(String::from_utf8(archive.clone()).unwrap().contains("fn Foo() {}\n"));
+
+    let other = fixture(&[
+        ("script.rhai", "\"Barbar\""),
+        ("batch.txt", r#"{"rewrites":[{"paths":["."],"rename":{"Foo":"Barbar"}}]}"#),
+    ]);
+    let other = |name: &str| other.path().join(name).to_str().unwrap().to_owned();
+    let (script, batch) = (other("script.rhai"), other("batch.txt"));
+    for args in [
+        &["Foo", "Barbar"][..],
+        &["--rename", "Foo=Barbar"],
+        &["--script", &script, "Foo", ""],
+        &["--batch", &batch],
+        &["--lang", "rust", "--ast", "fn Foo() {}", "ignored", "fn Barbar() {}"],
+    ] {
+        fs::write(dir.path().join("one.rs"), "fn Foo() {}\n").unwrap();
+        fs::write(dir.path().join("two.rs"), "fn Foo() {}\n").unwrap();
+        let applied = report(dir.path(), &[&["--apply"], args].concat());
+        assert_eq!((&applied["files_scanned"], &applied["files_written"]), (&json!(3), &json!(2)));
+        assert_eq!(applied["skipped"]["binary"], 1, "{args:?}: {applied}");
+        assert_eq!(applied["skipped"]["files"], json!([]), "{args:?}");
+        assert_eq!(fs::read(dir.path().join("all.rs")).unwrap(), archive, "{args:?}");
+    }
+    assert_eq!(tar(&["-tf", "all.rs"]), "one.rs\ntwo.rs\n");
+    let found = report(dir.path(), &["--at-least", "0", "--search", "Foo"]);
+    assert_eq!((&found["total_matches"], &found["skipped"]["binary"]), (&json!(0), &json!(1)));
+}
+
+#[test]
+fn a_nul_byte_anywhere_leaves_a_file_out_and_without_it_the_file_is_rewritten() {
+    let long = format!("Foo\n{}", "x".repeat(20_000));
+    for text in ["\0Foo\n", "Foo\n\0", &format!("{long}\0"), "Foo\0Foo\n"] {
+        let dir = fixture(&[("a.txt", text), ("b.txt", &text.replace('\0', ""))]);
+        let applied = report(dir.path(), &["--apply", "Foo", "Bar", "."]);
+        assert_eq!(
+            (&applied["files_written"], &applied["skipped"]["binary"]),
+            (&json!(1), &json!(1))
+        );
+        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), text);
+        let expected = text.replace('\0', "").replace("Foo", "Bar");
+        assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), expected);
+    }
+}
+
+/// The caller chose this text, such as a list from `find -print0`.
+#[test]
+fn text_from_stdin_may_hold_nul_bytes() {
+    let run = recast().args(["--stdin", "Foo", "Bar"]).write_stdin("a/Foo\0b/Foo\0").assert();
+    run.success().stdout("a/Bar\0b/Bar\0");
 }
 
 /// Fonts and videos are large, and would fill the list.

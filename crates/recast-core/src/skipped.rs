@@ -14,6 +14,7 @@ pub enum SkipReason {
     /// A file or a folder that could not be opened.
     Unreadable,
     TooLarge,
+    /// Not text, or text with a NUL byte in it.
     Binary,
 }
 
