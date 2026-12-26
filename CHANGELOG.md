@@ -19,6 +19,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Changed
 
+- **The message of an MCP error starts with its type**, as in
+  `recast: locked: ...`. Some clients, such as Claude Code, show an agent only
+  the message, so it could not see which error it had. The `data` of the error
+  is the same, and so are the messages of the command.
 - **`recast-mcp` refuses an argument it does not know**, and does not start. It
   used to ignore every argument, so a misspelled `--root` would have gone
   unnoticed.

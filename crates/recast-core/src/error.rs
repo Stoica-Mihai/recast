@@ -236,6 +236,14 @@ pub enum ErrorKind {
     InvalidArguments,
 }
 
+/// The name that a report has, such as `too_few_matches`.
+#[cfg(feature = "serde")]
+impl std::fmt::Display for ErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        serde::Serialize::serialize(self, f)
+    }
+}
+
 /// A knob that could clear an [`Error`], named by what it *is* rather
 /// than by what any one front end calls it.
 ///

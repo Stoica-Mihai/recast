@@ -269,8 +269,15 @@ mod tests;
 
 /// The error for a call that is refused before the engine runs.
 pub(crate) fn invalid_args(message: &str) -> McpError {
-    let data = serde_json::json!({ "kind": json::ErrorKind::InvalidArguments, "remedies": [] });
-    McpError::invalid_params(format!("recast: {message}"), Some(data))
+    let data = serde_json::json!({ "remedies": [] });
+    mcp_error(json::ErrorKind::InvalidArguments, message, data)
+}
+
+/// An error whose message starts with its type, because a client may show an
+/// agent the message alone.
+fn mcp_error(error_type: json::ErrorKind, message: &str, mut data: serde_json::Value) -> McpError {
+    data["kind"] = serde_json::json!(error_type);
+    McpError::invalid_params(format!("recast: {error_type}: {message}"), Some(data))
 }
 
 /// Whether this map survives a second run, said in words, because the
@@ -350,7 +357,7 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
     } else {
         format!("; set {}", remedies.join(" or "))
     };
-    let mut data = serde_json::json!({ "kind": err.kind(), "remedies": remedies });
+    let mut data = serde_json::json!({ "remedies": remedies });
     if let Some(near_misses) = err.near_misses() {
         data["near_misses"] = serde_json::json!(near_misses);
     }
@@ -365,5 +372,5 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
             data["not_removed"] = serde_json::json!(rollback.not_removed);
         }
     }
-    McpError::invalid_params(format!("recast: {err}{hint}"), Some(data))
+    mcp_error(err.kind(), &format!("{err}{hint}"), data)
 }

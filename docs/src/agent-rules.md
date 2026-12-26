@@ -60,8 +60,8 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    each, and not a script that picks between them.
 5. Preview returned 0 matches:
    - After an apply of the same change, it is most likely done. Stop.
-   - Otherwise read `near_misses` in the error. Set `ignore_case` or
-     `word=false` if `remedies` lists it, or **iterate the pattern**. Do
+   - Otherwise the error says what was close. Set `ignore_case` or
+     `word=false` if it ends with that, or **iterate the pattern**. Do
      NOT fall back to per-file `Edit`.
    - Set `hidden` or `no_ignore` ONLY when those files are meant to be
      changed. Ignored files are mostly build output and dependencies.

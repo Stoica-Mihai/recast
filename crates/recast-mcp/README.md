@@ -114,7 +114,9 @@ once](https://stoica-mihai.github.io/recast/batch-mode.html#a-list-of-edits).
 
 Engine errors propagate as MCP errors with a stable `kind`
 discriminator (`too_few_matches`, `non_convergent_replacement`, `io`, …) — agents
-branch on `kind` instead of string-matching messages.
+branch on `kind` instead of string-matching messages. The message starts with
+it too, as in `recast: too_few_matches: ...`, because some clients, such as
+Claude Code, show the agent only the message.
 
 When nothing matched, the error also has `near_misses`: how many matches there
 would be ignoring case, without `word`, or in hidden and ignored files.

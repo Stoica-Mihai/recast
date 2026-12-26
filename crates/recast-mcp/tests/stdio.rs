@@ -173,10 +173,16 @@ fn contents(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The type, the text after it, and the remedies of an error. Claude Code shows
+/// an agent only the message, so that has to start with the type.
 fn error_of(reply: &Value) -> (String, String, Vec<String>) {
     let err = reply.get("error").unwrap_or_else(|| panic!("expected an error, got {reply}"));
-    let message = err["message"].as_str().unwrap_or_default().to_owned();
     let kind = err["data"]["kind"].as_str().unwrap_or_default().to_owned();
+    let message = err["message"].as_str().unwrap_or_default();
+    let message = message
+        .strip_prefix(&format!("recast: {kind}: "))
+        .unwrap_or_else(|| panic!("the message does not start with its type: {reply}"))
+        .to_owned();
     let remedies = err["data"]["remedies"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
@@ -280,6 +286,19 @@ fn the_tool_list_takes_at_most_13400_bytes() {
     let reply = Server::start().request("tools/list", json!({}));
     let size = reply["result"]["tools"].to_string().len();
     assert!((1..=13_400).contains(&size), "the tool list takes {size} bytes");
+}
+
+/// The instructions sent an agent to fields of the error that it never saw.
+#[test]
+fn the_instructions_name_only_what_a_message_shows_and_take_at_most_2048_bytes() {
+    let init = Server::spawn(".".as_ref(), &[]).initialize("2025-11-25");
+    let instructions = init["instructions"].as_str().unwrap();
+    assert!(instructions.contains("starts with its type"), "{instructions}");
+    for field in ["kind", "remedies", "near_misses", "not_restored", "not_removed", "`backup`"] {
+        assert!(!instructions.contains(field), "the instructions name {field}");
+    }
+    let size = instructions.len();
+    assert!(size <= 2048, "the instructions take {size} bytes");
 }
 
 #[test]
@@ -1177,7 +1196,7 @@ fn a_diverging_rename_map_is_refused_over_the_wire() {
     let reply = server.call_tool("recast_batch", json!({"rewrites": rules}));
     let (kind, message, _) = error_of(&reply);
     assert_eq!(kind, "rename_map_diverges", "{message}");
-    assert!(message.starts_with("recast: rule 2: "), "{message}");
+    assert!(message.starts_with("rule 2: "), "{message}");
 }
 
 #[test]
@@ -1190,7 +1209,7 @@ fn a_rule_or_a_name_that_matched_nothing_is_named_over_the_wire() {
     let reply = server.call_tool("recast_batch", json!({"rewrites": [rule("Foo"), rule("Bra")]}));
     let (kind, message, _) = error_of(&reply);
     assert_eq!(kind, "too_few_matches", "{message}");
-    assert!(message.starts_with("recast: rule 2: match-count guard violated"), "{message}");
+    assert!(message.starts_with("rule 2: match-count guard violated"), "{message}");
 
     let args = json!({"renames": {"Foo": "Qux", "Bra": "Two"}, "paths": [dir.path()]});
     let reply = server.call_tool("recast_rename", args);
@@ -1290,7 +1309,7 @@ fn an_edit_that_cannot_be_made_is_named_with_its_reason() {
         lenient["allow_non_convergent"] = json!(true);
         let (kind, message) = refuse_edits("old text\n", json!([lenient, edit]), json!({}));
         assert_eq!(kind, expected_type, "{message}");
-        assert!(message.starts_with("recast: edit 2: "), "{message}");
+        assert!(message.starts_with("edit 2: "), "{message}");
         assert!(message.contains(reason), "{message}");
     }
 }
@@ -1416,8 +1435,8 @@ fn every_call_with_arguments_that_do_not_fit_together_is_invalid_arguments() {
         let reply = server.call_tool(tool, args);
         let data = json!({"kind": "invalid_arguments", "remedies": []});
         assert_eq!(reply["error"]["data"], data, "{tool}: {reply}");
-        let message = reply["error"]["message"].as_str().unwrap();
-        assert!(message.starts_with("recast: ") && message.contains(named), "{tool}: {message}");
+        let (_, message, _) = error_of(&reply);
+        assert!(message.contains(named), "{tool}: {message}");
     }
 }
 

@@ -303,6 +303,9 @@ with 2 when the argument parser finds the mistake, and with 3 when recast
 finds it afterwards. Over MCP it is the error for an argument that is
 missing, unknown, of the wrong type or in conflict with another one.
 
+Over MCP the type is `kind` in the `data` of the error, and the message starts
+with it: `recast: locked: ...`.
+
 `remedies` lists the knobs that could clear this error, most useful
 first, and is empty when the fix is to change the pattern or the tree
 instead. **Branch on it rather than reading `message`**, which is prose.
