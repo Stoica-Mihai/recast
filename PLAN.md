@@ -381,8 +381,7 @@ Rust ships initially; the `Language` enum is the extension point for
 adding more grammars.
 
 Each phase ships as one or more commits with the **commit-per-feature**
-cadence: every commit must pass `cargo fmt --check`, `cargo clippy -D
-warnings`, `cargo test --all-features`. Conventional commit prefixes
+cadence: every commit must pass `just check`. Conventional commit prefixes
 (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `perf:`).
 Subject ≤ 72 chars. Body explains *why*, not *what*.
 

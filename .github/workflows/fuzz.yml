@@ -16,6 +16,8 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: short
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # rust-toolchain.toml wins over `rustup default`, and this wins over the file.
+  RUSTUP_TOOLCHAIN: nightly
 
 jobs:
   fuzz:
@@ -35,9 +37,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Install nightly toolchain
-        run: |
-          rustup toolchain install nightly --profile minimal
-          rustup default nightly
+        run: rustup toolchain install nightly --profile minimal
 
       - uses: Swatinem/rust-cache@v2
         with:

@@ -363,13 +363,12 @@ cargo install --path crates/recast \
 
 ```bash
 cargo build --release --workspace --all-features
-cargo test --workspace --all-features
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo fmt --all -- --check
+just check    # formatting, lints, tests, docs and dependency policy
 ```
 
-136 tests on Linux + macOS. Proptest harness covers every public
-entry point with randomized input.
+`just check` needs [`just`](https://just.systems) and `cargo-deny`. CI runs
+the same recipes, with the tests on Linux and macOS. Proptest harness covers
+every public entry point with randomized input.
 
 ## For AI agents (MCP server)
 

@@ -6,16 +6,26 @@ cd recast
 cargo build --release --workspace --all-features
 ```
 
-The full test + lint matrix CI runs:
+With `rustup`, the first cargo command installs the toolchain that
+`rust-toolchain.toml` pins. The oldest one recast supports is
+`rust-version` in `Cargo.toml`.
+
+The full check needs [`just`](https://just.systems) and
+[`cargo-deny`](https://embarkstudios.github.io/cargo-deny/):
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-cargo doc --workspace --no-deps --all-features      # RUSTDOCFLAGS=-D warnings in CI
+just check                              # everything a change has to pass
+just test                               # one step: fmt, clippy, test, doc or deny
+just test-only literal                  # the tests whose name contains "literal"
+just test-only -p recast-core literal   # the same, in one package
 ```
 
-Property tests run as part of `cargo test`; criterion benchmarks are
+CI runs the same steps. A warning fails them. Each step is stopped, with
+every process it started, after 20 minutes, and `just test-only` after 5.
+`just limit=60 test` and `just test_only_limit=60 test-only literal` set
+another limit in seconds.
+
+Property tests run as part of `just test`; criterion benchmarks are
 opt-in:
 
 ```bash

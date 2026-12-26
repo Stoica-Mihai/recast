@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-5REN2DVQ
 story: STORY-TRZS02RT
 sprint: null
-status: todo
+status: in_progress
 priority: P1
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "KCBVA49982CT"
+revision: "5RP084S7CFRZ"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T11:09:11Z"
-fingerprint: "sha256:f58ac49c0c6e7f7d31eab6bbb496751e7be7fe53319ad934ab22a29faed9e405"
+updated: "2026-12-26T11:28:03Z"
+fingerprint: "sha256:f462396b780af603705c37d506aa74e028a13fb5c06b779d74cc222fb413c3d6"
 ---
 
 # Give the full check one command with a time limit
@@ -38,4 +38,6 @@ The full check is five separate cargo commands, none has a time limit, and the t
 
 ## History
 
+- 5RP084S7CFRZ 2026-12-26T11:28:03Z recast-build: Moved todo -> in_progress
+- FH6BS997HCPF 2026-12-26T11:28:03Z recast-build: Assigned to recast-build
 - KCBVA49982CT 2026-12-26T11:09:11Z claude: Created
