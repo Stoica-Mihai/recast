@@ -445,7 +445,7 @@ Naming-rejection summary recorded so future contributors don't relitigate:
 2. Skim the `sd` source for the regex + walker patterns worth borrowing.
 3. Create AGENTS.md mirroring amux's structure: project thesis, target
    architecture, locked stack, coding standards, agent workflow rules,
-   commit cadence rule. CLAUDE.md → AGENTS.md symlink.
+   commit cadence rule.
 4. Write the workspace scaffold per Phase 0.
 5. Land Phase 1 in one commit. Verify with `cargo fmt --check`,
    `cargo clippy --all-targets --all-features -- -D warnings`,
