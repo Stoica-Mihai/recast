@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2E19T80M
 story: STORY-B31KS26R
 sprint: null
-status: todo
+status: review
 priority: P2
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "ZQHV5ZRE4KJW"
+revision: "XGQ7Z1GJF5NV"
 created: "2026-12-26T19:40:10Z"
-updated: "2026-12-26T19:40:10Z"
-fingerprint: "sha256:fb5305f49c59bb3984db8c3257504e32bc11431d52a8184f769fe50a68839411"
+updated: "2026-12-26T19:46:27Z"
+fingerprint: "sha256:0154f5b085f90eeb8e0747977fb95302c8b6603c08ef98226e050a7814ea31e7"
 ---
 
 # Skip just check on code that already passed
@@ -29,9 +29,21 @@ The builder and the reviewer have both run the full check again on code that had
 
 ## Acceptance criteria
 
-- [ ] AC-1: After just check passed, a second run on the same code runs no step, says that it already passed on this code and when, and exits 0. This also holds in another worktree of the repository, and after a commit that changes only documents or the board.
-- [ ] AC-2: A changed, added or deleted file that is code runs every step, also when it is not committed or not tracked yet. Files that are compiled in, such as the MCP descriptions, snapshots, the justfile, the scripts, the manifests, the lock file and the toolchain file count as code. A run that failed or was stopped records nothing.
-- [ ] AC-3: just check --force runs every step. On GitHub nothing is skipped.
+- [x] AC-1: After just check passed, a second run on the same code runs no step, says that it already passed on this code and when, and exits 0. This also holds in another worktree of the repository, and after a commit that changes only documents or the board.
+  - Evidence: recast-build 2026-12-26T19:46:27Z
+<!-- task:evidence:start -->
+acf8875. a_check_that_passed_is_skipped_on_the_same_code: the same code, a commit that changes only documents and the board, and a second worktree. Seen failing before the script existed: every step ran again. just check on acf8875: exit 0 in 2m22s, 569 tests passed with all features, 0 failed. A second just check on it ran no step, exit 0 in 0.03s: already passed on this code on 2026-12-26 at 21:46.
+<!-- task:evidence:end -->
+- [x] AC-2: A changed, added or deleted file that is code runs every step, also when it is not committed or not tracked yet. Files that are compiled in, such as the MCP descriptions, snapshots, the justfile, the scripts, the manifests, the lock file and the toolchain file count as code. A run that failed or was stopped records nothing.
+  - Evidence: recast-build 2026-12-26T19:46:27Z
+<!-- task:evidence:start -->
+acf8875. a_change_to_any_file_that_is_code_runs_every_step: eight changed files of the types named, one added and not tracked, one deleted. Seen failing with every *.md file left out: the MCP description ran nothing. a_check_that_did_not_pass_on_one_state_of_the_code_is_not_recorded: a failed step, a step stopped by the time limit, an edit during the run. Seen failing with the status of the steps ignored, and with the second hash left out. just check on acf8875: exit 0 in 2m22s, 569 tests passed with all features, 0 failed.
+<!-- task:evidence:end -->
+- [x] AC-3: just check --force runs every step. On GitHub nothing is skipped.
+  - Evidence: recast-build 2026-12-26T19:46:27Z
+<!-- task:evidence:start -->
+acf8875. force_and_ci_run_every_step_on_code_that_passed. Seen failing before the script existed, with CI ignored, and with the old record kept when a forced run fails. The CI jobs call the single steps, which never skip. just check on acf8875: exit 0 in 2m22s, 569 tests passed with all features, 0 failed.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -39,4 +51,9 @@ The builder and the reviewer have both run the full check again on code that had
 
 ## History
 
+- XGQ7Z1GJF5NV 2026-12-26T19:46:27Z recast-build: Moved in_progress -> review
+- TR5QWNYM9TJ9 2026-12-26T19:46:27Z recast-build: Checked AC-3
+- SR424N8AFW9Q 2026-12-26T19:46:27Z recast-build: Checked AC-2
+- 6SJJHB61T9WF 2026-12-26T19:46:27Z recast-build: Checked AC-1
+- K5P4M782XWA2 2026-12-26T19:41:55Z recast-build: Moved todo -> in_progress
 - ZQHV5ZRE4KJW 2026-12-26T19:40:10Z claude: Created
