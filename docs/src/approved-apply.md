@@ -34,24 +34,30 @@ Preview prints a digest:
 
 ```bash
 recast --literal --word Outcome ReadOutcome src/
-# recast: 1 file(s) would change, 1 match(es) across 2 scanned.
-# recast: plan 4f21…  (64 hex characters)
-# recast: apply exactly this with --expect 4f21…
+```
+
+```text
+recast: 1 file(s) would change, 1 match(es) across 2 scanned.
+recast: plan 590d1f2256acb3ac59139056439a96b0a03545c794e144a7c0b21051facf1e0f
+recast: apply exactly this with --expect 590d1f2256acb3ac59139056439a96b0a03545c794e144a7c0b21051facf1e0f
 ```
 
 Pass it back to apply:
 
 ```bash
-recast --apply --expect 4f21… --literal --word Outcome ReadOutcome src/
+recast --apply --expect 590d1f22…1e0f --literal --word Outcome ReadOutcome src/
 ```
+
+Both lines print all 64 characters. The `…` here is this page eliding
+them for width; recast never abbreviates a digest itself.
 
 If anything in scope moved, the run stops before writing:
 
 ```text
 recast: plan digest mismatch: the tree is not the one that preview
-produced, so applying would write something nobody reviewed.
-Approved 4f21…, tree now yields 9ab7…. Re-run the preview, read the new
-diff, and approve that
+produced, so applying would write something nobody reviewed. Approved
+3543a412…b859, tree now yields 14602de0…4c15. Re-run the preview, read
+the new diff, and approve that
 ```
 
 Exit code 3, zero writes.
@@ -64,13 +70,21 @@ Exit code 3, zero writes.
   structural query and template.
 - Every option that shapes matching — `--literal`, `--word`,
   `--ignore-case`, `--single-line` — and the guards and filters.
-- The workspace root.
+- The scope: the path arguments **as given**, and the workspace root
+  they resolve into.
 - **Every scanned candidate**, matched or not: its path and a hash of
-  its contents as the planner read them.
+  the bytes as the planner read them.
 
 That last point is the one that matters. A file with no match is still
 part of the approval, because it is exactly the file that can quietly
-join the change set.
+join the change set. The same goes for a file recast will never rewrite:
+a non-UTF-8 candidate is scanned and skipped, so its bytes are hashed
+too, and editing one invalidates the approval.
+
+Scope is hashed separately from the file list because two invocations
+can enumerate the same files today and diverge tomorrow. Approving
+`recast … src/` is not approving `recast … src/a.rs src/b.rs`, even
+when both scan exactly the same two files.
 
 Content hashes come from the same read that produced the post-images.
 Validating one read and writing from another would leave the gap open.
@@ -91,8 +105,12 @@ It is not a lock against the world:
 
 ## Over MCP
 
-`recast_preview` returns `digest` in its JSON. Pass it as `expect` to
-`recast_apply`:
+Every tool that writes takes `expect`: `recast_apply`, `recast_rename`,
+`recast_structural` and `recast_batch`. The last three preview when
+`apply` is false; `recast_apply` always writes, so its dry run is
+`recast_preview`.
+
+Each dry run returns `digest` in its JSON. Pass it back as `expect`:
 
 ```jsonc
 // preview →
@@ -109,8 +127,10 @@ truncated one as `kind: "malformed_plan_digest"`. Both have empty
 `remedies` — there is no argument that makes a stale approval valid.
 Re-preview and review the new diff.
 
-## Abbreviations are for reading
+## A prefix is not an approval
 
-`--expect` takes the full 64-character digest. The short form that
-appears in logs is for recognising a plan at a glance, not for approving
-one — a prefix is far cheaper to collide on purpose.
+`--expect` takes the full 64-character digest and rejects anything
+shorter, including a correct prefix of the right answer. Abbreviating
+one for a commit message or a chat line is fine — a prefix is for
+recognising a plan at a glance, and it is far cheaper to collide on
+purpose than the whole digest.

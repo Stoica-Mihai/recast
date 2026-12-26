@@ -9,10 +9,13 @@ recast [OPTIONS] <PATTERN> <REPLACEMENT> [PATHS]...
 | Flag                | Effect                                                     |
 |---------------------|------------------------------------------------------------|
 | (default)           | Diff preview to stdout                                     |
-| `--apply`           | Atomic two-phase commit                                    |
+| `--diff`            | Show the unified diff per file; the default when `--apply` is absent |
+| `--apply`           | Two-phase commit with rollback                             |
 | `--check`           | Exit 1 if any file would change; no output, no writes      |
+| `--search`          | Report match locations (`file:line:col:snippet`) without rewriting |
 | `--stdin`           | Read one buffer from stdin → stdout                         |
 | `--recover`         | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings |
+| `--batch FILE`      | Apply a scoped rename batch from a JSON file. Replaces PATTERN and REPLACEMENT. See [Scoped rename batches](./batch-mode.md) |
 
 ## Match guards
 
@@ -29,7 +32,7 @@ recast [OPTIONS] <PATTERN> <REPLACEMENT> [PATHS]...
 |-----------------------|--------------------------------------------------------|
 | `-t LANG`, `--type LANG`     | Include only files of this type (`rust`, `js`, `py`, …) |
 | `-T LANG`, `--type-not LANG` | Exclude this file type                              |
-| `-g PAT`, `--glob PAT`        | Include / exclude glob (`!pat` to exclude)         |
+| `-g PAT`, `--glob PAT`        | Include / exclude glob (`!pat` to exclude), matched relative to each path argument, not to the working directory |
 | `--hidden`            | Include dot-files                                      |
 | `--no-ignore`         | Bypass `.gitignore` filtering                          |
 | `--max-bytes N`       | Refuse files larger than N bytes (default 10 MiB)      |

@@ -11,7 +11,7 @@ CLI for safe, rollback-capable, transparent multi-file text rewrites. Pure Rust.
 Tuned for LLM coding agents driving mechanical edits; equally usable by
 humans for mechanical refactors.
 
-`recast` differs from `sed` / `sd` / a Python heredoc in six places:
+`recast` differs from `sed` / `sd` / a Python heredoc in seven places:
 
 1. **Match-required guard.** Default `--at-least 1` exits non-zero when
    nothing matches. Silent no-match is impossible by default — pass
@@ -31,6 +31,10 @@ humans for mechanical refactors.
 6. **Three pattern modes.** Regex (default), Rhai script callback
    (`--script`), or tree-sitter structural (`--lang` + `--query` /
    `--ast`).
+7. **Reviewed-plan approval.** Preview prints a digest of everything it
+   scanned; `--expect DIGEST` refuses to apply unless the tree still
+   yields that same plan, so a file that changed between the two runs
+   cannot join the change set unreviewed.
 
 Status: alpha (v0.2.0). All phases of [`PLAN.md`](./PLAN.md) landed.
 
@@ -148,6 +152,45 @@ applies the whole map in one pass, so the two stay apart. Permutations
 (`Foo=Bar`, `Bar=Foo`) and chains are accepted and reported as correct
 exactly once; a map that feeds itself (`Foo=Foo Bar`) is refused. See
 [Rename mode](https://stoica-mihai.github.io/recast/rename-mode.html).
+
+### Scoped rename batches
+
+```bash
+recast --apply --batch rewrites.json
+```
+
+```json
+{
+  "rewrites": [
+    {"paths": ["src/glob"],   "rename": {"Outcome": "GlobOutcome"}},
+    {"paths": ["src/editor"], "rename": {"Outcome": "ReadOutcome"}}
+  ]
+}
+```
+
+One identifier, a different new name per scope, in one preview and one
+apply. Every rule sees the same original snapshot of each file, never
+another rule's output, so rule order cannot change the result. Two scopes
+claiming one site with the same replacement deduplicate; with different
+replacements the whole batch refuses before any write. See [Scoped rename
+batches](https://stoica-mihai.github.io/recast/batch-mode.html).
+
+### Approve the plan you reviewed
+
+```bash
+recast --literal --word Outcome ReadOutcome src/
+# recast: 1 file(s) would change, 1 match(es) across 2 scanned.
+# recast: apply exactly this with --expect 590d1f22…1e0f
+
+recast --apply --expect 590d1f22…1e0f --literal --word Outcome ReadOutcome src/
+```
+
+Preview and apply are separate runs, each planning from a fresh read, so
+anything editing the tree in between silently changes what lands — most
+dangerously a file that matched *nothing* at preview time and so never
+appeared in the diff. The digest covers every scanned candidate, matched
+or not; a mismatch exits 3 without writing. See [Approving a
+preview](https://stoica-mihai.github.io/recast/approved-apply.html).
 
 ### Filters
 
@@ -349,13 +392,14 @@ Add to your MCP client config (Claude Desktop example):
 }
 ```
 
-Restart the client. Four tools become available:
+Restart the client. Seven tools become available:
 
 | Tool | Purpose |
 |---|---|
 | `recast_preview` | Dry-run a regex rewrite, return plan + diffs. |
-| `recast_apply`   | Atomically apply a regex rewrite to disk. |
+| `recast_apply`   | Apply a regex rewrite to disk, with rollback on failure. |
 | `recast_rename`  | N whole-word renames in one pass, so dependent renames stay apart. |
+| `recast_batch`   | One identifier renamed differently per path scope, in one plan. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). |
 | `recast_search`  | Find match locations (file/line/col/snippet/capture) without rewriting. |
 | `recast_recover` | Reconcile leftover `.recast.bak.*` / `.tmp.*` siblings. |
