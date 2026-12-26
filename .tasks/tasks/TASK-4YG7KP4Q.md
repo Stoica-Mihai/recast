@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-4YG7KP4Q
 story: STORY-YMT98SAZ
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "MXA8D2JY0FEX"
+revision: "BW26RZYXHEDZ"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T13:59:32Z"
-fingerprint: "sha256:66163ae24a671ec8892dcd18cc2cec137c8c3691bfa3538c943779f7e14a9ade"
+updated: "2026-12-26T14:19:23Z"
+fingerprint: "sha256:fbd7ba44413f3f3586e1c49c6be1a7600e8d1e1e8b8b7908e8b482fd643efd10"
 ---
 
 # Report skipped files instead of hiding them or stopping
@@ -55,9 +55,12 @@ fe77d9c. files.rs: hidden_and_ignored_files_are_left_out_until_they_are_asked_fo
 ## Notes
 
 - 2026-12-26T13:59:32Z recast-build: Commits 5d1ac67 (test only) and fe77d9c. just check passes on d1c81a4, the last commit of the group: 486 tests. Choices: a text run is silent when only binaries were skipped; an oversized file enters a digest by its size; --max-scan is 100000 by default.
+- 2026-12-26T14:19:22Z claude: Reviewed on dca4fec: just check exit 0, 486 tests. 165 mutants in walker, candidate, scan, left_out and lockfile: 117 caught, 37 unviable, 11 missed, all equivalent or older than this work. By hand: Latin-1, UTF-16, an oversized file, a closed folder and a FIFO in one run; --strict stops with exit 3; an approval is refused after the closed folder was opened.
 
 ## History
 
+- BW26RZYXHEDZ 2026-12-26T14:19:23Z claude: Moved review -> done: Accepted: every criterion holds, checked by hand and with planted faults
+- SH5BHGJP2DY5 2026-12-26T14:19:22Z claude: Added note
 - MXA8D2JY0FEX 2026-12-26T13:59:32Z recast-build: Moved in_progress -> review
 - 43H3EG8EP996 2026-12-26T13:59:32Z recast-build: Added note
 - 36VM4QA5N9M4 2026-12-26T13:59:31Z recast-build: Checked AC-4

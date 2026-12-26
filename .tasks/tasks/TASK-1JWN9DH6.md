@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-1JWN9DH6
 story: STORY-YMT98SAZ
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "TFA3RAZ7W9TT"
+revision: "1VZA4SXRGQPB"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T13:59:38Z"
-fingerprint: "sha256:d74abc2f2769951cd76260aa0d88a106bb4989cacd99807bac01d8ac32d6a4f9"
+updated: "2026-12-26T14:19:23Z"
+fingerprint: "sha256:ddc94b23e6ff4329ec59366983e2689adbc7884037321dc465a7e4e105ea4b4b"
 ---
 
 # Say why nothing matched
@@ -60,9 +60,12 @@ The only remedy offered for zero matches is at_least, which switches the guard o
 ## Notes
 
 - 2026-12-26T13:59:38Z recast-build: Commits 6952b5a, 3012a24, b18ec4f (agent wording, asked for in review) and d1c81a4. Cost with 2000 searched and 60000 ignored files, median of 25: a run without matches 12.5 ms before, 48.9 ms now; with --at-least 0 12.0 ms. With --no-ignore 210 ms before, 333 ms now. The search of hidden and ignored files stops at 10000 entries or 64 MiB. The second read of the files in scope has no limit of its own beyond --max-scan and --max-bytes.
+- 2026-12-26T14:19:22Z claude: Reviewed on dca4fec: just check exit 0, 486 tests. 165 mutants in walker, candidate, scan, left_out and lockfile: 117 caught, 37 unviable, 11 missed, all equivalent or older than this work. By hand: on a branch named Foo with a linked worktree, --hidden --no-ignore --apply Foo Bar . left .git byte for byte as it was, where 4bc8667 changed it; the same over MCP. CR LF is named as the reason for end$.
 
 ## History
 
+- 1VZA4SXRGQPB 2026-12-26T14:19:23Z claude: Moved review -> done: Accepted: every criterion holds, checked by hand and with planted faults
+- X3MDNRTNZK7H 2026-12-26T14:19:22Z claude: Added note
 - TFA3RAZ7W9TT 2026-12-26T13:59:38Z recast-build: Moved in_progress -> review
 - ZPCY64639KRJ 2026-12-26T13:59:38Z recast-build: Added note
 - S1B6K6V5N413 2026-12-26T13:59:38Z recast-build: Checked AC-5

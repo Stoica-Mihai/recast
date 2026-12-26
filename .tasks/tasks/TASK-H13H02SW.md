@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-H13H02SW
 story: STORY-B31KS26R
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: [TASK-2ZDA6G5K]
 tags: []
 waiting_on: null
 commits: []
-revision: "FC9JJ7NJPG1T"
+revision: "KXBEQZMJFP6T"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T13:59:38Z"
-fingerprint: "sha256:bf3c199bd1ebdb3fc1808b3be981db10d2bd1d38eb016f8be7337f56c8cee220"
+updated: "2026-12-26T14:19:23Z"
+fingerprint: "sha256:d7b580848f9be9a0ca18560cb09a8760451af7ed64c0482420ec2de4d932852a"
 ---
 
 # Accept a quoted glob as a path
@@ -40,9 +40,12 @@ The help and the MCP schema say paths or globs, but a quoted src/**/*.rs fails w
 ## Notes
 
 - 2026-12-26T13:59:38Z recast-build: Commit 7bafb15. A glob leaves out hidden and ignored files as a folder does. --recover takes no glob. The same 2000 files cost 38.9 ms through a glob and 36.5 ms through their folder, median of 15.
+- 2026-12-26T14:19:22Z claude: Reviewed on dca4fec: just check exit 0, 486 tests. 165 mutants in walker, candidate, scan, left_out and lockfile: 117 caught, 37 unviable, 11 missed, all equivalent or older than this work. By hand: **, braces, spaces, a real [id] folder, absolute paths and ../ paths, --rename, --search, and recast_search over MCP.
 
 ## History
 
+- KXBEQZMJFP6T 2026-12-26T14:19:23Z claude: Moved review -> done: Accepted: every criterion holds, checked by hand and with planted faults
+- H5BMJFE2VWND 2026-12-26T14:19:22Z claude: Added note
 - FC9JJ7NJPG1T 2026-12-26T13:59:38Z recast-build: Moved in_progress -> review
 - ZZ03X3DG044M 2026-12-26T13:59:38Z recast-build: Added note
 - BFR34X0PZH4N 2026-12-26T13:59:38Z recast-build: Checked AC-1
