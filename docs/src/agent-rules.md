@@ -63,7 +63,7 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    - Set `hidden` or `no_ignore` ONLY when those files are meant to be
      changed. Ignored files are mostly build output and dependencies.
 5. Preview looks right → `recast_apply` with identical args.
-6. An apply was killed mid-run → stop and tell the user. The originals are
+6. If an apply was killed mid-run, stop and tell the user. The originals are
    beside their files as `.NAME.recast.bak.NUMBER`. Do NOT delete them.
 
 ### Concrete triggers
