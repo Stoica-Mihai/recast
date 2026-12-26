@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-BA4GD1G8
 story: STORY-5P1FX6K7
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "CTW1DSNTSK7Y"
+revision: "QAG738TRRFAX"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T20:35:22Z"
-fingerprint: "sha256:b8cf48810d14b15b748cd820f30f01ed54bfa6ab662417a7638fa009f3884b7d"
+updated: "2026-12-26T20:37:24Z"
+fingerprint: "sha256:2e04f5fd0a3e914008406dbb022f3b042efd5eb9f29be0c8c8b147cd210464e3"
 ---
 
 # Limit the MCP server to a folder
@@ -41,6 +41,7 @@ The server changed a file outside its working directory when given an absolute p
 
 ## History
 
+- QAG738TRRFAX 2026-12-26T20:37:24Z claude: Moved review -> done: Accepted: read the whole change, and 20 calls with links, globs, several roots and wrong roots did as the criteria say, with nothing outside changed
 - CTW1DSNTSK7Y 2026-12-26T20:35:22Z recast-build: Moved in_progress -> review
 - 83G8XMVN2RKW 2026-12-26T20:35:21Z recast-build: Checked AC-1
 - X4Y71YPGX78R 2026-12-26T20:16:19Z recast-build: Moved todo -> in_progress

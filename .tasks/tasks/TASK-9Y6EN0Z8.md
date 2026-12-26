@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-9Y6EN0Z8
 story: STORY-5P1FX6K7
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "QXN4VCC3JR57"
+revision: "1DMA2RKQ6F0T"
 created: "2026-12-26T14:29:26Z"
-updated: "2026-12-26T20:35:21Z"
-fingerprint: "sha256:110fff769d5d11005cdfb4eed234069303c8e3baa2f683ed36d295fea1cf6d5a"
+updated: "2026-12-26T20:37:24Z"
+fingerprint: "sha256:8cbe03c55bcb0fb3211d04e4d6373dba5a154e81277281505a61b09e34084002"
 ---
 
 # Upgrade rmcp to 3.x
@@ -46,6 +46,7 @@ e7dd94e. The answers of the old and the new server were compared for initialize 
 
 ## History
 
+- 1DMA2RKQ6F0T 2026-12-26T20:37:24Z claude: Moved review -> done: Accepted: read the whole change, and a Claude Code session used the new server for an apply and a refused call
 - QXN4VCC3JR57 2026-12-26T20:35:21Z recast-build: Moved in_progress -> review
 - Z3X55E1FAB9S 2026-12-26T20:35:21Z recast-build: Checked AC-2
 - TMQ73P0ZE1T7 2026-12-26T20:35:21Z recast-build: Checked AC-1

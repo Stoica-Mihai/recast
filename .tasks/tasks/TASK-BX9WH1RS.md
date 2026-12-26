@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "J83537NCFXJB"
+revision: "ZC7GZECM642M"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T18:01:37Z"
-fingerprint: "sha256:1296a2ed333b7d56394b615ea0b942ec6e38cefa74fd1607ca6a6779975c1bc0"
+updated: "2026-12-26T20:14:42Z"
+fingerprint: "sha256:615dc2a8e7b50fdea2ff7f0c6ac708775de0a84e7aa089d407c8092d5db18dc1"
 ---
 
 # Rename the other spellings and the file name
@@ -24,13 +24,14 @@ fingerprint: "sha256:1296a2ed333b7d56394b615ea0b942ec6e38cefa74fd1607ca6a6779975
 ## Description
 
 <!-- task:description:start -->
-Renaming UserAccount leaves user_account, UserAccountId and the file user_account.rs as they are. Whether a longer name such as UserAccountId belongs in this is a question for the owner.
+Renaming UserAccount leaves user_account, UserAccountId and the file user_account.rs as they are. The owner decided on 2026-12-26: a longer name such as UserAccountId is never renamed along. The report lists the longer names it saw, so that the caller can add them.
 <!-- task:description:end -->
 
 ## Acceptance criteria
 
 - [ ] AC-1: An option renames the snake, camel, pascal and upper case spellings in one pass. Two names that would end up the same are refused.
 - [ ] AC-2: An option renames matching files under the same rollback. A target that already exists is refused, also when it differs only in case.
+- [ ] AC-3: Renaming UserAccount never changes UserAccountId or user_account_id, also with the other spellings on. The report lists such longer names, with a limit on how many.
 
 ## Removed criteria
 
@@ -38,5 +39,7 @@ Renaming UserAccount leaves user_account, UserAccountId and the file user_accoun
 
 ## History
 
+- ZC7GZECM642M 2026-12-26T20:14:42Z claude: Added AC-3
+- 9Z5D1Z1TWKSC 2026-12-26T20:14:40Z claude: Edited description
 - J83537NCFXJB 2026-12-26T18:01:37Z claude: Edited blockers
 - 3DPH592ZN0B1 2026-12-26T11:18:16Z claude: Created
