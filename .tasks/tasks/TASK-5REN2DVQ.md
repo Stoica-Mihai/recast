@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-5REN2DVQ
 story: STORY-TRZS02RT
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "ZBFS7HJ2NXXF"
+revision: "XNYG2JFGX0XX"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T11:37:20Z"
-fingerprint: "sha256:101f107b454213bd98830a4fbe649a10edafc02d99c926838967e1ffd77d34df"
+updated: "2026-12-26T11:51:37Z"
+fingerprint: "sha256:ced56f49964a630b3855c79bf8b63cd4c3c495a39d3c5e1555cecd918decd52a"
 ---
 
 # Give the full check one command with a time limit
@@ -46,9 +46,12 @@ Commit b323a6c. ci.yml runs just fmt, clippy, test, doc and deny; the deny job m
 
 - 2026-12-26T11:34:08Z recast-build: AGENTS.md is not changed yet: it is the rules file for agents, so its owner is asked first. It still lists the five commands and names this task under "Where the shared rules do not hold".
 - 2026-12-26T11:37:20Z claude: Code reviewed at b323a6c in a separate checkout. just check exits 0 in 25 s with 375 tests. Planted one at a time or together: bad formatting, a clippy lint, an unused variable in a test and a broken doc link each fail their step; a hanging test is stopped at the limit with exit 124 and no process is left. Open: the first CI run, macOS above all, and AGENTS.md, which waits for the owner.
+- 2026-12-26T11:51:36Z claude: CI ran on 491c2db: rustfmt, clippy, rustdoc, cargo deny, and the tests on ubuntu-latest and macos-latest all passed, and so did bench and docs. The audit workflow did not run, because GitHub has disabled it (TASK-YHV5JA3F). The owner agreed to the AGENTS.md edit, which lands with this.
 
 ## History
 
+- XNYG2JFGX0XX 2026-12-26T11:51:37Z claude: Moved review -> done: Accepted: both criteria hold, CI is green on Linux and macOS, AGENTS.md is updated
+- P73B3FVH9A57 2026-12-26T11:51:36Z claude: Added note
 - ZBFS7HJ2NXXF 2026-12-26T11:37:20Z claude: Added note
 - A7BY2ZHT51X4 2026-12-26T11:34:08Z recast-build: Moved in_progress -> review
 - DCP52NY540JC 2026-12-26T11:34:08Z recast-build: Added note

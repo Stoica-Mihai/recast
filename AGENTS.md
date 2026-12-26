@@ -136,14 +136,10 @@ Everything below is this repository's own.
 
 ### Commands
 
-- The full check, everything a change has to pass, is these five. Put `timeout 20m` before each:
-  - `cargo fmt --all -- --check`
-  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-  - `cargo test --workspace --all-features --no-fail-fast`
-  - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features`
-  - `cargo deny check bans licenses sources`
-- Some of the tests: `timeout 5m cargo test -p <package> --all-features <filter>`. The packages are
-  `recast-core`, `recast-cli` and `recast-mcp`.
+- `just check` is the full check, everything a change has to pass. `just --list` shows its steps, and
+  each one can be run alone. A step that takes too long is stopped and fails.
+- `just test-only <filter>` runs some of the tests, and `just test-only -p <package> <filter>` those
+  of one package. The packages are `recast-core`, `recast-cli` and `recast-mcp`.
 - `fuzz/README.md` explains the fuzz targets. They are not part of the full check.
 
 ### Where things are
@@ -217,8 +213,6 @@ For good:
 
 Until their task is done:
 
-- No single command runs the full check, no time limit is built in, CI repeats the commands, and the
-  toolchain is not pinned: TASK-5REN2DVQ.
 - Code holds characters beyond ASCII, and nothing checks for them: TASK-WCT6KJ68.
 - Lints are silenced with `#[allow]`: TASK-FFGDTF5W. A new one uses `#[expect]` with a reason.
 - Errors are ignored without a reason: TASK-8FRX4Z32. A new one gives its reason.
