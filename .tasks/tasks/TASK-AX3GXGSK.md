@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-AX3GXGSK
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P3
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "31AZF3VZ7J7Q"
+revision: "MJWVMDT5G1WR"
 created: "2026-12-26T18:41:03Z"
-updated: "2026-12-26T18:51:35Z"
-fingerprint: "sha256:cb606d27148ab8b527ab807855a79cbff2afe45bd714c626fa6eb3d856702287"
+updated: "2026-12-26T18:53:49Z"
+fingerprint: "sha256:69d9e64be361ed8c4f66ffa058cd89a76ac069dd5743a66c2f369404ddf0b2a1"
 ---
 
 # Say in the JSON when no file was searched
@@ -41,6 +41,7 @@ Commit eede729. a_run_that_searched_no_file_says_so_and_not_that_it_is_done (com
 
 ## History
 
+- MJWVMDT5G1WR 2026-12-26T18:53:49Z claude: Moved review -> done: Accepted: the whole change was read, the criteria have evidence. With the release build over the wire: the list is 11,992 bytes, the instructions 1,876 characters, a preview and an apply with its digest work, and nothing_searched is reported.
 - 31AZF3VZ7J7Q 2026-12-26T18:51:35Z recast-build: Moved in_progress -> review
 - KKNMTJD310KW 2026-12-26T18:51:31Z recast-build: Checked AC-1
 - XN84DV6WY3TF 2026-12-26T18:42:38Z recast-build: Moved todo -> in_progress

@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2SWSV4QE
 story: STORY-5P1FX6K7
 sprint: null
-status: review
+status: done
 priority: P3
 assignee: recast-build
 blocked_by: [TASK-ZEQ4MQY3]
 tags: []
 waiting_on: null
 commits: []
-revision: "5SKJN0E6P4K5"
+revision: "C2V0QK2HFW56"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T18:51:35Z"
-fingerprint: "sha256:1e432639a65eb930935573e42fc66488424661389a18b1b42578cecf43890a56"
+updated: "2026-12-26T18:53:49Z"
+fingerprint: "sha256:b8d7cb4f97b9672252bc5570ef3e53492d86fc7a6f2e074332ca54840fbe5edb"
 ---
 
 # Shorten the MCP tool descriptions
@@ -43,6 +43,7 @@ Commits 0b9d6f7 and 9a05ddc. the_tool_list_takes_at_most_12000_bytes reads the r
 
 ## History
 
+- C2V0QK2HFW56 2026-12-26T18:53:49Z claude: Moved review -> done: Accepted: the whole change was read, the criteria have evidence. With the release build over the wire: the list is 11,992 bytes, the instructions 1,876 characters, a preview and an apply with its digest work, and nothing_searched is reported.
 - 5SKJN0E6P4K5 2026-12-26T18:51:35Z recast-build: Moved in_progress -> review
 - 9K1QYWWQV84Q 2026-12-26T18:51:34Z recast-build: Checked AC-1
 - MKZ8Q26JF37M 2026-12-26T18:42:38Z recast-build: Moved todo -> in_progress
