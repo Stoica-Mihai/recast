@@ -31,9 +31,10 @@ pub struct ApplyOutcome {
     pub not_removed: Vec<Leftover>,
 }
 
-/// A change and the temp file for its new text.
+/// A change, its original as it was found, and the temp file for its new text.
 struct Staged<'a> {
     change: &'a FileChange,
+    original: Metadata,
     temp: PathBuf,
 }
 
@@ -60,15 +61,19 @@ pub fn apply_changes(plan: &Plan) -> Result<ApplyOutcome> {
 fn apply_with(plan: &Plan, after_each: impl Fn(usize) -> Result<()>) -> Result<ApplyOutcome> {
     debug!(files = plan.changes.len(), "apply: begin");
     let nonces = NonceGen::new();
-    let staged: Vec<Staged> = plan
+    // Before the first write, so that a failure here leaves nothing to undo.
+    let staged = plan
         .changes
         .iter()
-        .map(|change| Staged { change, temp: sibling(change, SiblingKind::Temp, &nonces) })
-        .collect();
+        .map(|change| {
+            let original = original_metadata(change)?;
+            Ok(Staged { change, original, temp: sibling(change, SiblingKind::Temp, &nonces) })
+        })
+        .collect::<Result<Vec<Staged>>>()?;
     let mut moved = Vec::with_capacity(staged.len());
-    let result = write_temps(&staged).and_then(|originals| {
-        for (index, (staged, original)) in staged.iter().zip(&originals).enumerate() {
-            staged.replace(original, &nonces, &mut moved)?;
+    let result = write_temps(&staged).and_then(|()| {
+        for (index, staged) in staged.iter().enumerate() {
+            staged.replace(&nonces, &mut moved)?;
             after_each(index)?;
         }
         // Without this a crash could undo a rename whose backup is gone.
@@ -88,32 +93,25 @@ fn sibling(change: &FileChange, kind: SiblingKind, nonces: &NonceGen) -> PathBuf
     change.file().with_file_name(sibling_temp_name(change.file(), kind, nonces))
 }
 
-/// Write every temp file and return the metadata of the originals. Syncing
-/// takes most of the time, and the kernel can do that for several at once.
-fn write_temps(staged: &[Staged]) -> Result<Vec<Metadata>> {
+/// Write every temp file. Syncing takes most of the time, and the kernel can
+/// do that for several at once.
+fn write_temps(staged: &[Staged]) -> Result<()> {
     // All have to end before a failure of one deletes them.
-    let results: Vec<Result<Metadata>> = staged.par_iter().map(Staged::write_temp).collect();
+    let results: Vec<Result<()>> = staged.par_iter().map(Staged::write_temp).collect();
     results.into_iter().collect()
 }
 
 impl<'a> Staged<'a> {
-    fn write_temp(&self) -> Result<Metadata> {
-        let original = original_metadata(self.change)?;
+    fn write_temp(&self) -> Result<()> {
         let write = |file: &mut File| file.write_all(self.change.after.as_bytes());
-        create_stand_in(&self.temp, self.change.file(), &original, write).io_ctx(&self.temp)?;
-        Ok(original)
+        create_stand_in(&self.temp, self.change.file(), &self.original, write).io_ctx(&self.temp)
     }
 
     /// Move the original aside and the temp file into its place.
-    fn replace(
-        &self,
-        original: &Metadata,
-        nonces: &NonceGen,
-        moved: &mut Vec<Moved<'a>>,
-    ) -> Result<()> {
+    fn replace(&self, nonces: &NonceGen, moved: &mut Vec<Moved<'a>>) -> Result<()> {
         let file = self.change.file();
         trace!(path = %file.display(), "apply: replace");
-        if access(&original_metadata(self.change)?) != access(original) {
+        if access(&original_metadata(self.change)?) != access(&self.original) {
             return Err(file_changed(self.change, "given another mode or owner"));
         }
         let backup = sibling(self.change, SiblingKind::Backup, nonces);

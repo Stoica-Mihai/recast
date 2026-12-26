@@ -167,6 +167,18 @@ fn a_file_that_changed_after_it_was_read_ends_the_apply() {
 }
 
 #[test]
+fn a_file_that_cannot_be_looked_at_is_not_reported_as_deleted() {
+    let (dir, plan) = three_files();
+    let sub = dir.path().join("sub");
+    set_mode(&sub, 0o000);
+    let err = apply_changes(&plan).unwrap_err();
+    set_mode(&sub, 0o755);
+    let Error::Io { path, source } = &err else { panic!("{err}") };
+    assert_eq!((path, source.kind()), (&sub.join("c.txt"), ErrorKind::PermissionDenied));
+    assert_eq!(tree(dir.path()), as_tree(&ORIGINALS));
+}
+
+#[test]
 fn a_file_that_changed_before_the_apply_began_ends_it_too() {
     let (dir, plan) = three_files();
     fs::write(dir.path().join("a.txt"), "edited\n").unwrap();
@@ -388,6 +400,34 @@ fn a_link_that_leads_elsewhere_after_it_was_read_ends_the_apply() {
         assert_eq!(fs::read_to_string(dir.path().join("sub/c.txt")).unwrap(), "Old C\n");
         assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "Old A\n");
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_rename_to_another_file_system_is_a_copy() {
+    let (here, there) = (TempDir::new().unwrap(), TempDir::new_in("/dev/shm").unwrap());
+    let device = |dir: &TempDir| fs::metadata(dir.path()).unwrap().dev();
+    assert_ne!(device(&here), device(&there), "both are on one file system");
+    let (src, dst) = (here.path().join("src"), there.path().join("dst"));
+    fs::write(&src, "text\n").unwrap();
+    rename_with_exdev_fallback(&src, &dst).unwrap();
+    assert_eq!(tree(there.path()), as_tree(&[("dst", "text\n")]));
+    assert_eq!(tree(here.path()), as_tree(&[]));
+}
+
+/// A copy deletes what is in its way, so it is no answer to every error.
+#[test]
+fn a_rename_that_is_refused_is_not_a_copy() {
+    let dir = TempDir::new().unwrap();
+    let locked = dir.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("src"), "text\n").unwrap();
+    fs::write(dir.path().join("dst"), "kept\n").unwrap();
+    set_mode(&locked, 0o500);
+    let err = rename_with_exdev_fallback(&locked.join("src"), &dir.path().join("dst")).unwrap_err();
+    set_mode(&locked, 0o755);
+    assert_eq!(err.kind(), ErrorKind::PermissionDenied);
+    assert_eq!(tree(dir.path()), as_tree(&[("dst", "kept\n"), ("locked/src", "text\n")]));
 }
 
 #[test]
