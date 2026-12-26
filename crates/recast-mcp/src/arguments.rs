@@ -5,18 +5,19 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use recast_core::{PatternOptions, PlanOptions, SearchOptions, WalkOptions, json};
+use rmcp::model::JsonObject;
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Which files a call reads, and how much it may find.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(default)]
 pub struct ScanArgs {
-    /// Also dot files.
     pub hidden: bool,
-    /// Ignored files are mostly build output.
+    /// Mostly build output.
     pub no_ignore: bool,
-    /// Rewrites the target, also outside `paths`.
+    /// Rewrites targets outside `paths` too.
     pub follow_symlinks: bool,
     pub types: Vec<String>,
     pub types_not: Vec<String>,
@@ -26,7 +27,7 @@ pub struct ScanArgs {
     pub max_bytes: u64,
     pub max_files: usize,
     pub max_scan: usize,
-    /// Fail on a file that would be skipped.
+    /// Fail instead of skipping.
     pub strict: bool,
 }
 
@@ -68,7 +69,6 @@ impl ScanArgs {
 #[serde(default)]
 pub struct MatchArgs {
     pub literal: bool,
-    /// Whole words only.
     pub word: bool,
     pub ignore_case: bool,
     pub single_line: bool,
@@ -89,12 +89,10 @@ impl MatchArgs {
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(default)]
 pub struct WriteArgs {
-    /// `digest` of the preview; refuse if the files changed since.
     pub expect: Option<String>,
     pub allow_syntax_errors: bool,
     /// The other links keep the old text.
     pub split_hard_links: bool,
-    /// 0 leaves out the diffs.
     pub max_diff_bytes: usize,
 }
 
@@ -141,7 +139,6 @@ pub struct RewriteArgs {
     pub script_source: Option<String>,
     #[serde(default)]
     pub script_path: Option<PathBuf>,
-    /// Folders, files or globs.
     #[serde(default = "default_paths")]
     pub paths: Vec<PathBuf>,
     /// Set it only after a refusal, when the replacement keeps the match and
@@ -177,14 +174,11 @@ pub struct StructuralArgs {
     /// Source code with `$NAME` for a node and `$$$NAME` for several.
     #[serde(default)]
     pub ast_pattern: Option<String>,
-    /// `$NAME` and `${NAME}` are captures.
     pub template: String,
-    /// Also match the `#[attr]` and doc comments directly above.
     #[serde(default)]
     pub include_leading_attrs: bool,
     #[serde(default = "default_paths")]
     pub paths: Vec<PathBuf>,
-    /// Write. The default is a preview.
     #[serde(default)]
     pub apply: bool,
     #[serde(flatten)]
@@ -196,11 +190,9 @@ pub struct StructuralArgs {
 /// Arguments for `recast_rename`.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct RenameArgs {
-    /// Old name to new name.
     pub renames: BTreeMap<String, String>,
     #[serde(default = "default_paths")]
     pub paths: Vec<PathBuf>,
-    /// Write. The default is a preview.
     #[serde(default)]
     pub apply: bool,
     #[serde(flatten)]
@@ -213,7 +205,6 @@ pub struct RenameArgs {
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct BatchArgs {
     pub rewrites: Vec<BatchArgsRule>,
-    /// Write. The default is a preview.
     #[serde(default)]
     pub apply: bool,
     #[serde(flatten)]
@@ -225,7 +216,6 @@ pub struct BatchArgs {
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct BatchArgsRule {
     pub paths: Vec<PathBuf>,
-    /// Old name to new name.
     pub rename: BTreeMap<String, String>,
 }
 
@@ -269,4 +259,33 @@ impl SearchArgs {
 
 fn default_paths() -> Vec<PathBuf> {
     vec![PathBuf::from(".")]
+}
+
+/// Leave out what says nothing to a caller: the comment on the Rust type, the
+/// size of a number, and a default that is empty.
+pub fn shorten_schema(schema: &mut JsonObject) {
+    schema.remove("description");
+    drop_noise(schema);
+}
+
+fn drop_noise(schema: &mut JsonObject) {
+    let is_empty = |value: &Value| match value {
+        Value::Null | Value::Bool(false) => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    };
+    schema.retain(|key, value| match key.as_str() {
+        "$schema" | "format" | "minimum" => false,
+        "default" => !is_empty(value),
+        _ => true,
+    });
+    for (key, value) in schema {
+        let Value::Object(value) = value else { continue };
+        if ["properties", "$defs"].contains(&key.as_str()) {
+            value.values_mut().filter_map(Value::as_object_mut).for_each(drop_noise);
+        } else {
+            drop_noise(value);
+        }
+    }
 }

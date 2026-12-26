@@ -292,6 +292,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   still offered when some matches were found and more were required. Pass
   `--at-least 0` when no match is what you expect.
 
+- **The MCP tool descriptions are much shorter.** The list of tools takes less
+  than 12,000 bytes, where it had grown to 32,063, and the instructions of the
+  server are shorter too. Each tool says what a call with it can do wrong,
+  because a client may load one without the others. The arguments, their types
+  and their defaults are the same.
+
 - **Breaking: the `outcome` of a run that searched no file is
   `nothing_searched`,** with `--json` and over MCP. With `--at-least 0` it was
   `already_applied`, which reads as finished work. The outcome is still

@@ -225,6 +225,38 @@ fn the_advertised_schema_matches_the_documented_arguments() {
     assert_eq!(rename["required"], json!(["renames"]), "renames must be required: {rename}");
 }
 
+/// A client pays for this text in every session, or each time it loads a
+/// tool. It once took 32,063 bytes.
+#[test]
+fn the_tool_list_takes_at_most_12000_bytes() {
+    let reply = Server::start().request("tools/list", json!({}));
+    let size = reply["result"]["tools"].to_string().len();
+    assert!((1..=12_000).contains(&size), "the tool list takes {size} bytes");
+}
+
+#[test]
+fn a_schema_leaves_out_what_says_nothing_and_keeps_types_and_defaults() {
+    let mut server = Server::start();
+    let schema = schema_for(&mut server, "recast_apply");
+    let argument = |name: &str| {
+        let mut argument = schema["properties"][name].clone();
+        argument.as_object_mut().unwrap().remove("description");
+        argument
+    };
+    assert_eq!(schema["required"], json!(["pattern"]));
+    assert_eq!(argument("pattern"), json!({"type": "string"}));
+    assert_eq!(argument("word"), json!({"type": "boolean"}));
+    assert_eq!(argument("expect"), json!({"type": ["string", "null"]}));
+    assert_eq!(argument("globs"), json!({"type": "array", "items": {"type": "string"}}));
+    assert_eq!(argument("at_least"), json!({"type": ["integer", "null"], "default": 1}));
+    assert_eq!(argument("max_bytes"), json!({"type": "integer", "default": 10_485_760}));
+    assert_eq!(argument("paths")["default"], json!(["."]));
+    assert_eq!(schema.get("$schema"), None);
+
+    let batch = schema_for(&mut server, "recast_batch").to_string();
+    assert!(batch.contains(r#""required":["paths","rename"]"#), "{batch}");
+}
+
 /// An example of a tool description, with its spaces and line ends as one
 /// space, and what it does to a file.
 struct Example {
@@ -236,14 +268,7 @@ struct Example {
     expected: &'static str,
 }
 
-const EXAMPLES: [Example; 10] = [
-    Example {
-        tool: "recast_preview",
-        arguments: r#"{ "pattern":"OldName", "replacement":"NewName", "paths":["src/"], "literal":true }"#,
-        file: "src/a.rs",
-        before: "struct OldName;\n",
-        expected: "struct NewName;\n",
-    },
+const EXAMPLES: [Example; 7] = [
     Example {
         tool: "recast_preview",
         arguments: r#"{ "pattern":"pane_title\\(([^(),]+)\\)", "replacement":"pane_title($1, slot)" }"#,
@@ -260,55 +285,35 @@ const EXAMPLES: [Example; 10] = [
     },
     Example {
         tool: "recast_structural",
-        arguments: r##"{ "lang":"rust", "query":"(function_item name: (identifier) @root parameters: (parameters) @p (#eq? @p \"()\") (#not-match? @root \"_v2$\"))", "template":"${root}_v2", "apply":true }"##,
+        arguments: r##"{ "lang":"rust", "query":"(function_item name: (identifier) @root parameters: (parameters) @p (#eq? @p \"()\") (#not-match? @root \"_v2$\"))", "template":"${root}_v2" }"##,
         file: "src/a.rs",
         before: "fn a() {}\npub async fn b<T>() -> u8 { 1 }\nfn c(x: u8) {}\nfn d_v2() {}\n",
         expected: "fn a_v2() {}\npub async fn b_v2<T>() -> u8 { 1 }\nfn c(x: u8) {}\nfn d_v2() {}\n",
     },
     Example {
         tool: "recast_structural",
-        arguments: r##"{ "lang":"rust", "query":"(struct_expression name: (_) @name body: (field_initializer_list \"{\" @root) @body (#eq? @name \"ClientMessage::SplitPane\") (#not-match? @body \"direction:\"))", "template":"{ direction: None,", "apply":true }"##,
-        file: "src/a.rs",
-        before: "fn f(m: M) {\n    g(ClientMessage::SplitPane { id: 1 });\n    \
-                 g(ClientMessage::SplitPane {\n        id: 2,\n    });\n    \
-                 g(ClientMessage::SplitPane { direction: Up });\n    \
-                 if let ClientMessage::SplitPane { id } = m {}\n}\n",
-        expected: "fn f(m: M) {\n    g(ClientMessage::SplitPane { direction: None, id: 1 });\n    \
-                   g(ClientMessage::SplitPane { direction: None,\n        id: 2,\n    });\n    \
-                   g(ClientMessage::SplitPane { direction: Up });\n    \
-                   if let ClientMessage::SplitPane { id } = m {}\n}\n",
-    },
-    Example {
-        tool: "recast_structural",
-        arguments: r#"{ "lang":"rust", "ast_pattern":"fn old_test() { $$$BODY }", "template":"", "include_leading_attrs":true, "apply":true }"#,
+        arguments: r#"{ "lang":"rust", "ast_pattern":"fn old_test() { $$$BODY }", "template":"", "include_leading_attrs":true }"#,
         file: "src/a.rs",
         before: "/// Old.\n#[test]\nfn old_test() { check(1); }\n\nfn kept() {}\n",
         expected: "\n\nfn kept() {}\n",
     },
     Example {
         tool: "recast_rename",
-        arguments: r#"{ "renames": {"Foo":"Bar", "Bar":"Baz"}, "paths":["src/"], "apply":true }"#,
+        arguments: r#"{ "renames":{"Foo":"Bar", "Bar":"Baz"}, "paths":["src/"] }"#,
         file: "src/a.rs",
         before: "struct Foo(Bar);\n",
         expected: "struct Bar(Baz);\n",
     },
     Example {
         tool: "recast_batch",
-        arguments: r#"{ "rewrites":[ {"paths":["src/glob"], "rename":{"Outcome":"GlobOutcome"}}, {"paths":["src/editor"],"rename":{"Outcome":"ReadOutcome"}}], "apply":true }"#,
+        arguments: r#"{ "rewrites":[{"paths":["src/glob"], "rename":{"Outcome":"GlobOutcome"}}, {"paths":["src/editor"], "rename":{"Outcome":"ReadOutcome"}}] }"#,
         file: "src/editor/a.rs",
         before: "struct Outcome;\n",
         expected: "struct ReadOutcome;\n",
     },
     Example {
         tool: "recast_search",
-        arguments: r#"{"pattern": "TokenExpiry", "paths": ["src/"]}"#,
-        file: "src/a.rs",
-        before: "struct TokenExpiry;\nfn f(t: TokenExpiry) {}\n",
-        expected: "1:8 2:9",
-    },
-    Example {
-        tool: "recast_search",
-        arguments: r#"{"lang": "rust", "ast_pattern": "fn $NAME($$$ARGS) { $$$BODY }", "paths": ["src/"]}"#,
+        arguments: r#"{ "lang":"rust", "ast_pattern":"fn $NAME($$$ARGS) { $$$BODY }", "paths":["src/"] }"#,
         file: "src/a.rs",
         before: "fn a() {}\npub fn b(x: u8) -> u8 { x }\nstruct S;\nimpl S {\n    fn c(&self) {}\n}\n",
         expected: "1:1 2:1 5:5",
@@ -340,13 +345,15 @@ fn every_example_in_a_tool_description_does_what_its_text_says() {
         fs::write(dir.path().join(file), before).unwrap();
         fs::write(dir.path().join("src/glob/other.rs"), "struct Outcome;\n").unwrap();
         let mut server = Server::start_in(dir.path());
-        let mut call = |tool| {
-            let reply = server.call_tool(tool, serde_json::from_str(arguments).unwrap());
+        let mut call = |tool, arguments: &Value| {
+            let reply = server.call_tool(tool, arguments.clone());
             assert!(reply.get("error").is_none(), "{arguments}: {reply}");
             serde_json::from_str::<Value>(&contents(&reply)[0]).unwrap()
         };
 
-        let report = call(tool);
+        let mut call_arguments: Value = serde_json::from_str(arguments).unwrap();
+        let report = call(tool, &call_arguments);
+        assert_eq!(fs::read_to_string(dir.path().join(file)).unwrap(), before, "{arguments}");
         if tool == "recast_search" {
             let found = report["files"][0]["matches"].as_array().unwrap().iter();
             let places: Vec<_> =
@@ -354,8 +361,12 @@ fn every_example_in_a_tool_description_does_what_its_text_says() {
             assert_eq!(places.join(" "), expected, "{arguments}");
             continue;
         }
+        call_arguments["expect"] = report["digest"].clone();
         if tool == "recast_preview" {
-            call("recast_apply");
+            call("recast_apply", &call_arguments);
+        } else {
+            call_arguments["apply"] = json!(true);
+            call(tool, &call_arguments);
         }
         assert_eq!(fs::read_to_string(dir.path().join(file)).unwrap(), expected, "{arguments}");
     }
