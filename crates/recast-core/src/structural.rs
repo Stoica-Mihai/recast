@@ -500,38 +500,30 @@ pub(crate) fn structural_rewrite_attrs(
 /// Walk backward from `node` over the contiguous run of preceding
 /// `attribute_item` / doc-comment siblings, returning the start byte of
 /// the earliest one in the run (or `node.start_byte()` if none). A
-/// blank line (two or more newlines in the inter-sibling gap) breaks the
-/// run, preserving intentional separation.
+/// blank line breaks the run, preserving intentional separation.
 fn extend_start_over_attrs(node: Node, source: &str) -> usize {
-    let bytes = source.as_bytes();
-    let mut start = node.start_byte();
     let mut anchor = node;
     while let Some(prev) = anchor.prev_sibling() {
-        if !is_swallowable_sibling(&prev, bytes) {
+        if !belongs_to_next_item(&prev) {
             break;
         }
-        let gap = &source[prev.end_byte()..anchor.start_byte()];
-        if gap.matches('\n').count() >= 2 {
+        // The node of a `///` comment includes its line end.
+        let end = prev.start_byte() + source[prev.byte_range()].trim_end().len();
+        if source[end..anchor.start_byte()].matches('\n').count() >= 2 {
             break;
         }
-        start = prev.start_byte();
         anchor = prev;
     }
-    start
+    anchor.start_byte()
 }
 
-/// True for an `attribute_item` or a doc-style comment (`///`, `//!`,
-/// `/**`, `/*!`). Plain `//` / `/* */` comments are left in place.
-fn is_swallowable_sibling(node: &Node, source: &[u8]) -> bool {
+/// True for an attribute or a doc comment about the item below it (`///`,
+/// `/** */`). Those about the module (`//!`, `/*! */`) and plain comments are
+/// left in place.
+fn belongs_to_next_item(node: &Node) -> bool {
     match node.kind() {
         "attribute_item" => true,
-        "line_comment" | "block_comment" => {
-            let text = &source[node.start_byte()..node.end_byte()];
-            text.starts_with(b"///")
-                || text.starts_with(b"//!")
-                || text.starts_with(b"/**")
-                || text.starts_with(b"/*!")
-        }
+        "line_comment" | "block_comment" => node.child_by_field_name("outer").is_some(),
         _ => false,
     }
 }

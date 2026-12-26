@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-7E7XTEYB
 story: STORY-DJEMH89J
 sprint: null
-status: todo
+status: in_progress
 priority: P1
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "DA2C0QHXG7AH"
+revision: "17S4NXYTX2FY"
 created: "2026-12-26T15:50:14Z"
-updated: "2026-12-26T16:34:09Z"
-fingerprint: "sha256:e09aa292d9474d47b0836b390a7e2b95ee297407ba389de746110594354e40f0"
+updated: "2026-12-26T18:07:17Z"
+fingerprint: "sha256:e2f30f19283a0505d3c9d13619ece51c88610a40de3dd95f25e3dd732a12aba9"
 ---
 
 # Keep doc comments that a blank line sets apart
@@ -41,6 +41,7 @@ fingerprint: "sha256:e09aa292d9474d47b0836b390a7e2b95ee297407ba389de746110594354
 
 ## History
 
+- 17S4NXYTX2FY 2026-12-26T18:07:17Z recast-build: Moved todo -> in_progress
 - DA2C0QHXG7AH 2026-12-26T16:34:09Z claude: Added note
 - EPGY88NVZZ9V 2026-12-26T15:50:28Z claude: Added note
 - DGW6RMSDMVJ8 2026-12-26T15:50:14Z claude: Created

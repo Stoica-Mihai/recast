@@ -94,12 +94,13 @@ recast --lang rust --apply --include-leading-attrs \
   --ast 'fn drop_me() {}' '' '' src/
 ```
 
-A blank line ends the run (an attribute separated from the item by an
-empty line is treated as detached and left in place), and plain `//` /
-`/* */` comments are never swallowed — only doc comments (`///`, `//!`,
-`/**`, `/*!`). The node kinds are Rust's; languages without
-`attribute_item` simply never extend. MCP: `include_leading_attrs: true`
-on `recast_structural`.
+What goes with the item is every `#[attr]`, `///` and `/** */` directly above
+it. The first thing that is not one of these ends the run, and so does a blank
+line: what is above it stays. `//!` and `/*! */` always stay, because they are
+about the module, and so do plain `//` and `/* */` comments.
+
+The node kinds are Rust's; other languages simply never extend. MCP:
+`include_leading_attrs: true` on `recast_structural`.
 
 ## Error messages
 

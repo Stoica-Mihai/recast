@@ -187,6 +187,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   path is refused with the new error `apply_leftover`, which says where a backup
   belongs.
 
+- **`--include-leading-attrs` no longer deletes a doc comment above a blank
+  line.** A `///` or `//!` comment with one blank line below it was deleted with
+  the item, without a word, although the documentation said that a blank line
+  ends the run. The same went for `include_leading_attrs` over MCP.
+
 ### Removed
 
 - **Breaking: `--recover`, the MCP tool `recast_recover` and
@@ -209,6 +214,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   The convergence check now reads the replacement the way the rewrite
   does. An unbraced `$name` used to count as plain text there, which
   could blame the replacement for a match it does not cause.
+
+- **Breaking: `--include-leading-attrs` leaves `//!` and `/*! */` comments
+  alone,** also directly above the item. They are about the module, and used to
+  be deleted with the item. A comment with four slashes or three stars is an
+  ordinary comment in Rust, and stays as well.
 
 - **Breaking for users of `recast-core`: `CompiledPattern::replacement()`
   is removed.** The replacement is parsed when the pattern is compiled,

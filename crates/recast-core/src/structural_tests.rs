@@ -124,22 +124,44 @@ fn include_leading_attrs_handles_multiple_adjacent_deletes() {
     assert!(!out.text.contains("drop_b"), "drop_b survived: {:?}", out.text);
 }
 
-#[test]
-fn include_leading_attrs_stops_at_blank_line_gap() {
-    let source = "#[test]\n\nfn foo() {}\n";
-    let out = structural_rewrite_attrs(Language::Rust, source, FOO_QUERY, "", true).unwrap();
-    assert!(
-        out.text.contains("#[test]"),
-        "attr across blank line wrongly swallowed: {:?}",
-        out.text
-    );
+/// What is left of `source` once `foo` is deleted with what belongs to it.
+fn without_foo(source: &str) -> String {
+    structural_rewrite_attrs(Language::Rust, source, FOO_QUERY, "", true).unwrap().text
 }
 
 #[test]
-fn include_leading_attrs_skips_non_doc_comment() {
-    let source = "// regular\nfn foo() {}\nfn bar() {}\n";
-    let out = structural_rewrite_attrs(Language::Rust, source, FOO_QUERY, "", true).unwrap();
-    assert!(out.text.contains("// regular"), "non-doc comment wrongly swallowed: {:?}", out.text);
+fn a_doc_comment_or_an_attribute_goes_with_the_item_unless_a_blank_line_is_between() {
+    for line_end in ["\n", "\r\n"] {
+        for leading in ["/// doc", "/** doc */", "/**\n * doc\n */", "#[test]"] {
+            let leading = leading.replace('\n', line_end);
+            let item = format!("fn foo() {{}}{line_end}");
+            let source = format!("{leading}{line_end}{item}");
+            assert_eq!(without_foo(&source), line_end, "{source:?}");
+            for blank in ["", "  "] {
+                for count in [1, 2] {
+                    let blank = format!("{blank}{line_end}").repeat(count);
+                    let kept = format!("{leading}{line_end}{blank}");
+                    let source = format!("{kept}{item}");
+                    assert_eq!(without_foo(&source), format!("{kept}{line_end}"), "{source:?}");
+                }
+            }
+        }
+    }
+    // Only what is above the blank line stays.
+    let source = "/// a\n\n/// b\n#[test]\nfn foo() {}\n";
+    assert_eq!(without_foo(source), "/// a\n\n\n");
+}
+
+/// `//!` and `/*! */` are about the module, and four slashes or three stars
+/// make an ordinary comment.
+#[test]
+fn a_comment_that_is_no_doc_comment_of_the_item_stays() {
+    for comment in ["//! doc", "/*! doc */", "// text", "/* text */", "//// text", "/*** text */"] {
+        for gap in ["\n", "\n\n", "\r\n"] {
+            let source = format!("{comment}{gap}fn foo() {{}}\n");
+            assert_eq!(without_foo(&source), format!("{comment}{gap}\n"), "{source:?}");
+        }
+    }
 }
 
 #[test]

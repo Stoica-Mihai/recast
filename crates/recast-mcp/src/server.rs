@@ -208,10 +208,10 @@ impl RecastServer {
                        \x20    \"apply\":true }\n\
                        \n\
                        DELETING ITEMS: set `include_leading_attrs:true` to also remove the \
-                       item's contiguous leading `#[attr]` / doc-comment lines. Without it, \
+                       `#[attr]`, `///` and `/** */` directly above the item. Without it, \
                        deleting `fn foo` leaves an orphaned `#[test]` / `///` behind (valid \
-                       syntax, so the syntax guard won't catch it). A blank line ends the run; \
-                       plain `//` comments are never swallowed.\n\
+                       syntax, so the syntax guard won't catch it). What is above a blank line \
+                       stays, and so do `//!`, `/*! */` and plain comments.\n\
                        \n\
                        RESPONSE: as `recast_preview`, or as `recast_apply` with `apply:true`. \
                        Both list each file with its matches and its diff.\n\
@@ -625,10 +625,10 @@ pub struct StructuralArgs {
     pub ast_pattern: Option<String>,
     /// Rewrite template; captures referenced as `$name` / `${name}`.
     pub template: String,
-    /// Extend each match backward over its contiguous leading
-    /// `#[attr]` / doc-comment siblings, so deleting an item also
-    /// removes its attributes and docs instead of orphaning them. A
-    /// blank line ends the run. Default false.
+    /// Extend each match backward over the `#[attr]`, `///` and `/** */`
+    /// directly above it, so deleting an item also removes its attributes
+    /// and docs instead of orphaning them. What is above a blank line
+    /// stays, and so do `//!`, `/*! */` and plain comments. Default false.
     #[serde(default)]
     pub include_leading_attrs: bool,
     /// Paths or globs to scan.

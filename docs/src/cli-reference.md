@@ -194,7 +194,7 @@ so with `--at-least 0`. That run exits with 0 and searches nothing again.
 | `--lang LANG`          | Tree-sitter grammar (`rust`, `ts`, `python`, …)   |
 | `--query QUERY`        | Raw tree-sitter S-expression query                |
 | `--ast PATTERN`        | Friendly source-shaped pattern with `$NAME` metavars |
-| `--include-leading-attrs` | Extend each match backward over leading `#[attr]` / doc-comment lines (see [Structural mode](structural-mode.md)) |
+| `--include-leading-attrs` | Extend each match backward over the `#[attr]`, `///` and `/** */` directly above it (see [Structural mode](structural-mode.md)) |
 
 ## Output
 

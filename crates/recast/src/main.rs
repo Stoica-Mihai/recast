@@ -152,10 +152,11 @@ pub(crate) struct StructuralCli {
     #[arg(long = "ast", value_name = "PATTERN", requires = "lang", conflicts_with = "query")]
     ast_pattern: Option<String>,
 
-    /// Structural mode: extend each match backward over its contiguous
-    /// leading `#[attr]` / doc-comment lines, so deleting an item also
-    /// removes its attributes and docs instead of orphaning them. A
-    /// blank line ends the run.
+    /// Structural mode: extend each match backward over the `#[attr]`,
+    /// `///` and `/** */` directly above it, so deleting an item also
+    /// removes its attributes and docs instead of orphaning them. What is
+    /// above a blank line stays, and so do `//!`, `/*! */` and plain
+    /// comments.
     #[arg(long, requires = "lang", action = ArgAction::SetTrue)]
     include_leading_attrs: bool,
 }
