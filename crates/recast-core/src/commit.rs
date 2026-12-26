@@ -17,6 +17,7 @@ use tracing::{debug, trace};
 
 use crate::error::{Error, IoCtx, Result};
 use crate::plan::{FileChange, Plan};
+use crate::walker::{FoundFile, distinct_files};
 
 /// Returned by [`apply_changes`] on success: how many files were
 /// written and how many matches they covered.
@@ -311,9 +312,7 @@ pub fn recover_sweep<P: AsRef<Path>>(roots: &[P]) -> Result<RecoverySummary> {
 
     let mut groups: std::collections::HashMap<PathBuf, RecoveryGroup> =
         std::collections::HashMap::new();
-    for entry in iter.build() {
-        let entry = entry.map_err(Error::Walk)?;
-        let path = entry.into_path();
+    for FoundFile { path, identity, .. } in distinct_files(&iter, false, |p| fs::canonicalize(p))? {
         let name = match path.file_name().and_then(|n| n.to_str()) {
             Some(s) => s.to_owned(),
             None => continue,
@@ -324,7 +323,7 @@ pub fn recover_sweep<P: AsRef<Path>>(roots: &[P]) -> Result<RecoverySummary> {
             // parentless path (root-level entry, weird filesystem),
             // bucketing under PathBuf::new() would silently merge
             // unrelated targets — skip instead.
-            let Some(parent) = path.parent() else {
+            let Some(parent) = identity.parent() else {
                 trace!(name = %name, "recover: sibling has no parent; skipping");
                 continue;
             };

@@ -15,11 +15,13 @@
 //! and the whole batch refuses before a single write.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
 
 use crate::error::{BatchConflict, Error, Result};
 use crate::rename::{Edit, RenameMap, splice};
 use crate::rewrite::RewriteOutcome;
+use crate::walker::{self, FoundFile, WalkOptions};
 
 /// One scope and the renames that apply inside it.
 #[derive(Debug, Clone)]
@@ -56,40 +58,51 @@ impl Batch {
         &self.rules
     }
 
-    /// Rules whose scope contains `file`.
-    pub fn rules_for<'a>(&'a self, file: &Path) -> Vec<&'a BatchRule> {
-        self.rules.iter().filter(|r| r.paths.iter().any(|scope| within(file, scope))).collect()
+    /// Walk every rule's scope and list each file once, with the rules
+    /// that cover it. A rule covers the files its own walk turns up, as a
+    /// lone rename over the same paths would.
+    pub(crate) fn find_files(&self, opts: &WalkOptions) -> Result<Vec<CoveredFile>> {
+        let mut covered: BTreeMap<PathBuf, (FoundFile, Vec<usize>)> = BTreeMap::new();
+        for (index, rule) in self.rules.iter().enumerate() {
+            for file in walker::find_files(&rule.paths, opts)? {
+                match covered.entry(file.identity.clone()) {
+                    Entry::Occupied(mut known) => {
+                        let (shown, rules) = known.get_mut();
+                        shown.prefer(file);
+                        rules.push(index);
+                    }
+                    Entry::Vacant(slot) => {
+                        slot.insert((file, vec![index]));
+                    }
+                }
+            }
+        }
+        let mut files: Vec<CoveredFile> = covered
+            .into_values()
+            .map(|(file, rules)| CoveredFile { path: file.path, rules })
+            .collect();
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(files)
     }
 
-    /// Merge every applicable rule's edits for one file, against the
+    /// Merge the edits of every rule that covers `file`, against the
     /// single snapshot in `before`.
-    pub fn rewrite_file(&self, file: &Path, before: &str) -> Result<RewriteOutcome> {
+    pub(crate) fn rewrite_file(&self, file: &CoveredFile, before: &str) -> Result<RewriteOutcome> {
         // (start, end) keyed so identical edits from overlapping scopes
         // collapse instead of colliding — asking for the same rename
         // twice is not a conflict.
-        let mut merged: BTreeMap<(usize, usize), (String, usize)> = BTreeMap::new();
-
-        for (index, rule) in self.rules.iter().enumerate() {
-            if !rule.paths.iter().any(|scope| within(file, scope)) {
-                continue;
-            }
-            for edit in rule.map.edits(before) {
-                let key = (edit.start, edit.end);
-                match merged.get(&key) {
-                    Some((existing, first)) if *existing != edit.replacement => {
-                        return Err(Error::BatchConflict(Box::new(BatchConflict {
-                            path: file.to_path_buf(),
-                            text: before[edit.start..edit.end].to_owned(),
-                            first_rule: first + 1,
-                            first: existing.clone(),
-                            second_rule: index + 1,
-                            second: edit.replacement,
-                        })));
+        let mut merged: BTreeMap<(usize, usize), RuleEdit> = BTreeMap::new();
+        for &rule in &file.rules {
+            for edit in self.rules[rule].map.edits(before) {
+                let claim = RuleEdit { rule, edit };
+                match merged.get(&(claim.edit.start, claim.edit.end)) {
+                    Some(first) if first.edit.replacement != claim.edit.replacement => {
+                        return Err(conflict(&file.path, before, first, &claim));
                     }
                     // Identical replacement from another scope: keep one.
                     Some(_) => {}
                     None => {
-                        merged.insert(key, (edit.replacement, index));
+                        merged.insert((claim.edit.start, claim.edit.end), claim);
                     }
                 }
             }
@@ -97,30 +110,47 @@ impl Batch {
 
         // BTreeMap gives ascending order; now reject ranges that
         // straddle each other rather than coincide.
-        let mut edits: Vec<Edit> = Vec::with_capacity(merged.len());
-        for ((start, end), (replacement, rule)) in merged {
-            if let Some(previous) = edits.last()
-                && start < previous.end
-            {
-                return Err(Error::BatchConflict(Box::new(BatchConflict {
-                    path: file.to_path_buf(),
-                    text: before[previous.start..end].to_owned(),
-                    first_rule: 0,
-                    first: previous.replacement.clone(),
-                    second_rule: rule + 1,
-                    second: replacement,
-                })));
+        let claims: Vec<RuleEdit> = merged.into_values().collect();
+        for pair in claims.windows(2) {
+            if pair[1].edit.start < pair[0].edit.end {
+                return Err(conflict(&file.path, before, &pair[0], &pair[1]));
             }
-            edits.push(Edit { start, end, replacement });
         }
 
+        let edits: Vec<Edit> = claims.into_iter().map(|claim| claim.edit).collect();
         Ok(RewriteOutcome { matches: edits.len(), after: splice(before, &edits) })
     }
 }
 
-/// Is `file` inside `scope`? A scope naming a file matches that file.
-fn within(file: &Path, scope: &Path) -> bool {
-    file == scope || file.starts_with(scope)
+/// A file of the batch and the indices of the rules that cover it.
+#[derive(Debug, Clone)]
+pub(crate) struct CoveredFile {
+    pub path: PathBuf,
+    pub rules: Vec<usize>,
+}
+
+/// An edit and the index of the rule that asks for it.
+struct RuleEdit {
+    rule: usize,
+    edit: Edit,
+}
+
+/// The error for two edits that cannot both be made. It quotes the text
+/// they cover together, and what each rule alone would turn that into.
+fn conflict(path: &Path, before: &str, first: &RuleEdit, second: &RuleEdit) -> Error {
+    let start = first.edit.start.min(second.edit.start);
+    let end = first.edit.end.max(second.edit.end);
+    let alone = |Edit { start: from, end: to, replacement }: &Edit| {
+        format!("{}{replacement}{}", &before[start..*from], &before[*to..end])
+    };
+    Error::BatchConflict(Box::new(BatchConflict {
+        path: path.to_path_buf(),
+        text: before[start..end].to_owned(),
+        first_rule: first.rule + 1,
+        first: alone(&first.edit),
+        second_rule: second.rule + 1,
+        second: alone(&second.edit),
+    }))
 }
 
 #[cfg(test)]

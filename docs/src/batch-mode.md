@@ -51,8 +51,13 @@ recast: plan 3543a412d40604aa6b1572f2ad4647f24aa8f4293d755abab1b9a6792a28b859
 recast: apply exactly this with --expect 3543a412d40604aa6b1572f2ad4647f24aa8f4293d755abab1b9a6792a28b859
 ```
 
-A rule's `paths` may name a directory or a single file. A scope covers a
-file when the file *is* that path or sits under it.
+A rule's `paths` may name a directory or a single file. A rule covers the
+files that a lone `--rename` over the same paths would scan, so a file that
+`.gitignore` or a filter hides from one rule is left to the others.
+
+How a path is spelled does not matter: `.` and `src`, or `src` and its
+absolute path, reach the same files. Each file is read, counted and written
+once, however many rules cover it.
 
 Each rule's map is validated exactly as a lone `--rename` would be, so a
 batch cannot smuggle in a [self-feeding
@@ -99,6 +104,15 @@ Different replacements — the whole batch refuses, before any write:
 recast: batch rules disagree in src/editor/mod.rs: `Outcome` would
 become `GlobOutcome` under rule 1 and `ReadOutcome` under rule 2. Narrow
 the scopes so each site is claimed once
+```
+
+Claims that only partly overlap conflict too. With `a-b` renamed to `X` by
+rule 1 and `b-c` to `Y` by rule 2, the text `a-b-c` is refused:
+
+```text
+recast: batch rules disagree in src/a.txt: `a-b-c` would become `X-c`
+under rule 1 and `a-Y` under rule 2. Narrow the scopes so each site is
+claimed once
 ```
 
 Exit code 3, zero writes. Rules are numbered from 1, in file order.

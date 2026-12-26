@@ -94,16 +94,109 @@ fn walker_skips_symlinks_by_default() {
 }
 
 #[test]
-fn walker_follow_symlinks_includes_targets() {
+fn walker_follow_symlinks_lists_a_link_and_its_target_once_as_the_target() {
     use std::os::unix::fs::symlink;
 
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    fs::write(root.join("real.txt"), b"x").unwrap();
-    symlink(root.join("real.txt"), root.join("link.txt")).unwrap();
+    fs::write(root.join("the_real_file.txt"), b"x").unwrap();
+    symlink(root.join("the_real_file.txt"), root.join("link.txt")).unwrap();
     let opts = WalkOptions { follow_symlinks: true, ..Default::default() };
-    let files = walk_paths(&[root], &opts).unwrap();
-    assert!(files.iter().any(|p| p.ends_with("link.txt")));
+    assert_eq!(walk_paths(&[root], &opts).unwrap(), [root.join("the_real_file.txt")]);
+}
+
+#[test]
+fn a_file_reached_by_two_spellings_is_listed_once_by_the_shortest() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("src/a.txt"), b"x").unwrap();
+    let plain = root.join("src");
+    for other in [root.join("src/../src"), root.join("./src"), root.to_path_buf(), plain.clone()] {
+        for roots in [[&plain, &other], [&other, &plain]] {
+            let files = walk_paths(&roots, &WalkOptions::default()).unwrap();
+            assert_eq!(files.len(), 1, "{roots:?}");
+            assert_eq!(files[0].as_os_str(), root.join("src/a.txt").as_os_str(), "{roots:?}");
+        }
+    }
+}
+
+#[test]
+fn a_link_named_as_a_path_gives_way_to_its_target() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let target = root.join("the_real_file.txt");
+    let link = root.join("link.txt");
+    fs::write(&target, b"x").unwrap();
+    symlink(&target, &link).unwrap();
+    let opts = WalkOptions::default();
+    assert_eq!(walk_paths(&[&link, &target], &opts).unwrap(), [target.as_path()]);
+    assert_eq!(walk_paths(&[&target, &link], &opts).unwrap(), [target.as_path()]);
+    assert_eq!(walk_paths(&[&link], &opts).unwrap(), [link.as_path()]);
+}
+
+#[test]
+fn a_file_under_a_linked_folder_and_the_folder_itself_is_listed_once() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("source")).unwrap();
+    fs::write(root.join("source/a.txt"), b"x").unwrap();
+    symlink(root.join("source"), root.join("ln")).unwrap();
+    let roots = [root.join("source"), root.join("ln")];
+    let files = walk_paths(&roots, &WalkOptions::default()).unwrap();
+    assert_eq!(files, [root.join("ln/a.txt")]);
+}
+
+#[test]
+fn paths_are_resolved_once_per_root_not_once_per_file() {
+    use std::cell::Cell;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/deep")).unwrap();
+    for i in 0..50 {
+        fs::write(root.join(format!("src/{i}.txt")), b"x").unwrap();
+        fs::write(root.join(format!("src/deep/{i}.txt")), b"x").unwrap();
+    }
+    let src = root.join("src");
+    for (roots, follow_symlinks, expected) in [
+        (vec![root], false, 1),
+        (vec![root, &src], false, 2),
+        (vec![root, &src, &src], false, 2),
+        (vec![root], true, 100),
+    ] {
+        let resolved = Cell::new(0);
+        let opts = WalkOptions { follow_symlinks, ..Default::default() };
+        let files = distinct_files(&build_walker(&roots, &opts).unwrap(), follow_symlinks, |p| {
+            resolved.set(resolved.get() + 1);
+            fs::canonicalize(p)
+        })
+        .unwrap();
+        assert_eq!((files.len(), resolved.get()), (100, expected), "{roots:?} {follow_symlinks}");
+    }
+}
+
+#[test]
+fn two_hard_links_are_two_files() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("a.txt"), b"x").unwrap();
+    fs::hard_link(root.join("a.txt"), root.join("b.txt")).unwrap();
+    let files = walk_paths(&[root, &root.join("a.txt")], &WalkOptions::default()).unwrap();
+    assert_eq!(files, [root.join("a.txt"), root.join("b.txt")]);
+}
+
+#[test]
+fn a_missing_path_beside_an_existing_one_is_an_error() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.txt"), b"x").unwrap();
+    let roots = [dir.path().to_path_buf(), dir.path().join("missing")];
+    let message = walk_paths(&roots, &WalkOptions::default()).unwrap_err().to_string();
+    assert!(message.contains("missing: No such file or directory"), "{message}");
 }
 
 #[test]

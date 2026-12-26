@@ -640,6 +640,112 @@ fn conflicting_batch_rules_write_nothing() {
 }
 
 #[test]
+fn overlapping_paths_count_each_file_and_match_once() {
+    let dir = fixture(&[("src/a.txt", "Foo Foo\n"), ("b.txt", "Foo\n")]);
+    let absolute = dir.path().join("src");
+    let absolute = absolute.to_str().unwrap();
+    for (paths, files, matches, shown) in [
+        ([".", "src"], 2, 3, "src/a.txt"),
+        (["src", "."], 2, 3, "src/a.txt"),
+        (["src", "src"], 1, 2, "src/a.txt"),
+        (["src", absolute], 1, 2, "src/a.txt"),
+        ([absolute, "src"], 1, 2, "src/a.txt"),
+        (["src/../src", "src"], 1, 2, "src/a.txt"),
+        (["src/a.txt", "./src"], 1, 2, "src/a.txt"),
+    ] {
+        recast()
+            .current_dir(dir.path())
+            .arg("--json")
+            .args(["Foo", "Bar"])
+            .args(paths)
+            .assert()
+            .success()
+            .stdout(
+                predicate::str::contains(format!(
+                    r#""files_scanned":{files},"total_matches":{matches}"#
+                ))
+                .and(predicate::str::contains(format!(r#""files_changed":{files}"#)))
+                .and(predicate::str::contains(format!(r#"{{"path":"{shown}","matches":2}}"#))),
+            );
+    }
+}
+
+#[test]
+fn overlapping_batch_scopes_that_disagree_write_nothing_however_they_are_spelled() {
+    for scopes in [[".", "src"], ["src", "."], ["src", "./src"], ["src", "src/../src"]] {
+        let dir = fixture(&[("src/a.txt", "Foo\n"), ("b.txt", "other\n")]);
+        let batch = write_batch(
+            dir.path(),
+            &format!(
+                r#"{{"rewrites":[
+                    {{"paths":["{}"],"rename":{{"Foo":"One"}}}},
+                    {{"paths":["{}"],"rename":{{"Foo":"Two"}}}}]}}"#,
+                scopes[0], scopes[1]
+            ),
+        );
+        recast()
+            .current_dir(dir.path())
+            .args(["--apply", "--json", "--batch"])
+            .arg(&batch)
+            .assert()
+            .code(3)
+            .stdout(predicate::str::contains(r#""error":"batch_conflict""#).and(
+                predicate::str::contains(
+                    "`Foo` would become `One` under rule 1 and `Two` under rule 2",
+                ),
+            ));
+        assert_eq!(fs::read_to_string(dir.path().join("src/a.txt")).unwrap(), "Foo\n");
+    }
+}
+
+#[test]
+fn overlapping_batch_scopes_that_agree_count_a_match_once() {
+    let dir = fixture(&[("src/a.txt", "Foo\n")]);
+    let batch = write_batch(
+        dir.path(),
+        r#"{"rewrites":[
+            {"paths":["src"],"rename":{"Foo":"One"}},
+            {"paths":["./src"],"rename":{"Foo":"One"}}]}"#,
+    );
+    recast()
+        .current_dir(dir.path())
+        .args(["--apply", "--batch"])
+        .arg(&batch)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("applying 1 file(s), 1 match(es)"));
+    assert_eq!(fs::read_to_string(dir.path().join("src/a.txt")).unwrap(), "One\n");
+}
+
+#[test]
+fn a_partly_overlapping_claim_names_both_rules_and_what_each_would_write() {
+    let dir = fixture(&[("a.txt", "x a-b-c y\n")]);
+    let batch = write_batch(
+        dir.path(),
+        r#"{"rewrites":[
+            {"paths":["a.txt"],"rename":{"other":"thing"}},
+            {"paths":["a.txt"],"rename":{"b-c":"Y"}},
+            {"paths":["a.txt"],"rename":{"a-b":"X"}}]}"#,
+    );
+    recast().current_dir(dir.path()).arg("--batch").arg(&batch).assert().code(3).stderr(
+        predicate::str::contains("`a-b-c` would become `X-c` under rule 3 and `a-Y` under rule 2"),
+    );
+}
+
+#[test]
+fn recover_accepts_overlapping_paths() {
+    let dir =
+        fixture(&[("src/.a.txt.recast.bak.3", "old\n"), ("src/.a.txt.recast.bak.7", "new\n")]);
+    recast()
+        .current_dir(dir.path())
+        .args(["--recover", ".", "src"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("recovered 1 backup(s), removed 1 stale backup(s)"));
+    assert_eq!(fs::read_to_string(dir.path().join("src/a.txt")).unwrap(), "new\n");
+}
+
+#[test]
 fn a_batch_renames_one_name_differently_per_scope() {
     let dir = fixture(&[
         ("glob/mod.rs", "Outcome\n"),

@@ -4,6 +4,12 @@
 recast [OPTIONS] <PATTERN> <REPLACEMENT> [PATHS]...
 ```
 
+Without PATHS, recast scans the current directory. Paths may overlap: a file
+that several of them reach is scanned, counted and written once. It is shown
+by its shortest spelling. When the paths name both a symlink and the file it
+points to, the real file is the one shown and written. Two hard links count
+as two files.
+
 ## Modes
 
 | Flag                | Effect                                                     |

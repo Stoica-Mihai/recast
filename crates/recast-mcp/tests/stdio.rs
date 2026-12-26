@@ -335,6 +335,58 @@ fn dependent_renames_stay_apart_through_the_transport() {
     );
 }
 
+#[test]
+fn overlapping_paths_count_a_file_once_through_the_transport() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join("src")).unwrap();
+    let target = dir.path().join("src/a.txt");
+    fs::write(&target, "Foo\n").unwrap();
+
+    let mut server = Server::start();
+    let reply = server.call_tool(
+        "recast_rename",
+        json!({
+            "renames": {"Foo": "Bar"},
+            "paths": [dir.path(), dir.path().join("./src"), dir.path().join("src/../src")],
+            "apply": true,
+        }),
+    );
+
+    let body = contents(&reply).into_iter().next().unwrap_or_default();
+    assert!(body.contains(r#""files_scanned":1,"total_matches":1"#), "{reply}");
+    assert!(body.contains(r#""files_written":1"#), "{reply}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "Bar\n");
+}
+
+#[test]
+fn overlapping_batch_scopes_that_disagree_are_refused_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join("src")).unwrap();
+    let target = dir.path().join("src/a.txt");
+    fs::write(&target, "Foo\n").unwrap();
+    let rewrites = |second: &str| {
+        json!({
+            "rewrites": [
+                {"paths": [dir.path().join("src")], "rename": {"Foo": "One"}},
+                {"paths": [dir.path().join("src/../src")], "rename": {"Foo": second}},
+            ],
+            "apply": true,
+        })
+    };
+
+    let mut server = Server::start();
+    let (kind, message, remedies) = error_of(&server.call_tool("recast_batch", rewrites("Two")));
+    assert_eq!(kind, "batch_conflict", "{message}");
+    assert!(message.contains("under rule 1") && message.contains("under rule 2"), "{message}");
+    assert!(remedies.is_empty(), "{remedies:?}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "Foo\n");
+
+    let reply = server.call_tool("recast_batch", rewrites("One"));
+    let body = contents(&reply).into_iter().next().unwrap_or_default();
+    assert!(body.contains(r#""files_scanned":1,"total_matches":1"#), "{reply}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "One\n");
+}
+
 /// The digest only works if it survives serialisation intact — an
 /// in-process test reads a Rust value, a client reads this string.
 #[test]

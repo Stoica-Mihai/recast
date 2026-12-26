@@ -283,14 +283,8 @@ pub fn plan_rename<P: AsRef<Path>>(
 /// Each file is read once and shown to every rule that claims it, so no
 /// rule ever sees another's output and the batch is order-independent.
 pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
-    // Union of the scopes, deduplicated: a file claimed by two rules is
-    // still read and rewritten exactly once.
-    let mut files: Vec<PathBuf> = Vec::new();
-    for rule in batch.rules() {
-        files.extend(scan(&rule.paths, opts)?);
-    }
-    files.sort();
-    files.dedup();
+    let files = batch.find_files(&opts.walk_options)?;
+    debug!(files_scanned = files.len(), "walk completed");
     if files.len() > opts.max_files {
         return Err(Error::TooManyFiles { count: files.len(), limit: opts.max_files });
     }
@@ -313,12 +307,12 @@ pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
 
     let results: Vec<Result<Scanned>> = files
         .par_iter()
-        .map(|path| {
+        .map(|file| {
             process_one(
                 batch,
-                path,
+                &file.path,
                 opts,
-                |b: &Batch, s: &str| b.rewrite_file(path, s),
+                |b: &Batch, s: &str| b.rewrite_file(file, s),
                 None::<(fn(&Batch, &str) -> Result<usize>, NonConvergence)>,
             )
         })

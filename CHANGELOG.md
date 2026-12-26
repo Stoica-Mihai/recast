@@ -29,9 +29,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   is no rule ordering for a caller to get wrong. Edits from different
   rules merge per file by position. Two scopes claiming one site with
   the same replacement deduplicate; with different replacements it is a
-  `batch_conflict` and the whole batch refuses before any write. Each
-  rule's map goes through the same validation a lone `--rename` gets, so
-  a batch cannot smuggle in a self-feeding map.
+  `batch_conflict` and the whole batch refuses before any write. That
+  holds however the scopes are spelled, such as `.` and `src`, and when
+  the claims overlap only in part. Each rule's map goes through the same
+  validation a lone `--rename` gets, so a batch cannot smuggle in a
+  self-feeding map.
 
   `RenameMap` now exposes `edits()` — the byte ranges and replacements —
   with `rewrite()` defined as that plus splicing, so single and batch
@@ -76,6 +78,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   CLI, `--stdin` and the MCP `literal` argument. A preview approved
   before this fix has to be previewed again, because the same command can
   now write different text.
+
+- **A file that several paths reach is handled once.** Files were told
+  apart by the spelling of their path, so `. src` scanned `src` twice and
+  doubled its match count, which could also trip `--at-most`.
+  `--recover . src` recovered the files but reported a failure. A file is
+  shown by its shortest spelling, and as the real file when the paths name
+  both it and a symlink to it.
 
 ### Changed
 

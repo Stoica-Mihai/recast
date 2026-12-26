@@ -3,4 +3,4 @@ source: crates/recast-core/src/json_tests.rs
 assertion_line: 58
 expression: from_plan(&already_applied_plan()).to_line().unwrap()
 ---
-{"kind":"plan","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"642abeaa3bd208b0b61d5de2ac5fc8f098c2824766f298753a7998e0c38e0d5e","files_changed":0,"changes":[]}
+{"kind":"plan","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"6482722f7170b874a6952e53df40ed770c791e7f917ef25605566adb5b6bb400","files_changed":0,"changes":[]}

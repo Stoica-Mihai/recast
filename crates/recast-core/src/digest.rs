@@ -22,7 +22,7 @@ use sha2::{Digest as _, Sha256};
 /// over the same bytes produce different output. An approval issued by
 /// an older build then refuses rather than quietly applying something
 /// the reviewer never saw.
-pub const SEMANTICS_VERSION: u32 = 2;
+pub const SEMANTICS_VERSION: u32 = 3;
 
 /// A plan's approval token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
