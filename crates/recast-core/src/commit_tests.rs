@@ -102,19 +102,31 @@ fn rollback_restores_tree_when_commit_fails_midway() {
 
 #[test]
 fn rollback_leaves_originals_when_stage_fails() {
-    // The temp file of the last change has no folder to go into.
+    // The folder of the last change takes no temp file, and that of the others does.
     let (dir, plan) = three_files();
-    let moved_away = dir.path().join("elsewhere");
-    fs::rename(dir.path().join("sub"), &moved_away).unwrap();
+    let sub = dir.path().join("sub");
+    set_mode(&sub, 0o500);
     let err = apply_with(&plan, |index| panic!("file {index} was replaced before all were staged"))
         .unwrap_err();
-    let path = dir.path().join("sub/c.txt");
+    set_mode(&sub, 0o755);
+    let Error::Io { path, source } = &err else { panic!("{err}") };
+    assert_eq!((path.parent(), source.kind()), (Some(&*sub), ErrorKind::PermissionDenied));
+    assert!(path.display().to_string().contains(".c.txt.recast.tmp."), "{err}");
+    assert_eq!(tree(dir.path()), as_tree(&ORIGINALS));
+}
+
+#[test]
+fn a_file_whose_folder_is_gone_is_reported_as_deleted() {
+    let (dir, plan) = three_files();
+    let (sub, moved_away) = (dir.path().join("sub"), dir.path().join("elsewhere"));
+    fs::rename(&sub, &moved_away).unwrap();
+    let err = apply_changes(&plan).unwrap_err();
     let expected = format!(
         "file {} was deleted after it was read, so the rewrite no longer fits it",
-        path.display()
+        sub.join("c.txt").display()
     );
     assert_eq!(err.to_string(), expected);
-    fs::rename(moved_away, dir.path().join("sub")).unwrap();
+    fs::rename(moved_away, sub).unwrap();
     assert_eq!(tree(dir.path()), as_tree(&ORIGINALS));
 }
 
