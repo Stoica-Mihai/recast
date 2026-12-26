@@ -10,8 +10,10 @@ export CARGO_BUILD_WARNINGS := "deny"
 default:
     @just --list
 
-# Run everything a change has to pass.
-check: fmt clippy test features doc deny
+# Run everything a change has to pass, unless this code already passed. `--force` runs it anyway.
+[positional-arguments]
+check *options:
+    @scripts/skip-if-passed.sh "$@" -- just limit={{limit}} fmt clippy test features doc deny
 
 # Check the formatting.
 fmt:

@@ -20,6 +20,13 @@ just test-only literal                  # the tests whose name contains "literal
 just test-only -p recast-core literal   # the same, in one package
 ```
 
+`just check` does nothing when it already passed on the same code, also in
+another worktree of the repository. It says so, with the time of that run.
+Every file counts as code except `docs`, `.tasks`, `fuzz/Cargo.lock`, the
+`*.md` files in the root and the README of a crate. `just check --force` runs
+every step anyway, and so does `just check` when `CI` is set. A single step
+always runs.
+
 CI runs the same steps. A warning fails them. Each step is stopped, with
 every process it started, after 20 minutes, and `just test-only` after 5.
 `just limit=60 test` and `just test_only_limit=60 test-only literal` set
