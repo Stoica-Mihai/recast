@@ -22,7 +22,8 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
 - A folder that matches is searched with everything in it.
 - What a run over a folder leaves out, a glob leaves out as well: hidden files,
   what `.gitignore` names, and `.git` and the like. Only the part in front of
-  the glob counts as named, so `out/*.txt` looks into an ignored `out`.
+  the glob counts as named, so `out/*.txt` looks into an ignored `out`. Without
+  the quotes the shell may name more: it can expand `.*` to include `.git`.
 - A glob that leads to no file is the error `no_file_matches`, also with
   `--at-least 0`. It says so when the files that match are hidden or ignored.
 - A file or folder with exactly that name wins: `app/[id]/*.tsx` looks into the

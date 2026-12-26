@@ -55,9 +55,13 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    and `Bar`→`Baz`, or a swap) → `recast_rename` with every entry in
    ONE call. Two separate calls turn the original `Foo` and the
    original `Bar` into the same `Baz`, and both calls exit 0.
-4. Preview returned 0 matches → read `near_misses` in the error, set
-   what `remedies` lists or **iterate the pattern**, do NOT fall
-   back to per-file `Edit`.
+4. Preview returned 0 matches:
+   - After an apply of the same change, it is most likely done. Stop.
+   - Otherwise read `near_misses` in the error. Set `ignore_case` or
+     `word=false` if `remedies` lists it, or **iterate the pattern**. Do
+     NOT fall back to per-file `Edit`.
+   - Set `hidden` or `no_ignore` ONLY when those files are meant to be
+     changed. Ignored files are mostly build output and dependencies.
 5. Preview looks right → `recast_apply` with identical args.
 6. A prior apply was killed mid-run → `recast_recover`.
 

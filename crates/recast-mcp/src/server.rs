@@ -470,10 +470,13 @@ impl ServerHandler for RecastServer {
                  TWO-STEP WORKFLOW:\n\
                  1. `recast_preview` → inspect the per-file plan + diffs.\n\
                  2. If the plan looks right, call `recast_apply` with identical args.\n\
-                 If `recast_preview` finds 0 matches, its error says what was close in \
-                 `near_misses` (matches in another case, inside longer words, in hidden or \
-                 ignored files). Set what `remedies` lists or iterate the pattern, do NOT \
-                 fall back to per-file Edit.\n\
+                 If `recast_preview` finds 0 matches after an apply of the same change, the \
+                 change is most likely done: stop. Otherwise its error says what was close \
+                 in `near_misses` (matches in another case, inside longer words, in hidden \
+                 or ignored files). Set `ignore_case` or `word=false` if `remedies` lists \
+                 it, or iterate the pattern, do NOT fall back to per-file Edit. Set \
+                 `hidden` or `no_ignore` ONLY when those files are meant to be changed: \
+                 ignored files are mostly build output and dependencies.\n\
                  \n\
                  TOOL PICK:\n\
                  - `recast_apply` (regex / literal / Rhai script) for text-level rewrites \
@@ -497,6 +500,8 @@ impl ServerHandler for RecastServer {
                  arguments that could clear it (e.g. `[\"word\", \"allow_non_convergent\"]`). \
                  Branch on those, not on the message text. An EMPTY `remedies` means no \
                  argument will help — fix the pattern, or stop.\n\
+                 - `hidden` and `no_ignore` widen the run to files that were left out on \
+                 purpose. They are not a routine fix, see the workflow above.\n\
                  - `kind: \"locked\"` always has empty `remedies`. Another process is \
                  applying to this tree RIGHT NOW; a crashed one would have released the \
                  lock. Wait and retry, or tell the user. There is no force argument."
