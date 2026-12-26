@@ -97,7 +97,7 @@ impl CompiledPattern {
         match extra {
             0 => Ok(()),
             _ if self.is_convergent() => Err(Error::NonConvergentContext { path, extra }),
-            _ => Err(Error::NonConvergentReplacement { path, extra }),
+            _ => Err(Error::NonConvergentReplacement { path, extra, whole_words_help: true }),
         }
     }
 

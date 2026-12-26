@@ -76,6 +76,7 @@ fn structural_args(path: &std::path::Path) -> StructuralArgs {
         include_leading_attrs: false,
         paths: vec![path.to_path_buf()],
         apply: false,
+        allow_non_convergent: false,
         scan: ScanArgs::default(),
         write: WriteArgs::default(),
     }
@@ -392,6 +393,7 @@ async fn structural_friendly_ast_pattern_compiles_and_runs() {
     let mut args = structural_args(dir.path());
     args.ast_pattern = Some("fn $NAME() {}".to_owned());
     args.template = "fn ${NAME}_v2() {}".to_owned();
+    args.allow_non_convergent = true;
     let out = server().recast_structural(Parameters(args)).await.unwrap();
     let body = extract_text(out);
     assert!(body.contains("\"total_matches\":1"), "ast_pattern compile: {body}");

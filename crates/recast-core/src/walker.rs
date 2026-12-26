@@ -52,8 +52,23 @@ pub struct WalkOptions {
     pub types: Vec<String>,
     pub types_not: Vec<String>,
     pub globs: Vec<String>,
+    /// Only the files of this language, and those that one of `globs` includes.
+    pub language: Option<LanguageFiles>,
     /// A path or a followed link that leads out of these ends the walk.
     pub allowed_roots: AllowedRoots,
+}
+
+/// A language and the extensions of its files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LanguageFiles {
+    pub name: &'static str,
+    pub extensions: &'static [&'static str],
+}
+
+impl LanguageFiles {
+    fn holds(&self, path: &Path) -> bool {
+        path.extension().is_some_and(|given| self.extensions.iter().any(|known| given == *known))
+    }
 }
 
 /// Enumerate every regular file under `roots` honoring `opts`, sorted. A root
@@ -189,6 +204,19 @@ fn find_below(roots: &Roots, opts: &WalkOptions, threads: usize) -> Result<Found
         found.show_paths(|path| glob.shown(path));
     }
     Ok(found)
+}
+
+/// How many files a walk over `roots`, which found none of the language in
+/// `opts`, finds without it.
+pub(crate) fn count_other_types(roots: &Roots, opts: &WalkOptions) -> usize {
+    if opts.language.is_none() {
+        return 0;
+    }
+    let opts = WalkOptions { language: None, ..opts.clone() };
+    let found = Walk::filtered(roots, &opts)
+        .and_then(|walk| distinct_files(&walk, |path| std::fs::canonicalize(path)));
+    // This is for a hint after a run that has failed.
+    found.map_or(0, |found| found.files.len())
 }
 
 /// Those of `files` that a walk over `roots` with `opts` finds. It enters no
@@ -400,14 +428,14 @@ impl Walk {
             .parents(!opts.no_ignore)
             .follow_links(opts.follow_symlinks);
 
-        let NameFilter { roots, globs, types } = NameFilter::new(roots, opts)?;
-        builder.overrides(globs).types(types);
+        let names = NameFilter::new(roots, opts)?;
+        builder.overrides(names.globs.clone()).types(names.types.clone());
         let leading_out = Arc::new(Mutex::new(BTreeMap::new()));
         let (allowed_roots, refused) = (opts.allowed_roots.clone(), Arc::clone(&leading_out));
         builder.filter_entry(move |entry| {
             let is_dir = entry.file_type().is_some_and(|file| file.is_dir());
             let is_meant = !enters_version_control(entry)
-                && (entry.depth() == 0 || roots.admits(entry.path(), is_dir));
+                && (entry.depth() == 0 || names.admits(entry.path(), is_dir));
             if is_meant
                 && is_followed_link(entry)
                 && let Err(error) = allowed_roots.check(entry.path())
@@ -427,6 +455,7 @@ pub(crate) struct NameFilter {
     roots: Roots,
     globs: Override,
     types: Types,
+    language: Option<LanguageFiles>,
 }
 
 impl NameFilter {
@@ -447,13 +476,28 @@ impl NameFilter {
         for glob in &opts.globs {
             globs.add(glob)?;
         }
-        Ok(Self { roots: roots.clone(), globs: globs.build()?, types: types.build()? })
+        Ok(Self {
+            roots: roots.clone(),
+            globs: globs.build()?,
+            types: types.build()?,
+            language: opts.language,
+        })
+    }
+
+    /// Whether the glob in place of a path and the language let `path` through.
+    /// A type of the `ignore` crate would bring in the hidden files that it
+    /// matches, so the language is not one.
+    fn admits(&self, path: &Path, is_dir: bool) -> bool {
+        self.roots.admits(path, is_dir)
+            && (is_dir
+                || self.language.is_none_or(|language| language.holds(path))
+                || self.globs.matched(path, is_dir).is_whitelist())
     }
 
     /// Whether a walk leaves out `path` for its name. The order is that of
     /// `Ignore::matched` in the `ignore` crate: a glob decides before a type.
     pub(crate) fn excludes(&self, path: &Path, is_dir: bool) -> bool {
-        if !self.roots.admits(path, is_dir) {
+        if !self.admits(path, is_dir) {
             return true;
         }
         let path = path.strip_prefix(".").unwrap_or(path);

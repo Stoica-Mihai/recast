@@ -79,7 +79,7 @@ fn unparseable_ast_pattern_mentions_substitution() {
         structural_rewrite_friendly(Language::Rust, "fn foo() {}", "fn $$$ broken", "irrelevant")
             .unwrap_err();
     let Error::StructuralQuery(msg) = err else { panic!("wrong error variant: {err:?}") };
-    assert!(msg.contains("`--ast` pattern"), "no --ast hint: {msg}");
+    assert!(msg.contains("not valid rust source after metavar substitution"), "{msg}");
 }
 
 #[test]

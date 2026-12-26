@@ -62,6 +62,7 @@ impl ScanArgs {
             types: self.types.clone(),
             types_not: self.types_not.clone(),
             globs: self.globs.clone(),
+            language: None,
             allowed_roots: allowed_roots.clone(),
         }
     }
@@ -140,7 +141,7 @@ pub struct RewriteArgs {
     #[serde(default)]
     pub replacement: Option<String>,
     /// In place of `pattern`, `replacement` and their options. Each has to
-    /// match the original text, and no two may overlap.
+    /// match the original text, without overlap.
     #[serde(default)]
     pub edits: Option<Vec<EditArgs>>,
     /// Rhai code that returns the replacement, from `whole` and `captures[1]`.
@@ -150,8 +151,8 @@ pub struct RewriteArgs {
     pub script_path: Option<PathBuf>,
     #[serde(default = "default_paths")]
     pub paths: Vec<PathBuf>,
-    /// Set it only after a refusal, when the replacement keeps the match and
-    /// adds text to it.
+    /// Only after a refusal, when the replacement keeps the match and adds to
+    /// it.
     #[serde(default)]
     pub allow_non_convergent: bool,
     #[serde(flatten)]
@@ -225,9 +226,10 @@ impl From<EditArgs> for TextEdit {
 /// Arguments for `recast_structural`.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct StructuralArgs {
-    /// rust, ts, tsx, js, python, bash, go, json or markdown.
+    /// rust, ts, tsx, js, python, bash, go, json or markdown. Without `types`
+    /// only its files are read.
     pub lang: String,
-    /// Tree-sitter query. Give this or `ast_pattern`.
+    /// Tree-sitter query, or give `ast_pattern`.
     #[serde(default)]
     pub query: Option<String>,
     /// Source code with `$NAME` for a node and `$$$NAME` for several.
@@ -240,10 +242,22 @@ pub struct StructuralArgs {
     pub paths: Vec<PathBuf>,
     #[serde(default)]
     pub apply: bool,
+    /// Only after a refusal.
+    #[serde(default)]
+    pub allow_non_convergent: bool,
     #[serde(flatten)]
     pub scan: ScanArgs,
     #[serde(flatten)]
     pub write: WriteArgs,
+}
+
+impl StructuralArgs {
+    pub fn plan_options(&self, allowed_roots: &AllowedRoots) -> PlanOptions {
+        PlanOptions {
+            allow_non_convergent: self.allow_non_convergent,
+            ..self.write.plan_options(&self.scan, allowed_roots)
+        }
+    }
 }
 
 /// Arguments for `recast_rename`.
@@ -285,7 +299,8 @@ pub struct SearchArgs {
     /// Regex with lookaround. `.` matches a newline too.
     #[serde(default)]
     pub pattern: Option<String>,
-    /// rust, ts, tsx, js, python, bash, go, json or markdown.
+    /// rust, ts, tsx, js, python, bash, go, json or markdown. Without `types`
+    /// only its files are read.
     #[serde(default)]
     pub lang: Option<String>,
     /// Tree-sitter query, with `lang`.

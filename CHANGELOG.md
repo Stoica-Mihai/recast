@@ -19,6 +19,20 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Changed
 
+- **Breaking: `--lang` reads only the files of its language**, such as `.rs` for
+  `--lang rust`. It used to rewrite any file in which the grammar found a match,
+  also a text file. `--type` takes the place of this limit, and a file that is
+  itself a path is always read. It holds for `--search`, for
+  `recast_structural` and for `recast_search` with `lang`. A run without a file
+  of the language says how many others it left out, in the message and as
+  `files_of_other_types` in `near_misses`.
+- **Breaking: a structural rewrite that would grow on every run is refused**
+  with `non_convergent_replacement`, as in regex mode. It used to be written,
+  though the safety page promised the check for every rewrite.
+  `--allow-non-convergent` allows it, and `recast_structural` has the new
+  argument `allow_non_convergent`. `--stdin` is still not checked.
+- The error for a wrong `--ast` pattern says "the pattern" and no longer names
+  the flag, which an MCP client does not have.
 - **The message of an MCP error starts with its type**, as in
   `recast: locked: ...`. Some clients, such as Claude Code, show an agent only
   the message, so it could not see which error it had. The `data` of the error

@@ -30,7 +30,8 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
   the glob counts as named, so `out/*.txt` looks into an ignored `out`. Without
   the quotes the shell may name more: it can expand `.*` to include `.git`.
 - A glob that leads to no file is the error `no_file_matches`, also with
-  `--at-least 0`. It says so when the files that match are hidden or ignored.
+  `--at-least 0`. It says so when the files that match are hidden or ignored, or
+  not of the language of `--lang`.
 - A file or folder with exactly that name wins: `app/[id]/*.tsx` looks into the
   folder `[id]` if there is one.
 
@@ -172,7 +173,8 @@ What is counted depends on the mode:
   because it has none for it.
 - `--batch` counts for the rule or the edit that the error names, the first
   one that matched too little. For an edit it names the option of the edit.
-- `--lang` counts no case, words or line ends.
+- `--lang` counts no case, words or line ends. When it found no file of the
+  language, it counts the files that it left out for that.
 - `--stdin` looks only at the text it was given. With `--lang` it counts
   nothing.
 - `--script` runs the pattern again, not the script.
@@ -200,7 +202,7 @@ so with `--at-least 0`. That run exits with 0 and searches nothing again.
 
 | Flag                   | Effect                                            |
 |------------------------|---------------------------------------------------|
-| `--lang LANG`          | Tree-sitter grammar (`rust`, `ts`, `python`, …)   |
+| `--lang LANG`          | Tree-sitter grammar (`rust`, `ts`, `python`, ...). Reads only [the files of this language](structural-mode.md#which-files-are-read) unless `--type` names others |
 | `--query QUERY`        | Raw tree-sitter S-expression query                |
 | `--ast PATTERN`        | Friendly source-shaped pattern with `$NAME` metavars |
 | `--include-leading-attrs` | Extend each match backward over the `#[attr]`, `///` and `/** */` directly above it (see [Structural mode](structural-mode.md)) |

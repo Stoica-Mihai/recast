@@ -84,6 +84,7 @@ different run would have found:
   "in_hidden_files": 1,
   "in_ignored_files": 2,
   "in_hidden_and_ignored_files": 3, // in files that are both
+  "files_of_other_types": 4,        // files, left out because of `--lang`
   "incomplete": true                // the search of those files stopped at its limit
 }
 ```

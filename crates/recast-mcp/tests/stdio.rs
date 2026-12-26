@@ -930,7 +930,8 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
     fs::write(dir.path().join("a.rs"), WRITE_MODE_SOURCE).unwrap();
     let latin = dir.path().join("latin.rs");
     fs::write(&latin, b"// caf\xe9 Widget\n").unwrap();
-    fs::write(dir.path().join("image.png"), b"\x89PNG\0\xff").unwrap();
+    let binary = dir.path().join("binary.rs");
+    fs::write(&binary, b"\x89PNG\0\xff").unwrap();
     let search = ("recast_search", json!({"pattern": "Widget", "paths": [dir.path()]}));
     let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, dir.path())));
 
@@ -966,14 +967,13 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
     }
 
     // A binary file is listed when it is itself the path.
-    let image = dir.path().join("image.png");
-    let search = ("recast_search", json!({"pattern": "Widget", "paths": [image]}));
-    let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, &image)));
+    let search = ("recast_search", json!({"pattern": "Widget", "paths": [binary]}));
+    let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, &binary)));
     for (tool, args) in calls.into_iter().chain([search]) {
         let reply = server.call_tool(tool, args);
         let error = &reply["error"];
         let file = &error["data"]["skipped"]["files"][0];
-        assert_eq!((&file["path"], &file["reason"]), (&json!(image), &json!("binary")), "{reply}");
+        assert_eq!((&file["path"], &file["reason"]), (&json!(binary), &json!("binary")), "{reply}");
         let note = "; 1 file(s) named as a path are binary and were not searched";
         assert!(error["message"].as_str().unwrap().contains(note), "{tool}: {reply}");
     }
@@ -1582,6 +1582,39 @@ fn a_link_from_one_root_to_another_is_followed() {
     let reply = server.call_tool("recast_search", args);
     let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
     assert_eq!(report["files_scanned"], 2, "{report}");
+}
+
+/// A structural rewrite was never checked for growth, and took every file.
+#[test]
+fn a_structural_call_refuses_growth_and_takes_the_files_of_its_language() {
+    let dir = TempDir::new().unwrap();
+    for name in ["a.rs", "b.txt"] {
+        fs::write(dir.path().join(name), "fn a() {}\n").unwrap();
+    }
+    let text = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
+    let mut server = Server::start_in(dir.path());
+    let mut args = json!({
+        "lang": "rust", "ast_pattern": "fn $NAME() {}", "template": "fn ${NAME}_v2() {}",
+        "apply": true,
+    });
+    let (kind, message, remedies) = error_of(&server.call_tool("recast_structural", args.clone()));
+    assert_eq!(kind, "non_convergent_replacement", "{message}");
+    assert_eq!(remedies, ["allow_non_convergent"]);
+    assert_eq!(text("a.rs"), "fn a() {}\n");
+
+    args["allow_non_convergent"] = json!(true);
+    let reply = server.call_tool("recast_structural", args);
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!((text("a.rs"), text("b.txt")), ("fn a_v2() {}\n".into(), "fn a() {}\n".into()));
+
+    let mut files_searched = |types: Value| {
+        let args = json!({"lang": "rust", "ast_pattern": "fn $NAME() {}", "types": types});
+        let reply = server.call_tool("recast_search", args);
+        let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
+        report["files"][0]["path"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(files_searched(json!([])), "./a.rs");
+    assert_eq!(files_searched(json!(["txt"])), "./b.txt");
 }
 
 /// A server that ignored a wrong argument would run without the limit.

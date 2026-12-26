@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::lockfile::is_version_control;
 use crate::roots::Roots;
 use crate::sibling::leftover_at;
-use crate::walker::{FoundFile, NameFilter, WalkOptions, find_among};
+use crate::walker::{FoundFile, NameFilter, WalkOptions, count_other_types, find_among};
 
 /// How much one search of left out files may look at.
 #[derive(Debug, Clone, Copy)]
@@ -111,7 +111,7 @@ fn find_only_hidden(
 }
 
 /// The error for the glob `typed`, which leads to no file. It says if hidden
-/// or ignored files match.
+/// or ignored files match, or files of another type than the language.
 pub(crate) fn no_file_matches(typed: &Path, roots: &Roots, opts: &WalkOptions) -> Error {
     // The filters were accepted by the walk before, so this cannot fail.
     let left_out =
@@ -122,6 +122,10 @@ pub(crate) fn no_file_matches(typed: &Path, roots: &Roots, opts: &WalkOptions) -
         path: typed.to_path_buf(),
         hidden: both || any(LeftOutReason::Hidden),
         ignored: both || any(LeftOutReason::Ignored),
+        not_language: opts
+            .language
+            .filter(|_| count_other_types(roots, opts) > 0)
+            .map(|language| language.name),
     }
 }
 

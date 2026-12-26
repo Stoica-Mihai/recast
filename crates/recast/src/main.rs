@@ -16,11 +16,11 @@ use clap_complete::Shell;
 use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
-    AllowedRoots, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
-    NamesFound, NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy,
-    RenameMap, SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions,
-    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
-    json, plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
+    CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NamesFound,
+    NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
+    SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
+    acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
+    plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
 #[cfg(feature = "structural")]
 use recast_core::{
@@ -136,7 +136,8 @@ pub(crate) struct GuardOptions {
 pub(crate) struct StructuralCli {
     /// Structural mode: tree-sitter language to parse with (rust, ts, tsx,
     /// js, python, bash, go, json, markdown). Requires `--query` or
-    /// `--ast`. In this mode the positional PATTERN is ignored;
+    /// `--ast`. Reads only the files of this language, unless `--type`
+    /// names others. In this mode the positional PATTERN is ignored;
     /// REPLACEMENT is used as the template (with `$name` / `${name}`
     /// capture substitutions).
     #[arg(long, value_name = "LANG", requires = "query")]
@@ -337,7 +338,7 @@ impl Cli {
             types: self.type_.clone(),
             types_not: self.type_not.clone(),
             globs: self.glob.clone(),
-            allowed_roots: AllowedRoots::default(),
+            ..WalkOptions::default()
         }
     }
 

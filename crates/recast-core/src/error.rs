@@ -54,12 +54,12 @@ pub enum Error {
     InvalidGlob(#[from] globset::Error),
 
     /// `hidden` and `ignored` say that some file matches and was left out for
-    /// that.
+    /// that, and `not_language` that one is of another type than the language.
     #[error(
         "no file to search matches the path `{}`{}",
-        .path.display(), left_out_note(*.hidden, *.ignored)
+        .path.display(), left_out_note(*.hidden, *.ignored, *.not_language)
     )]
-    NoFileMatches { path: PathBuf, hidden: bool, ignored: bool },
+    NoFileMatches { path: PathBuf, hidden: bool, ignored: bool, not_language: Option<&'static str> },
 
     /// `original` is where a backup belongs, and `None` for a temp file.
     #[error("{} is {}", .path.display(), leftover_note(.original.as_deref()))]
@@ -96,10 +96,12 @@ pub enum Error {
     #[error("the paths hold {count} files to read, over the limit of {limit} for one run")]
     TooManyScanned { count: usize, limit: usize },
 
+    /// `whole_words_help` is false for a structural pattern, which has none.
     #[error(
-        "pattern is non-convergent: the replacement itself still matches the pattern, so re-applying the rewrite to {path} would produce {extra} more match(es); matching whole words usually fixes this"
+        "pattern is non-convergent: the replacement itself still matches the pattern, so re-applying the rewrite to {path} would produce {extra} more match(es){}",
+        if *.whole_words_help { "; matching whole words usually fixes this" } else { "" }
     )]
-    NonConvergentReplacement { path: PathBuf, extra: usize },
+    NonConvergentReplacement { path: PathBuf, extra: usize, whole_words_help: bool },
 
     #[error(
         "pattern is non-convergent: the replacement is clean, but the rewrite brings surrounding text in {path} into {extra} new match(es); the pattern overlaps itself, so matching whole words will not help"
@@ -290,10 +292,12 @@ impl Error {
             Error::FileTooLarge { .. } => vec![Remedy::MaxBytes],
             Error::TooManyFiles { .. } => vec![Remedy::MaxFiles],
             Error::TooManyScanned { .. } => vec![Remedy::MaxScan],
-            Error::NonConvergentReplacement { .. } => {
+            Error::NonConvergentReplacement { whole_words_help: true, .. } => {
                 vec![Remedy::Word, Remedy::AllowNonConvergent]
             }
-            Error::NonConvergentContext { .. } | Error::NonConvergentScript { .. } => {
+            Error::NonConvergentReplacement { .. }
+            | Error::NonConvergentContext { .. }
+            | Error::NonConvergentScript { .. } => {
                 vec![Remedy::AllowNonConvergent]
             }
             // Accepting zero would hide that the pattern is wrong.
@@ -458,13 +462,19 @@ fn listed(paths: &[PathBuf]) -> String {
     paths.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ")
 }
 
-fn left_out_note(hidden: bool, ignored: bool) -> &'static str {
-    match (hidden, ignored) {
-        (false, false) => "",
-        (true, false) => "; the ones that do are hidden",
-        (false, true) => "; the ones that do are ignored",
-        (true, true) => "; the ones that do are hidden or ignored",
+fn left_out_note(hidden: bool, ignored: bool, not_language: Option<&str>) -> String {
+    let reasons: Vec<String> = [
+        hidden.then(|| "hidden".to_owned()),
+        ignored.then(|| "ignored".to_owned()),
+        not_language.map(|language| format!("not {language} files")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if reasons.is_empty() {
+        return String::new();
     }
+    format!("; the ones that do are {}", reasons.join(" or "))
 }
 
 fn leftover_note(original: Option<&Path>) -> String {

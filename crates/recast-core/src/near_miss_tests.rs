@@ -66,8 +66,10 @@ fn a_sum_holds_every_count() {
         in_hidden_files: 5,
         in_ignored_files: 6,
         in_hidden_and_ignored_files: 7,
+        files_of_other_types: 8,
         incomplete: true,
         is_rename: true,
+        language: "rust",
     };
     let mut sum = NearMisses::default();
     sum += one.clone();
@@ -81,8 +83,10 @@ fn a_sum_holds_every_count() {
         in_hidden_files: 10,
         in_ignored_files: 12,
         in_hidden_and_ignored_files: 14,
+        files_of_other_types: 16,
         incomplete: true,
         is_rename: true,
+        language: "rust",
     };
     assert_eq!(sum, doubled);
 }

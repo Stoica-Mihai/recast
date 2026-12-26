@@ -18,7 +18,7 @@ use crate::matcher::Matcher;
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::rename::RenameMap;
 use crate::roots::Roots;
-use crate::walker::{FoundFile, WalkOptions};
+use crate::walker::{FoundFile, WalkOptions, count_other_types};
 
 /// How many matches there would be if one thing were different. Two things
 /// that have to change together are not looked for.
@@ -41,6 +41,10 @@ pub struct NearMisses {
     pub in_ignored_files: usize,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     pub in_hidden_and_ignored_files: usize,
+    /// Files, not matches, that a run without any file of its language left
+    /// out for that.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
+    pub files_of_other_types: usize,
     /// The search of hidden and ignored files stopped at its limit, so there
     /// may be more.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -48,6 +52,9 @@ pub struct NearMisses {
     /// A rename matches whole words with their case, and has no option for it.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) is_rename: bool,
+    /// The language that `files_of_other_types` are not of.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) language: &'static str,
 }
 
 #[cfg(feature = "serde")]
@@ -58,7 +65,7 @@ fn is_zero(count: &usize) -> bool {
 
 impl NearMisses {
     pub fn is_empty(&self) -> bool {
-        *self == Self { is_rename: self.is_rename, ..Self::default() }
+        *self == Self { is_rename: self.is_rename, language: self.language, ..Self::default() }
     }
 
     /// The options that would bring in some of these matches.
@@ -102,6 +109,12 @@ impl NearMisses {
                 (separator, unit) = (", ", "");
             }
         }
+        if self.files_of_other_types > 0 {
+            note += &format!(
+                "; {} file(s) were left out because they are not {} files",
+                self.files_of_other_types, self.language
+            );
+        }
         if self.incomplete {
             note += "; the search of hidden and ignored files stopped at its limit";
         }
@@ -118,8 +131,12 @@ impl AddAssign for NearMisses {
         self.in_hidden_files += other.in_hidden_files;
         self.in_ignored_files += other.in_ignored_files;
         self.in_hidden_and_ignored_files += other.in_hidden_and_ignored_files;
+        self.files_of_other_types += other.files_of_other_types;
         self.incomplete |= other.incomplete;
         self.is_rename |= other.is_rename;
+        if self.language.is_empty() {
+            self.language = other.language;
+        }
     }
 }
 
@@ -243,6 +260,15 @@ pub(crate) fn find_near_misses(
     for scope in scopes {
         total += count_in_files(&scope, limits);
         total += count_in_left_out(&scope, walk, limits, &mut budget);
+        if let Some(language) = walk.language
+            && scope.files.is_empty()
+        {
+            // The paths were accepted when the run began, so this does not fail.
+            let all = Roots::split(&scope.roots, walk).unwrap_or_default();
+            total.files_of_other_types +=
+                all.iter().map(|roots| count_other_types(roots, walk)).sum::<usize>();
+            total.language = language.name;
+        }
     }
     total.incomplete = budget.is_exhausted;
     total

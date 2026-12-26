@@ -1366,6 +1366,7 @@ fn structural_friendly_ast_metavar_captures_name() {
         .arg("--ast")
         .arg("fn $NAME() {}")
         .arg("--apply")
+        .arg("--allow-non-convergent")
         .arg("ignored")
         .arg("fn ${NAME}_v2() {}")
         .arg(dir.path())

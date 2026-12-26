@@ -76,4 +76,4 @@ pub use structural::{
     plan_structural_search, structural_rewrite, structural_rewrite_friendly, structural_search,
 };
 pub use text_edit::TextEdit;
-pub use walker::{WalkOptions, walk_paths};
+pub use walker::{LanguageFiles, WalkOptions, walk_paths};

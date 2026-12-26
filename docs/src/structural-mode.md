@@ -20,6 +20,29 @@ pass either a friendly `--ast` pattern or a raw tree-sitter `--query`.
 YAML / TOML are pending — the upstream tree-sitter grammars don't yet
 target the v0.25 ABI recast uses.
 
+## Which files are read
+
+`--lang` reads only the files of its language, by their extension:
+
+| Language    | Extensions                    |
+|-------------|-------------------------------|
+| Rust        | `.rs`                         |
+| TypeScript  | `.ts`                         |
+| TSX         | `.tsx`                        |
+| JavaScript  | `.js`, `.mjs`, `.cjs`, `.jsx` |
+| Python      | `.py`, `.pyi`                 |
+| Bash        | `.sh`, `.bash`                |
+| Go          | `.go`                         |
+| JSON        | `.json`                       |
+| Markdown    | `.md`, `.markdown`            |
+
+To read others, name their type: `--type` takes the place of this limit, so
+`--lang json --type jsonl` reads only the `.jsonl` files. A file that is itself a
+path is always read, and so is one that an include glob names, such as
+`-g '*.txt'`. The same holds for `--search`.
+
+A run that finds no file of the language says how many others it left out.
+
 ## Friendly `--ast` patterns
 
 Write the pattern in the target language with `$NAME` (single-node) and
@@ -27,24 +50,34 @@ Write the pattern in the target language with `$NAME` (single-node) and
 
 ```bash
 recast --lang rust --apply \
-  --ast 'fn $NAME($$$ARGS) { $$$BODY }' \
-  '' 'fn ${NAME}_v2$ARGS $BODY' \
+  --ast 'fn old_name($$$ARGS) { $$$BODY }' \
+  '' 'fn new_name$ARGS $BODY' \
   src/
 ```
 
-Matches every function regardless of signature or body shape; renames it
-and keeps the original args + body verbatim.
+Matches `old_name` regardless of its signature or body shape; renames it
+and keeps the original args + body verbatim. With `$NAME` in place of `old_name`
+it matches every function.
 
 **The template replaces the whole matched node.** A `pub`, `async` or return type
-that the template does not mention is deleted: `pub fn a() -> u8 { 1 }` becomes
-`fn a_v2() { 1 }` here. To change only the name, use a [raw query](#raw---query-patterns)
-and call the name `@root`:
+that the template does not mention is deleted: `pub fn old_name() -> u8 { 1 }`
+becomes `fn new_name() { 1 }` here. To change only the name, use a
+[raw query](#raw---query-patterns) and call the name `@root`. This one adds `_v2`
+to the name of every function:
 
 ```bash
 recast --lang rust --apply \
-  --query '(function_item name: (identifier) @root)' \
+  --query '((function_item name: (identifier) @root) (#not-match? @root "_v2$"))' \
   '' '${root}_v2' src/
 ```
+
+### A rewrite that grows is refused
+
+Without the `#not-match?`, a second run would turn `a_v2` into `a_v2_v2`. recast
+refuses such a rewrite with `non_convergent_replacement`, as it does
+[in regex mode](regex-mode.md#idempotency-check). Narrow the query, or allow it
+with `--allow-non-convergent`. A result that still matches is fine as long as a
+second run leaves it as it is. A run with `--stdin` is not checked.
 
 ### Metavar rules
 

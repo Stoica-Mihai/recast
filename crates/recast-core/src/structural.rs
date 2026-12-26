@@ -17,7 +17,7 @@ use crate::plan::{Plan, PlanOptions, base_digest, digest_scope};
 use crate::rewrite::RewriteOutcome;
 use crate::scan::Scan;
 use crate::search::{SearchMatch, SearchOptions, SearchPlan, search_files, truncate_snippet};
-use crate::walker::find_files;
+use crate::walker::{LanguageFiles, WalkOptions, find_files};
 
 const METAVAR_PREFIX: &str = "__RECAST_VAR_";
 const ELLIPSIS_PREFIX: &str = "__RECAST_ELLIPSIS_";
@@ -82,27 +82,58 @@ impl Language {
     /// guard is skipped for those files, so a `--no-default-features`
     /// build that drops every `lang-*` feature keeps working unchecked.
     pub fn from_path(path: &Path) -> Option<Self> {
-        match path.extension()?.to_str()? {
+        let extension = path.extension()?.to_str()?;
+        Self::ALL.iter().copied().find(|language| language.extensions().contains(&extension))
+    }
+
+    const ALL: &[Self] = &[
+        #[cfg(feature = "lang-rust")]
+        Language::Rust,
+        #[cfg(feature = "lang-ts")]
+        Language::TypeScript,
+        #[cfg(feature = "lang-ts")]
+        Language::Tsx,
+        #[cfg(feature = "lang-js")]
+        Language::JavaScript,
+        #[cfg(feature = "lang-python")]
+        Language::Python,
+        #[cfg(feature = "lang-bash")]
+        Language::Bash,
+        #[cfg(feature = "lang-go")]
+        Language::Go,
+        #[cfg(feature = "lang-json")]
+        Language::Json,
+        #[cfg(feature = "lang-md")]
+        Language::Markdown,
+    ];
+
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
             #[cfg(feature = "lang-rust")]
-            "rs" => Some(Language::Rust),
+            Language::Rust => &["rs"],
             #[cfg(feature = "lang-ts")]
-            "ts" => Some(Language::TypeScript),
+            Language::TypeScript => &["ts"],
             #[cfg(feature = "lang-ts")]
-            "tsx" => Some(Language::Tsx),
+            Language::Tsx => &["tsx"],
             #[cfg(feature = "lang-js")]
-            "js" | "mjs" | "cjs" | "jsx" => Some(Language::JavaScript),
+            Language::JavaScript => &["js", "mjs", "cjs", "jsx"],
             #[cfg(feature = "lang-python")]
-            "py" | "pyi" => Some(Language::Python),
+            Language::Python => &["py", "pyi"],
             #[cfg(feature = "lang-bash")]
-            "sh" | "bash" => Some(Language::Bash),
+            Language::Bash => &["sh", "bash"],
             #[cfg(feature = "lang-go")]
-            "go" => Some(Language::Go),
+            Language::Go => &["go"],
             #[cfg(feature = "lang-json")]
-            "json" => Some(Language::Json),
+            Language::Json => &["json"],
             #[cfg(feature = "lang-md")]
-            "md" | "markdown" => Some(Language::Markdown),
-            _ => None,
+            Language::Markdown => &["md", "markdown"],
         }
+    }
+
+    /// `walk` over the files of this language, unless it names other types.
+    fn limit(self, walk: &WalkOptions) -> WalkOptions {
+        let files = LanguageFiles { name: self.name(), extensions: self.extensions() };
+        WalkOptions { language: walk.types.is_empty().then_some(files), ..walk.clone() }
     }
 
     /// Stable lowercase name for diagnostics (matches the canonical
@@ -532,9 +563,9 @@ fn belongs_to_next_item(node: &Node) -> bool {
 /// [`structural_rewrite`] per file, and folds the results into a
 /// [`Plan`] that callers can pipe into [`crate::apply_changes`]. Honors
 /// `walk_options`, `max_files`, `max_bytes`, and the `at_least` /
-/// `at_most` match-count guard from `opts`. The convergence check and
-/// scripted-callback variants don't apply here — structural rewrites
-/// aren't re-probed against their own output.
+/// `at_most` match-count guard from `opts`, and refuses a rewrite that a
+/// second run would change again. Reads only the files of `lang` unless
+/// `walk_options` names types.
 ///
 /// The compiled query, capture-index table, and parsed rewrite template
 /// are built once and shared read-only across the per-file workers; only
@@ -549,6 +580,8 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
 ) -> Result<Plan> {
     let compiled =
         Arc::new(CompiledStructural::compile(lang, query, template, include_leading_attrs)?);
+    let walk_options = lang.limit(&opts.walk_options);
+    let opts = &PlanOptions { walk_options, ..opts.clone() };
 
     let mut digest = base_digest("structural", opts);
     digest_scope(&mut digest, roots);
@@ -567,6 +600,16 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
                 scan.process(file, |source| {
                     let StructuralOutcome { text, matches } =
                         compiled.apply(parser, cursor, source)?;
+                    if text != source && !opts.allow_non_convergent {
+                        let again = compiled.apply(parser, cursor, &text)?;
+                        if again.text != text {
+                            return Err(Error::NonConvergentReplacement {
+                                path: file.path.clone(),
+                                extra: again.matches,
+                                whole_words_help: false,
+                            });
+                        }
+                    }
                     Ok(RewriteOutcome { after: text, matches })
                 })
             },
@@ -624,6 +667,7 @@ pub fn structural_search(
 }
 
 /// Multi-file structural search. Walk `roots`, run the query per file, fold into `SearchPlan`.
+/// Reads only the files of `lang` unless `opts` names types.
 pub fn plan_structural_search<P: AsRef<std::path::Path>>(
     lang: Language,
     query_src: &str,
@@ -631,9 +675,10 @@ pub fn plan_structural_search<P: AsRef<std::path::Path>>(
     opts: &SearchOptions,
 ) -> Result<SearchPlan> {
     let compiled = Arc::new(CompiledStructural::compile(lang, query_src, "", false)?);
+    let walk_options = lang.limit(&opts.walk_options);
     search_files(
         roots,
-        opts,
+        &SearchOptions { walk_options, ..opts.clone() },
         || (compiled.new_parser(), QueryCursor::new()),
         |(parser, cursor), source| compiled.search(parser, cursor, source),
         || {
@@ -658,7 +703,7 @@ pub fn compile_friendly_query(lang: Language, pattern: &str) -> Result<String> {
     parser.set_language(&ts_lang).map_err(|e| Error::StructuralQuery(e.to_string()))?;
     let tree = parser.parse(&substituted, None).ok_or_else(|| {
         Error::StructuralQuery(format!(
-            "could not parse `--ast` pattern with the requested grammar; check that the pattern is valid {} syntax with `$NAME` / `$$$NAME` metavars in node positions",
+            "could not parse the pattern with the requested grammar; check that it is valid {} syntax with `$NAME` / `$$$NAME` metavars in node positions",
             ts_lang.name().unwrap_or("source")
         ))
     })?;
@@ -666,7 +711,7 @@ pub fn compile_friendly_query(lang: Language, pattern: &str) -> Result<String> {
     if root.has_error() {
         let snippet = pattern.lines().next().unwrap_or(pattern);
         return Err(Error::StructuralQuery(format!(
-            "`--ast` pattern is not valid {} source after metavar substitution: `{snippet}`. \
+            "the pattern is not valid {} source after metavar substitution: `{snippet}`. \
              Metavars (`$NAME`, `$$$NAME`) can only appear where an identifier-like token is \
              legal in the target language.",
             ts_lang.name().unwrap_or("source")

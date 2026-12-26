@@ -243,16 +243,18 @@ Two modes. Both require `--lang <LANG>`.
 
 ```bash
 recast --lang rust --apply \
-  --ast 'fn $NAME($$$ARGS) { $$$BODY }' \
+  --ast 'fn old_name($$$ARGS) { $$$BODY }' \
   '' \
-  'fn ${NAME}_v2$ARGS $BODY' \
+  'fn new_name$ARGS $BODY' \
   src/
 ```
 
-Matches any function regardless of param count or body shape; rewrites
+Matches the function regardless of param count or body shape; rewrites
 the name and keeps the original args/body verbatim. The template replaces the
 whole function, so a `pub`, `async` or return type that it does not mention is
 deleted. To change only the name, use `--query` and call it `@root`.
+
+Only the files of the language are read, unless `--type` names others.
 
 **Raw `--query`** — pass a tree-sitter S-expression query directly:
 

@@ -101,7 +101,7 @@ impl RecastServer {
             &query,
             &args.template,
             &args.paths,
-            &args.write.plan_options(&args.scan, &self.allowed_roots),
+            &args.plan_options(&self.allowed_roots),
             args.include_leading_attrs,
         )
         .map_err(to_mcp_err)?;

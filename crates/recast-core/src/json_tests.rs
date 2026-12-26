@@ -243,7 +243,8 @@ fn error_json_too_many_matches() {
 
 #[test]
 fn error_json_non_convergent_replacement() {
-    let err = Error::NonConvergentReplacement { path: PathBuf::from("src/a.rs"), extra: 3 };
+    let path = PathBuf::from("src/a.rs");
+    let err = Error::NonConvergentReplacement { path, extra: 3, whole_words_help: true };
     assert_snapshot!(from_error(&err, 3).to_line().unwrap());
 }
 
@@ -310,12 +311,21 @@ fn error_kind_covers_every_error_variant() {
         ),
         (Error::TooManyScanned { count: 2, limit: 1 }, ErrorKind::TooManyScanned),
         (
-            Error::NoFileMatches { path: PathBuf::from("*.rs"), hidden: false, ignored: false },
+            Error::NoFileMatches {
+                path: PathBuf::from("*.rs"),
+                hidden: false,
+                ignored: false,
+                not_language: None,
+            },
             ErrorKind::NoFileMatches,
         ),
         (Error::TooManyMatches { found: 5, allowed: 3 }, ErrorKind::TooManyMatches),
         (
-            Error::NonConvergentReplacement { path: PathBuf::from("x"), extra: 1 },
+            Error::NonConvergentReplacement {
+                path: PathBuf::from("x"),
+                extra: 1,
+                whole_words_help: true,
+            },
             ErrorKind::NonConvergentReplacement,
         ),
         (

@@ -43,7 +43,8 @@ errors, split by cause because the fixes differ:
 new match — word boundaries will not help), and
 `non_convergent_script` (a `--script` run, where the replacement is
 computed per match so the cause is not knowable up front). All three
-name `--allow-non-convergent` as the override.
+name `--allow-non-convergent` as the override. A `--lang` run is checked in the
+same way and has only the first of them.
 
 Examples that pass:
 - `'old' -> 'new'`

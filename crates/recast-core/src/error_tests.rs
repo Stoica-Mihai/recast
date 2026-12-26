@@ -19,8 +19,10 @@ fn all_near_misses() -> NearMisses {
         in_hidden_files: 5,
         in_ignored_files: 6,
         in_hidden_and_ignored_files: 7,
+        files_of_other_types: 8,
         incomplete: true,
         is_rename: false,
+        language: "rust",
     }
 }
 
@@ -45,7 +47,12 @@ fn authored_messages() -> Vec<Error> {
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::PatternTooComplex { path: Some(p()) },
         Error::PatternTooComplex { path: None },
-        Error::NoFileMatches { path: PathBuf::from("src/*.rs"), hidden: true, ignored: true },
+        Error::NoFileMatches {
+            path: PathBuf::from("src/*.rs"),
+            hidden: true,
+            ignored: true,
+            not_language: Some("go"),
+        },
         Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.bak.1"), original: Some(p()) },
         Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.tmp.1"), original: None },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
@@ -59,7 +66,8 @@ fn authored_messages() -> Vec<Error> {
         Error::OtherEncoding { path: p(), encoding: "UTF-16 LE" },
         Error::TooManyFiles { count: 1500, limit: 1000 },
         Error::TooManyScanned { count: 200_000, limit: 100_000 },
-        Error::NonConvergentReplacement { path: p(), extra: 3 },
+        Error::NonConvergentReplacement { path: p(), extra: 3, whole_words_help: true },
+        Error::NonConvergentReplacement { path: p(), extra: 3, whole_words_help: false },
         Error::NonConvergentContext { path: p(), extra: 1 },
         Error::NonConvergentScript { path: p(), extra: 2 },
         Error::InvalidRenameMap { reason: "no renames given".to_owned() },
@@ -71,7 +79,8 @@ fn authored_messages() -> Vec<Error> {
         Error::ScriptParse("bad".to_owned()),
         Error::ScriptRuntime("bad".to_owned()),
         Error::UnknownLanguage("klingon".to_owned()),
-        Error::StructuralQuery("bad".to_owned()),
+        #[cfg(feature = "lang-rust")]
+        crate::compile_friendly_query(crate::Language::Rust, "fn (").unwrap_err(),
         Error::StructuralTemplate("bad".to_owned()),
         Error::StructuralParse,
         Error::SyntaxRegression { path: p(), lang: "rust", new_errors: 2 },
@@ -121,8 +130,13 @@ fn every_authored_message_is_non_empty() {
 
 #[test]
 fn the_convergence_errors_offer_the_knobs_that_actually_help() {
-    let by_replacement = Error::NonConvergentReplacement { path: PathBuf::new(), extra: 1 };
-    assert_eq!(by_replacement.remedies(), &[Remedy::Word, Remedy::AllowNonConvergent]);
+    let by_replacement = |whole_words_help| Error::NonConvergentReplacement {
+        path: PathBuf::new(),
+        extra: 1,
+        whole_words_help,
+    };
+    assert_eq!(by_replacement(true).remedies(), &[Remedy::Word, Remedy::AllowNonConvergent]);
+    assert_eq!(by_replacement(false).remedies(), &[Remedy::AllowNonConvergent]);
 
     // Word boundaries cannot fix a self-overlapping pattern, so
     // offering them here would be advice that does not work.
