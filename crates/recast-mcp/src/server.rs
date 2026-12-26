@@ -501,7 +501,8 @@ impl ServerHandler for RecastServer {
 /// Arguments shared by `recast_preview` and `recast_apply`.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct RewriteArgs {
-    /// Regex pattern to match. Multi-line by default; `.` matches `\n`.
+    /// Regex pattern to match, with lookaround. Multi-line by default; `.`
+    /// matches `\n`.
     pub pattern: String,
     /// Replacement template. `$1`, `${name}` interpolated unless
     /// `literal: true`. Ignored when `script_source` or `script_path`
@@ -690,7 +691,8 @@ pub struct StructuralArgs {
 /// Arguments for `recast_search`.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct SearchArgs {
-    /// Regex pattern to match. Required unless `lang` is set (structural search).
+    /// Regex pattern to match, with lookaround. Required unless `lang` is set
+    /// (structural search).
     #[serde(default)]
     pub pattern: Option<String>,
     /// Target language for structural search (rust, ts, tsx, js, python, bash, go, json, markdown).

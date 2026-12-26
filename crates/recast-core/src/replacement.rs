@@ -4,9 +4,8 @@
 //! The syntax is the one `regex::Captures::expand` documents, except that a
 //! reference to a group the pattern does not have is an error here.
 
-use regex::{Captures, Regex};
-
 use crate::error::{Error, Result};
+use crate::matcher::Groups;
 use crate::template_scan::scan_braced_name;
 
 #[derive(Debug, Clone)]
@@ -31,9 +30,9 @@ impl Replacement {
         Self { text: source.to_owned(), references: Vec::new() }
     }
 
-    /// Parse `source` as a template over the groups of `regex`. Returns
+    /// Parse `source` as a template over the groups with `group_names`. Returns
     /// [`Error::UnknownGroup`] for the first reference to a missing group.
-    pub(crate) fn parse(source: &str, regex: &Regex) -> Result<Self> {
+    pub(crate) fn parse(source: &str, group_names: &[Option<&str>]) -> Result<Self> {
         let mut text = String::with_capacity(source.len());
         let mut references = Vec::new();
         let mut rest = source;
@@ -44,9 +43,9 @@ impl Replacement {
                 text.push('$');
                 rest = after;
             } else if let Some((name, end)) = scan_reference(rest) {
-                let group = group_index(regex, name).ok_or_else(|| Error::UnknownGroup {
+                let group = group_index(group_names, name).ok_or_else(|| Error::UnknownGroup {
                     reference: rest[..end].to_owned(),
-                    suggestion: suggest_braces(regex, name),
+                    suggestion: suggest_braces(group_names, name),
                 })?;
                 references.push(GroupReference { offset: text.len(), group });
                 rest = &rest[end..];
@@ -66,13 +65,13 @@ impl Replacement {
 
     /// Append the replacement for one match to `dst`. A group that took no
     /// part in the match adds nothing.
-    pub(crate) fn expand(&self, caps: &Captures<'_>, dst: &mut String) {
+    pub(crate) fn expand(&self, groups: &Groups<'_>, dst: &mut String) {
         let mut copied = 0;
         for reference in &self.references {
             dst.push_str(&self.text[copied..reference.offset]);
             copied = reference.offset;
-            if let Some(value) = caps.get(reference.group) {
-                dst.push_str(value.as_str());
+            if let Some(Some(value)) = groups.get(reference.group) {
+                dst.push_str(value);
             }
         }
         dst.push_str(&self.text[copied..]);
@@ -93,21 +92,21 @@ fn scan_reference(input: &str) -> Option<(&str, usize)> {
 }
 
 /// Index of the group `name` refers to, by number or by name.
-fn group_index(regex: &Regex, name: &str) -> Option<usize> {
+fn group_index(group_names: &[Option<&str>], name: &str) -> Option<usize> {
     match name.parse::<usize>() {
-        Ok(index) => (index < regex.captures_len()).then_some(index),
-        Err(_) => regex.capture_names().position(|group| group == Some(name)),
+        Ok(index) => (index < group_names.len()).then_some(index),
+        Err(_) => group_names.iter().position(|group| *group == Some(name)),
     }
 }
 
 /// Spell `name` as its longest leading group, in braces, plus the rest. A
 /// number is never split, so `$10` is not taken for group 1 and a `0`.
-fn suggest_braces(regex: &Regex, name: &str) -> Option<String> {
+fn suggest_braces(group_names: &[Option<&str>], name: &str) -> Option<String> {
     let mut splits = (1..name.len()).rev().filter_map(|length| name.split_at_checked(length));
     let (group, rest) = splits.find(|(group, rest)| {
         let splits_number =
             group.parse::<usize>().is_ok() && rest.starts_with(|c: char| c.is_ascii_digit());
-        !splits_number && group_index(regex, group).is_some()
+        !splits_number && group_index(group_names, group).is_some()
     })?;
     Some(format!("${{{group}}}{rest}"))
 }

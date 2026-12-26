@@ -19,7 +19,9 @@ error does not suggest it, because it would also hide a wrong pattern.
 A match that was not looked for is not passed over in silence either. A file
 that is not UTF-8, too large or unreadable is skipped, and every report names
 it with the reason. `--strict` stops the run instead. See
-[Skipped files](cli-reference.md#skipped-files).
+[Skipped files](cli-reference.md#skipped-files). A file that is too much for a
+pattern with [lookaround](regex-mode.md#lookaround) ends the run with
+`pattern_too_complex`.
 
 A path has to lead somewhere too. One that does not exist, or a glob such as
 `src/**/*.py` that leads to no file, stops the run, also when the other paths
@@ -119,10 +121,10 @@ someone wrote to after the apply replaced it is left as it is and named in the
 same way. Move the originals back yourself. No other run deletes a backup.
 
 **A temp file is never easier to read than its original**, apart from the access
-lists of macOS, see below. It is created for its owner only, and gets the mode of the original once the text is in it. It also
-gets the owner and the group where the system allows that. Without its group, the
-new group and everyone else get only the rights that both had: `640` becomes
-`600`.
+lists of macOS, see below. It is created for its owner only, and gets the mode of
+the original once the text is in it. It also gets the owner and the group where
+the system allows that. Without its group, the new group and everyone else get
+only the rights that both had: `640` becomes `600`.
 
 **What belongs to a file stays with it.** The new file gets the extended
 attributes of the original and, on Linux, its access list. An attribute that
@@ -163,7 +165,8 @@ find . -name '.*.recast.bak.*' -o -name '.*.recast.tmp.*'
 - With a `.recast.tmp.` file among them, the apply did not finish. Move every
   backup back, as in `mv src/.a.rs.recast.bak.17 src/a.rs`, then delete the
   `.recast.tmp.` files.
-- With backups alone, every file has its new text. Delete the backups.
+- With backups alone, and no message that an undo failed, every file has its new
+  text. Check that each file is there, then delete the backups.
 
 **No run reads, writes or deletes these files.** A scan passes over them, also with
 `--hidden`, `--no-ignore` or a glob that matches them. Naming one as a path is the

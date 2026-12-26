@@ -68,8 +68,8 @@ the last two columns plus a rollback-capable apply.
 ## 3. Core features (v1)
 
 1. **Regex find/replace** across globbed paths.
-   - PCRE-flavored (via Rust `regex` + optional `fancy-regex` for
-     lookaround if needed).
+   - PCRE-flavored (via Rust `regex`, and `fancy-regex` for a pattern
+     with lookaround).
    - Multi-line by default (`(?s)` implicit) — surprising-by-default for
      experienced sed users but matches what LLMs typically expect.
    - Named captures supported.
@@ -146,8 +146,8 @@ the last two columns plus a rollback-capable apply.
 
 - **Language:** Rust 2024 edition.
 - **CLI parsing:** `clap` v4 with derive macros.
-- **Regex:** `regex` crate. If lookaround turns out to be needed for
-  agent ergonomics, gate `fancy-regex` behind a feature flag.
+- **Regex:** `regex` crate. A pattern with lookaround runs on `fancy-regex`,
+  with a limit on its steps. It is always built in, without a feature flag.
 - **Globbing / ignore rules:** `ignore` crate (powers ripgrep), with
   `globset` for explicit glob arguments.
 - **Diff rendering:** `similar` crate for the diff engine and unified
@@ -304,6 +304,7 @@ the count it owns.
          | "file_too_large"
          | "other_encoding"
          | "invalid_regex"
+         | "pattern_too_complex"
          | "unknown_group"
          | "invalid_glob"
          | "no_file_matches"
@@ -421,10 +422,6 @@ Subject ≤ 72 chars. Body explains *why*, not *what*.
 
 ## 10. Open questions
 
-- **Lookaround in default regex flavor?** Pure `regex` crate is fast but
-  no lookaround. `fancy-regex` adds them at a perf cost. Decide based on
-  whether agents reach for lookaround often. Default: stay on `regex`,
-  feature-gate `fancy-regex`.
 - **Script DSL choice.** `rhai` (Rust-native, embeddable, strict types)
   vs. tiny purpose-built mini-language. Defer until v2.
 - **Idempotency definition.** A pattern is "convergent" when applying it

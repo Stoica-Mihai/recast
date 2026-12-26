@@ -16,6 +16,7 @@ pub mod json;
 mod left_out;
 mod leftovers;
 mod lockfile;
+mod matcher;
 #[cfg(feature = "structural")]
 mod metavar_scan;
 mod near_miss;

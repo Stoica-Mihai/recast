@@ -1,8 +1,25 @@
 # Regex mode
 
-Default mode. Powered by the [`regex`](https://docs.rs/regex) crate, so
-the syntax is Perl-compatible minus lookaround (catastrophic backtracking
-is gone too — `regex` is linear-time).
+Default mode. The syntax is that of the [`regex`](https://docs.rs/regex) crate,
+which searches in linear time, plus lookaround.
+
+## Lookaround
+
+`(?=...)`, `(?!...)`, `(?<=...)` and `(?<!...)` look at the text around a match
+without taking it:
+
+```bash
+recast '(?<!Read)Outcome' 'ReadOutcome' src/   # leaves `ReadOutcome` alone
+recast '(?<=\s)x(?=\s)' 'y' src/               # rewrites every x in ` x x x `
+```
+
+A pattern with lookaround runs on the
+[`fancy-regex`](https://docs.rs/fancy-regex) crate, and is over 100 times slower
+than an ordinary pattern on a large file. A very large file can be refused with
+`pattern_too_complex`, which names it: nothing is written then, and a file is
+never reported as having no match because the search gave up.
+
+Backreferences in a pattern, such as `(a)\1`, and `\K` are not supported.
 
 ## Multi-line by default
 

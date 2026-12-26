@@ -10,11 +10,11 @@ use std::ops::AddAssign;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
-use regex::Regex;
 
 use crate::candidate::{Candidate, ReadLimits};
 use crate::error::Remedy;
 use crate::left_out::{Budget, LeftOutFile, LeftOutReason, find_left_out};
+use crate::matcher::Matcher;
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::rename::RenameMap;
 use crate::roots::Roots;
@@ -142,8 +142,8 @@ impl fmt::Debug for NearPatterns {
 
 #[derive(Debug)]
 struct Variants {
-    ignoring_case: Option<Regex>,
-    without_word: Option<Regex>,
+    ignoring_case: Option<Matcher>,
+    without_word: Option<Matcher>,
     is_rename: bool,
 }
 
@@ -151,7 +151,7 @@ impl NearPatterns {
     pub fn of_pattern(pattern: &str, opts: &PatternOptions) -> Self {
         let compile = |opts: &PatternOptions| {
             // Without this pattern there is one hint less.
-            CompiledPattern::compile(pattern, "", opts).ok().map(|found| found.regex().clone())
+            CompiledPattern::compile(pattern, "", opts).ok().map(|found| found.matcher().clone())
         };
         let exact = compile(opts);
         let ignoring_case = PatternOptions { ignore_case: true, ..opts.clone() };
@@ -167,12 +167,12 @@ impl NearPatterns {
     }
 
     pub fn of_rename(map: &RenameMap) -> Self {
-        let exact = map.regex().clone();
+        let exact = Matcher::Plain(map.regex().clone());
         Self {
             exact: Box::new(move |text| count(&exact, text)),
             variants: Some(Variants {
-                ignoring_case: map.near_regex(true, true),
-                without_word: map.near_regex(false, false),
+                ignoring_case: map.near_regex(true, true).map(Matcher::Plain),
+                without_word: map.near_regex(false, false).map(Matcher::Plain),
                 is_rename: true,
             }),
         }
@@ -189,8 +189,8 @@ impl NearPatterns {
         let Some(variants) = &self.variants else {
             return NearMisses { unchanged, ..NearMisses::default() };
         };
-        let more = |pattern: &Option<Regex>| {
-            pattern.as_ref().map_or(0, |regex| count(regex, text).saturating_sub(unchanged))
+        let more = |pattern: &Option<Matcher>| {
+            pattern.as_ref().map_or(0, |matcher| count(matcher, text).saturating_sub(unchanged))
         };
         let with_lf_line_ends = if text.contains("\r\n") {
             (self.exact)(&text.replace("\r\n", "\n")).saturating_sub(unchanged)
@@ -208,8 +208,9 @@ impl NearPatterns {
     }
 }
 
-fn count(regex: &Regex, text: &str) -> usize {
-    regex.find_iter(text).count()
+fn count(matcher: &Matcher, text: &str) -> usize {
+    // A text that is too much for the pattern gives one hint less.
+    matcher.count(text).unwrap_or(0)
 }
 
 /// The files a pattern was looked for in, and where they come from. A batch

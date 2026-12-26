@@ -205,9 +205,9 @@ pub fn plan_rewrite<P: AsRef<Path>>(
         .par_iter()
         .map(|file| {
             scan.process(file, |text| {
-                let outcome = rewrite_text(&compiled, text);
+                let outcome = rewrite_text(&compiled, text)?;
                 if outcome.after != text && !opts.allow_non_convergent {
-                    let extra = compiled.regex().find_iter(&outcome.after).count();
+                    let extra = compiled.matcher().count(&outcome.after)?;
                     non_convergence.check(&file.path, extra)?;
                 }
                 Ok(outcome)

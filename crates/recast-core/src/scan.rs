@@ -69,7 +69,8 @@ impl<'a, F> Scan<'a, F> {
             Candidate::Text { text, content, hard_links } => (text, content, hard_links),
             Candidate::Skipped { file, content } => return unchanged(content, Some(file)),
         };
-        let RewriteOutcome { after, matches } = rewrite(&before)?;
+        let RewriteOutcome { after, matches } =
+            rewrite(&before).map_err(|error| error.in_file(&path))?;
         if matches == 0 || after == before {
             return unchanged(content, None);
         }

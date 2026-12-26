@@ -105,6 +105,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   The second search runs only after a run that found nothing. In hidden and
   ignored files it stops after 10000 files and folders or 64 MiB, and says so.
 
+- **Patterns can use lookaround:** `(?=...)`, `(?!...)`, `(?<=...)` and
+  `(?<!...)`, in a rewrite, `--search`, `--stdin`, `--script` and over MCP.
+  `(?<!Read)Outcome` to `ReadOutcome` can be run twice. Such a pattern runs on
+  the `fancy-regex` crate and is over 100 times slower on a large file. A file
+  that is too much for it ends the run with the new error `pattern_too_complex`,
+  and nothing is written. Every other pattern runs on the `regex` crate as
+  before.
+
 ### Fixed
 
 - **Every error of a `--json` run is one JSON line on stdout.** A failed
@@ -224,6 +232,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   is removed.** The replacement is parsed when the pattern is compiled,
   and nothing used the original string any more. Keep the string you pass
   to `CompiledPattern::compile` if you need it.
+
+- **Breaking for users of `recast-core`: `rewrite_text` returns a `Result`,
+  and `CompiledPattern::regex()` is removed.** A pattern with lookaround can
+  reach its limit, and has no `regex::Regex` behind it.
 
 - **Breaking: no scan enters `.git`, `.hg`, `.jj` or `.svn`,** also with
   `--hidden` and `--no-ignore`. `--hidden --apply Foo Bar .` on a branch

@@ -40,7 +40,7 @@ proptest! {
     ) {
         let opts = PatternOptions { literal: true, ..Default::default() };
         if let Ok(compiled) = CompiledPattern::compile(&pattern, &replacement, &opts) {
-            let outcome = rewrite_text(&compiled, &input);
+            let outcome = rewrite_text(&compiled, &input).unwrap();
             if outcome.matches == 0 {
                 prop_assert_eq!(outcome.after, input);
             }
@@ -56,7 +56,7 @@ proptest! {
     ) {
         let opts = PatternOptions { literal: true, ignore_case, word, ..Default::default() };
         let compiled = CompiledPattern::compile(&pattern, &replacement, &opts).unwrap();
-        let outcome = rewrite_text(&compiled, &pattern);
+        let outcome = rewrite_text(&compiled, &pattern).unwrap();
         prop_assert_eq!(outcome.matches, 1);
         prop_assert_eq!(outcome.after, replacement);
     }
@@ -72,10 +72,12 @@ proptest! {
         ),
     ) {
         let replacement = pieces.concat();
-        match CompiledPattern::compile(r"(?P<a>x)(y)?(?P<b.c>z)", &replacement, &Default::default()) {
+        let pattern = r"(?P<a>x)(y)?(?P<b.c>z)";
+        match CompiledPattern::compile(pattern, &replacement, &Default::default()) {
             Ok(compiled) => {
-                let expected = compiled.regex().replace_all("-xz-xyz-", replacement.as_str());
-                prop_assert_eq!(rewrite_text(&compiled, "-xz-xyz-").after, expected);
+                let regex = regex::Regex::new(pattern).unwrap();
+                let expected = regex.replace_all("-xz-xyz-", replacement.as_str());
+                prop_assert_eq!(rewrite_text(&compiled, "-xz-xyz-").unwrap().after, expected);
             }
             Err(crate::Error::UnknownGroup { reference, .. }) => {
                 prop_assert!(replacement.contains(&reference));

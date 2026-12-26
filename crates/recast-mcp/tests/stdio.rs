@@ -313,6 +313,37 @@ fn a_literal_replacement_keeps_its_dollar_signs_through_the_transport() {
 }
 
 #[test]
+fn lookaround_works_in_a_preview_an_apply_and_a_search_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    fs::write(&target, "Outcome ReadOutcome\n").unwrap();
+    let args = |pattern: &str| json!({"pattern": pattern, "replacement": "ReadOutcome", "paths": [dir.path()]});
+
+    let mut server = Server::start();
+    let mut search = args("(?<!Read)Outcome");
+    search.as_object_mut().unwrap().remove("replacement");
+    for (tool, args) in [
+        ("recast_preview", args("(?<!Read)Outcome")),
+        ("recast_search", search),
+        ("recast_apply", args("(?<!Read)Outcome")),
+    ] {
+        let reply = server.call_tool(tool, args);
+        assert!(reply.get("error").is_none(), "{tool}: {reply}");
+        assert!(contents(&reply).concat().contains(r#""total_matches":1"#), "{tool}: {reply}");
+    }
+    assert_eq!(fs::read_to_string(&target).unwrap(), "ReadOutcome ReadOutcome\n");
+
+    let large = "a".repeat(1_100_000);
+    fs::write(&target, &large).unwrap();
+    let (kind, message, remedies) =
+        error_of(&server.call_tool("recast_apply", args("(?<!q).+(?=zzz)")));
+    assert_eq!(kind, "pattern_too_complex", "{message}");
+    assert!(message.contains("a.txt; make the pattern simpler"), "{message}");
+    assert!(remedies.is_empty(), "{remedies:?}");
+    assert!(fs::read_to_string(&target).unwrap() == large, "the file was changed");
+}
+
+#[test]
 fn a_reference_to_a_missing_group_is_refused_over_the_wire() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("a.txt"), "x_old\n").unwrap();

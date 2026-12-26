@@ -223,6 +223,7 @@ written all the same:
     | "file_too_large"
     | "other_encoding"
     | "invalid_regex"
+    | "pattern_too_complex"
     | "unknown_group"
     | "invalid_glob"
     | "no_file_matches"

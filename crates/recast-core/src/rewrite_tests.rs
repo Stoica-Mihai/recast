@@ -35,7 +35,7 @@ fn label_for_curdir_alone_is_dot() {
 #[test]
 fn rewrite_counts_matches_and_replaces() {
     let p = CompiledPattern::compile("foo", "bar", &PatternOptions::default()).unwrap();
-    let r = rewrite_text(&p, "foo and foo");
+    let r = rewrite_text(&p, "foo and foo").unwrap();
     assert_eq!(r.matches, 2);
     assert_eq!(r.after, "bar and bar");
 }
@@ -44,7 +44,7 @@ fn rewrite_counts_matches_and_replaces() {
 fn rewrite_with_no_match_is_unchanged() {
     let p = CompiledPattern::compile("foo", "bar", &PatternOptions::default()).unwrap();
     let input = "nothing here";
-    let r = rewrite_text(&p, input);
+    let r = rewrite_text(&p, input).unwrap();
     assert_eq!(r.matches, 0);
     assert_eq!(r.after, input);
 }
@@ -54,14 +54,14 @@ fn a_literal_replacement_keeps_its_dollar_signs() {
     let literal = PatternOptions { literal: true, ..Default::default() };
     for replacement in ["$100", "$HOME/bin", "${panel.id}-icon", "$$", "$0", "$", "${1"] {
         let p = CompiledPattern::compile("cost", replacement, &literal).unwrap();
-        assert_eq!(rewrite_text(&p, "a cost b").after, format!("a {replacement} b"));
+        assert_eq!(rewrite_text(&p, "a cost b").unwrap().after, format!("a {replacement} b"));
     }
 }
 
 #[test]
 fn a_replacement_that_is_not_literal_is_still_interpolated() {
     let p = CompiledPattern::compile("(co)st", "$$${1}$0", &PatternOptions::default()).unwrap();
-    assert_eq!(rewrite_text(&p, "a cost b").after, "a $cocost b");
+    assert_eq!(rewrite_text(&p, "a cost b").unwrap().after, "a $cocost b");
 }
 
 #[test]
@@ -82,21 +82,21 @@ fn dollar_signs_in_a_template_are_read_as_the_regex_crate_documents() {
         ("", ""),
     ] {
         let p = CompiledPattern::compile(r"(?P<name>\w)_old", replacement, &Default::default());
-        assert_eq!(rewrite_text(&p.unwrap(), "x_old").after, after, "{replacement}");
+        assert_eq!(rewrite_text(&p.unwrap(), "x_old").unwrap().after, after, "{replacement}");
     }
 }
 
 #[test]
 fn a_group_that_took_no_part_in_the_match_is_empty() {
     let p = CompiledPattern::compile("(a)|(b)", "<$2>", &PatternOptions::default()).unwrap();
-    assert_eq!(rewrite_text(&p, "a b").after, "<> <b>");
+    assert_eq!(rewrite_text(&p, "a b").unwrap().after, "<> <b>");
 }
 
 #[test]
 fn a_literal_replacement_combines_with_word_and_ignore_case() {
     let opts = PatternOptions { literal: true, word: true, ignore_case: true, single_line: false };
     let p = CompiledPattern::compile("cost", "$100", &opts).unwrap();
-    assert_eq!(rewrite_text(&p, "Cost costly COST").after, "$100 costly $100");
+    assert_eq!(rewrite_text(&p, "Cost costly COST").unwrap().after, "$100 costly $100");
 }
 
 #[test]

@@ -10,8 +10,8 @@ fn literal_mode_escapes_metacharacters() {
         &PatternOptions { literal: true, ..Default::default() },
     )
     .unwrap();
-    assert!(p.regex().is_match("a.b"));
-    assert!(!p.regex().is_match("aXb"));
+    assert!(p.matcher().is_match("a.b").unwrap());
+    assert!(!p.matcher().is_match("aXb").unwrap());
 }
 
 #[test]
@@ -135,9 +135,9 @@ fn word_opts() -> PatternOptions {
 #[test]
 fn word_option_does_not_match_inside_a_longer_word() {
     let p = CompiledPattern::compile("foo", "X", &word_opts()).unwrap();
-    assert!(!p.regex().is_match("foobar"));
-    assert!(!p.regex().is_match("barfoo"));
-    assert!(p.regex().is_match("foo bar"));
+    assert!(!p.matcher().is_match("foobar").unwrap());
+    assert!(!p.matcher().is_match("barfoo").unwrap());
+    assert!(p.matcher().is_match("foo bar").unwrap());
 }
 
 #[test]
@@ -145,17 +145,17 @@ fn word_option_uses_half_boundaries_not_plain_word_boundaries() {
     let haystack = "x -foo- y";
     let plain_b =
         CompiledPattern::compile(r"\b(?:-foo-)\b", "X", &PatternOptions::default()).unwrap();
-    assert!(!plain_b.regex().is_match(haystack));
+    assert!(!plain_b.matcher().is_match(haystack).unwrap());
 
     let half = CompiledPattern::compile("-foo-", "X", &word_opts()).unwrap();
-    assert!(half.regex().is_match(haystack));
+    assert!(half.matcher().is_match(haystack).unwrap());
 }
 
 #[test]
 fn word_option_groups_alternation() {
     let p = CompiledPattern::compile("foo|bar", "X", &word_opts()).unwrap();
-    assert!(p.regex().is_match("a bar b"));
-    assert!(!p.regex().is_match("xbarx"));
+    assert!(p.matcher().is_match("a bar b").unwrap());
+    assert!(!p.matcher().is_match("xbarx").unwrap());
 }
 
 #[test]
@@ -166,9 +166,9 @@ fn word_option_applies_after_literal_escaping() {
         &PatternOptions { literal: true, word: true, ..Default::default() },
     )
     .unwrap();
-    assert!(p.regex().is_match("a.b"));
-    assert!(!p.regex().is_match("axb"));
-    assert!(!p.regex().is_match("za.bz"));
+    assert!(p.matcher().is_match("a.b").unwrap());
+    assert!(!p.matcher().is_match("axb").unwrap());
+    assert!(!p.matcher().is_match("za.bz").unwrap());
 }
 
 #[test]
@@ -193,14 +193,14 @@ fn word_option_makes_a_prefix_rename_convergent() {
 #[test]
 fn word_option_preserves_capture_group_numbering() {
     let p = CompiledPattern::compile(r"(\w+)_old", "${1}_new", &word_opts()).unwrap();
-    let caps = p.regex().captures("call foo_old here").unwrap();
-    assert_eq!(&caps[1], "foo");
+    let outcome = crate::rewrite_text(&p, "call foo_old here").unwrap();
+    assert_eq!(outcome.after, "call foo_new here");
 }
 
 #[test]
 fn dot_matches_newline_by_default() {
     let p = CompiledPattern::compile("a.b", "X", &PatternOptions::default()).unwrap();
-    assert!(p.regex().is_match("a\nb"));
+    assert!(p.matcher().is_match("a\nb").unwrap());
 }
 
 #[test]
@@ -221,5 +221,5 @@ fn single_line_flag_disables_dotall() {
         &PatternOptions { single_line: true, ..Default::default() },
     )
     .unwrap();
-    assert!(!p.regex().is_match("a\nb"));
+    assert!(!p.matcher().is_match("a\nb").unwrap());
 }

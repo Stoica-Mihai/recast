@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -92,16 +93,17 @@ pub fn plan_search<P: AsRef<Path>>(
     opts: &SearchOptions,
 ) -> Result<SearchPlan> {
     let compiled = CompiledPattern::compile(pattern, "", &opts.pattern_options)?;
-    let to_match = |source: &str, found: regex::Match<'_>| {
-        let (line, column) = line_col(source, found.start());
-        SearchMatch { line, column, snippet: truncate_snippet(found.as_str()), capture: None }
+    let to_match = |source: &str, found: Range<usize>| {
+        let (line, column) = line_col(source, found.start);
+        SearchMatch { line, column, snippet: truncate_snippet(&source[found]), capture: None }
     };
     search_files(
         roots,
         opts,
         || (),
         |(), source| {
-            Ok(compiled.regex().find_iter(source).map(|found| to_match(source, found)).collect())
+            let found = compiled.matcher().find_iter(source);
+            found.map(|range| Ok(to_match(source, range?))).collect()
         },
         || NearPatterns::of_pattern(pattern, &opts.pattern_options),
     )
@@ -128,7 +130,7 @@ pub(crate) fn search_files<P: AsRef<Path>, W>(
         .map_init(init, |worker, file| match limits.read(file)? {
             Candidate::Skipped { file, .. } => Ok((Vec::new(), Some(file))),
             Candidate::Text { text, .. } => {
-                let matches = search(worker, &text)?;
+                let matches = search(worker, &text).map_err(|error| error.in_file(&file.path))?;
                 let kept = if matches.is_empty() { None } else { matching.admit(matches) };
                 Ok((kept.unwrap_or_default(), None))
             }

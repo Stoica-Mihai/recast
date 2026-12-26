@@ -169,8 +169,8 @@ pub(crate) struct StructuralCli {
     override_usage = "recast [OPTIONS] <PATTERN> [REPLACEMENT] [PATHS]..."
 )]
 pub(crate) struct Cli {
-    /// Regex pattern. Multi-line by default. Use --literal for plain-string
-    /// matching.
+    /// Regex pattern, with lookaround. Multi-line by default. Use --literal for
+    /// plain-string matching.
     #[arg(required_unless_present_any = ["completions", "search", "rename", "batch"])]
     pattern: Option<String>,
 
@@ -691,8 +691,8 @@ fn run_stdin(
     let mut buf = String::new();
     io::stdin().lock().read_to_string(&mut buf).context("read stdin")?;
     let outcome = match script {
-        Some(s) => rewrite_text_scripted(&compiled, s, &buf).map_err(anyhow::Error::from)?,
-        None => rewrite_text(&compiled, &buf),
+        Some(s) => rewrite_text_scripted(&compiled, s, &buf)?,
+        None => rewrite_text(&compiled, &buf)?,
     };
 
     if let Err(e) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most) {

@@ -19,6 +19,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 regex.workspace = true
+regex-syntax.workspace = true
+fancy-regex.workspace = true
 ignore.workspace = true
 globset.workspace = true
 similar.workspace = true

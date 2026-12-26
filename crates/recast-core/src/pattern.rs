@@ -1,14 +1,13 @@
 //! Regex compilation and the convergence (idempotency) check.
 //!
-//! [`CompiledPattern`] wraps a compiled `regex::Regex` plus its
+//! [`CompiledPattern`] wraps a compiled pattern plus its
 //! parsed replacement. [`CompiledPattern::is_convergent`] tests whether
 //! the replacement without its group references would re-match the
 //! pattern; if so, the rewrite is non-convergent and the planner will
 //! reject it.
 
-use regex::{Captures, Regex, RegexBuilder};
-
 use crate::error::Result;
+use crate::matcher::{Groups, Matcher};
 use crate::replacement::Replacement;
 
 /// Knobs controlling how a pattern string is compiled into a regex.
@@ -39,7 +38,7 @@ pub struct PatternOptions {
 /// to check the idempotency invariant before scanning.
 #[derive(Debug, Clone)]
 pub struct CompiledPattern {
-    regex: Regex,
+    matcher: Matcher,
     replacement: Replacement,
 }
 
@@ -55,34 +54,31 @@ impl CompiledPattern {
         } else {
             escaped
         };
-        let regex = RegexBuilder::new(&source)
-            .case_insensitive(opts.ignore_case)
-            .dot_matches_new_line(!opts.single_line)
-            .multi_line(true)
-            .build()?;
+        let matcher = Matcher::compile(&source, opts)?;
         let replacement = if opts.literal {
             Replacement::literal(replacement)
         } else {
-            Replacement::parse(replacement, &regex)?
+            Replacement::parse(replacement, &matcher.group_names())?
         };
-        Ok(Self { regex, replacement })
+        Ok(Self { matcher, replacement })
     }
 
-    pub fn regex(&self) -> &Regex {
-        &self.regex
+    pub(crate) fn matcher(&self) -> &Matcher {
+        &self.matcher
     }
 
     /// Append the replacement text for one match to `dst`: as written in
     /// literal mode, with capture references filled in otherwise.
-    pub(crate) fn expand(&self, caps: &Captures<'_>, dst: &mut String) {
-        self.replacement.expand(caps, dst);
+    pub(crate) fn expand(&self, groups: &Groups<'_>, dst: &mut String) {
+        self.replacement.expand(groups, dst);
     }
 
     /// True when the pattern is convergent given its replacement: re-applying
     /// the rewrite to its own output produces no further match. Catches
-    /// non-idempotent rewrites such as `a` → `aa`.
+    /// non-idempotent rewrites such as `a` to `aa`. False when the pattern is
+    /// too complex to tell.
     pub fn is_convergent(&self) -> bool {
-        !self.regex.is_match(self.replacement.text())
+        self.matcher.is_match(self.replacement.text()).is_ok_and(|found| !found)
     }
 }
 

@@ -40,6 +40,10 @@ pub enum Error {
     )]
     UnknownGroup { reference: String, suggestion: Option<String> },
 
+    /// `path` is `None` for a text that is not from a file.
+    #[error("the limit for patterns with lookaround was reached in {}", too_complex_note(.path.as_deref()))]
+    PatternTooComplex { path: Option<PathBuf> },
+
     #[error("invalid glob: {0}")]
     InvalidGlob(#[from] globset::Error),
 
@@ -181,6 +185,7 @@ pub enum Error {
 pub enum ErrorKind {
     InvalidRegex,
     UnknownGroup,
+    PatternTooComplex,
     InvalidGlob,
     NoFileMatches,
     ApplyLeftover,
@@ -278,6 +283,7 @@ impl Error {
             Error::InvalidThreads | Error::ThreadPool(_) => vec![Remedy::Threads],
             Error::InvalidRegex(_)
             | Error::UnknownGroup { .. }
+            | Error::PatternTooComplex { .. }
             | Error::InvalidGlob(_)
             | Error::ApplyLeftover { .. }
             | Error::Walk(_)
@@ -306,6 +312,7 @@ impl Error {
         match self {
             Error::InvalidRegex(_) => ErrorKind::InvalidRegex,
             Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
+            Error::PatternTooComplex { .. } => ErrorKind::PatternTooComplex,
             Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
             Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
             Error::ApplyLeftover { .. } => ErrorKind::ApplyLeftover,
@@ -378,11 +385,28 @@ impl Error {
         self
     }
 
+    /// Name the file whose text was too much for the pattern.
+    pub(crate) fn in_file(mut self, file: &Path) -> Self {
+        if let Error::PatternTooComplex { path } = &mut self {
+            *path = Some(file.to_path_buf());
+        }
+        self
+    }
+
     pub(crate) fn with_skipped(mut self, files: &SkippedFiles) -> Self {
         if let Error::TooFewMatches { skipped, .. } = &mut self {
             **skipped = files.clone();
         }
         self
+    }
+}
+
+fn too_complex_note(path: Option<&Path>) -> String {
+    match path {
+        Some(path) => {
+            format!("{}; make the pattern simpler, or leave that file out", path.display())
+        }
+        None => "the input; make the pattern simpler".to_owned(),
     }
 }
 

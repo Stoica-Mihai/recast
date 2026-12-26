@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use similar::TextDiff;
 
-#[cfg(feature = "script")]
 use crate::error::Result;
 use crate::pattern::CompiledPattern;
 #[cfg(feature = "script")]
@@ -28,20 +27,15 @@ pub struct RewriteOutcome {
 }
 
 /// Apply `pattern` to `before` and return the rewrite outcome. Counts
-/// matches and produces the new text in a single pass via
-/// `regex::replace_all`.
-pub fn rewrite_text(pattern: &CompiledPattern, before: &str) -> RewriteOutcome {
-    let regex = pattern.regex();
-    let mut matches = 0usize;
-    let after = regex
-        .replace_all(before, |caps: &regex::Captures<'_>| {
-            matches += 1;
-            let mut dst = String::new();
-            pattern.expand(caps, &mut dst);
-            dst
-        })
-        .into_owned();
-    RewriteOutcome { after, matches }
+/// matches and produces the new text in a single pass. Fails with
+/// [`crate::Error::PatternTooComplex`] when a pattern with lookaround
+/// reaches the limit.
+pub fn rewrite_text(pattern: &CompiledPattern, before: &str) -> Result<RewriteOutcome> {
+    let (after, matches) = pattern.matcher().replace_all(before, |groups, after| {
+        pattern.expand(groups, after);
+        Ok(())
+    })?;
+    Ok(RewriteOutcome { after, matches })
 }
 
 /// Apply `pattern` to `before`, calling `script` once per match. The
@@ -53,32 +47,13 @@ pub fn rewrite_text_scripted(
     script: &ScriptRewriter,
     before: &str,
 ) -> Result<RewriteOutcome> {
-    use std::cell::RefCell;
-
-    let regex = pattern.regex();
-    let err_slot: RefCell<Option<crate::error::Error>> = RefCell::new(None);
-    let mut matches = 0usize;
-
-    let after = regex.replace_all(before, |caps: &regex::Captures<'_>| {
-        if err_slot.borrow().is_some() {
-            return String::new();
-        }
-        matches += 1;
-        let caps_vec: Vec<&str> =
-            caps.iter().map(|m| m.map(|m| m.as_str()).unwrap_or("")).collect();
-        match script.replace(&caps_vec) {
-            Ok(s) => s,
-            Err(e) => {
-                *err_slot.borrow_mut() = Some(e);
-                String::new()
-            }
-        }
-    });
-
-    if let Some(e) = err_slot.into_inner() {
-        return Err(e);
-    }
-    Ok(RewriteOutcome { after: after.into_owned(), matches })
+    let (after, matches) = pattern.matcher().replace_all(before, |groups, after| {
+        // A script sees a group that took no part in the match as empty.
+        let captures: Vec<&str> = groups.iter().map(|group| group.unwrap_or("")).collect();
+        after.push_str(&script.replace(&captures)?);
+        Ok(())
+    })?;
+    Ok(RewriteOutcome { after, matches })
 }
 
 /// Drop leading `./` (and repeats thereof) from a path so unified-diff

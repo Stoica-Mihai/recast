@@ -43,6 +43,8 @@ fn authored_messages() -> Vec<Error> {
             suggestion: Some("${1}_new".to_owned()),
         },
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
+        Error::PatternTooComplex { path: Some(p()) },
+        Error::PatternTooComplex { path: None },
         Error::NoFileMatches { path: PathBuf::from("src/*.rs"), hidden: true, ignored: true },
         Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.bak.1"), original: Some(p()) },
         Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.tmp.1"), original: None },
