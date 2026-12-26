@@ -226,6 +226,7 @@ pub fn plan_rewrite<P: AsRef<Path>>(
 enum NonConvergence {
     Replacement,
     Context,
+    #[cfg(feature = "script")]
     Script,
 }
 
@@ -239,6 +240,7 @@ impl NonConvergence {
         Err(match self {
             Self::Replacement => Error::NonConvergentReplacement { path, extra },
             Self::Context => Error::NonConvergentContext { path, extra },
+            #[cfg(feature = "script")]
             Self::Script => Error::NonConvergentScript { path, extra },
         })
     }

@@ -169,12 +169,13 @@ fn an_archive_of_text_files_is_left_as_it_is() {
         ("batch.txt", r#"{"rewrites":[{"paths":["."],"rename":{"Foo":"Barbar"}}]}"#),
     ]);
     let other = |name: &str| other.path().join(name).to_str().unwrap().to_owned();
-    let (script, batch) = (other("script.rhai"), other("batch.txt"));
     for args in [
         &["Foo", "Barbar"][..],
         &["--rename", "Foo=Barbar"],
-        &["--script", &script, "Foo", ""],
-        &["--batch", &batch],
+        &["--batch", &other("batch.txt")],
+        #[cfg(feature = "script")]
+        &["--script", &other("script.rhai"), "Foo", ""],
+        #[cfg(feature = "lang-rust")]
         &["--lang", "rust", "--ast", "fn Foo() {}", "ignored", "fn Barbar() {}"],
     ] {
         fs::write(dir.path().join("one.rs"), "fn Foo() {}\n").unwrap();

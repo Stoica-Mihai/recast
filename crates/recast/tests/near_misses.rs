@@ -148,6 +148,7 @@ fn a_rename_and_a_batch_count_what_they_have_no_option_for() {
     }
 }
 
+#[cfg(feature = "script")]
 #[test]
 fn a_script_run_counts_near_misses_without_running_the_script() {
     let dir = fixture(&[("a.txt", "FOO\n"), (".env", "foo\n")]);
@@ -157,6 +158,7 @@ fn a_script_run_counts_near_misses_without_running_the_script() {
     assert_eq!(report["near_misses"], json!({"ignoring_case": 1, "in_hidden_files": 1}));
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn a_structural_run_counts_matches_in_the_files_it_left_out() {
     let dir = fixture(&[
@@ -237,7 +239,11 @@ fn matches_that_the_replacement_leaves_alone_are_named() {
     let expected = "; 1 match(es) already read as the replacement does; there would be 1 \
                     match(es) ignoring case";
     assert_eq!(message(&report), format!("{NO_MATCH}{expected}"));
+}
 
+#[cfg(feature = "lang-rust")]
+#[test]
+fn matches_that_a_template_leaves_alone_are_named() {
     let dir = fixture(&[("a.rs", "fn same() {}\n")]);
     let args = ["--lang", "rust", "--ast", "fn same() {}", "unused", "fn same() {}", "."];
     assert_eq!(no_match(dir.path(), &args)["near_misses"], json!({"unchanged": 1}));

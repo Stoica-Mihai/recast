@@ -78,12 +78,7 @@ impl<'a, F> Scan<'a, F> {
             return Err(Error::HardLinked { path, links: hard_links });
         }
 
-        #[cfg(any(
-            feature = "lang-rust",
-            feature = "lang-ts",
-            feature = "lang-js",
-            feature = "lang-python",
-        ))]
+        #[cfg(feature = "structural")]
         if !self.opts.allow_syntax_errors {
             crate::structural::guard_syntax(&path, &before, &after)?;
         }

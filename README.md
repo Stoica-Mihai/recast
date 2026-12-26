@@ -360,8 +360,9 @@ field-name / shape change is a visible PR diff.
 | `lang-md`     | ✅      | Markdown grammar                                             |
 | `lang-all`    | ✅      | Meta — enables every `lang-*` above                          |
 
-Structural mode requires at least one `lang-*` feature. Drop the ones
-you don't need to keep the binary lean:
+Structural mode and the syntax guard know the languages whose `lang-*` feature
+is on. A build without a mode keeps its flags, and says which feature is
+missing when one is used. Drop the ones you don't need to keep the binary lean:
 
 ```bash
 cargo install --path crates/recast \
@@ -373,7 +374,7 @@ cargo install --path crates/recast \
 
 ```bash
 cargo build --release --workspace --all-features
-just check    # formatting, lints, tests, docs and dependency policy
+just check    # formatting, lints, tests, feature sets, docs and dependency policy
 ```
 
 `just check` needs [`just`](https://just.systems) and `cargo-deny`. CI runs

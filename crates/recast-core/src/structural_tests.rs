@@ -165,25 +165,6 @@ fn language_from_path_maps_rust_extension() {
 }
 
 #[test]
-fn language_from_path_returns_none_for_unknown_extension() {
-    assert!(Language::from_path(Path::new("foo.txt")).is_none());
-    assert!(Language::from_path(Path::new("foo.toml")).is_none());
-}
-
-#[test]
-fn language_from_path_returns_none_without_extension() {
-    assert!(Language::from_path(Path::new("Makefile")).is_none());
-    assert!(Language::from_path(Path::new("noext")).is_none());
-}
-
-#[cfg(feature = "lang-ts")]
-#[test]
-fn language_from_path_disambiguates_tsx() {
-    assert!(matches!(Language::from_path(Path::new("a.tsx")), Some(Language::Tsx)));
-    assert!(matches!(Language::from_path(Path::new("a.ts")), Some(Language::TypeScript)));
-}
-
-#[test]
 fn count_error_nodes_clean_source_is_zero() {
     assert_eq!(count_error_nodes(Language::Rust, "fn f() {}"), 0);
     assert_eq!(count_error_nodes(Language::Rust, "fn f() { let x = 1; }"), 0);
@@ -291,123 +272,10 @@ fn compiling_a_deep_pattern_is_not_quadratic() {
 }
 
 #[test]
-fn guard_syntax_skips_unknown_extension() {
-    assert!(guard_syntax(Path::new("notes.txt"), "fn a() {", "fn a() {{").is_ok());
-}
-
-#[test]
 fn guard_syntax_ignores_preexisting_errors() {
     let before = "fn a( {\n";
     let after = "fn b( {\n";
     assert!(guard_syntax(Path::new("x.rs"), before, after).is_ok());
-}
-
-#[cfg(feature = "lang-js")]
-#[test]
-fn language_from_path_jsx_is_javascript() {
-    assert!(matches!(Language::from_path(Path::new("a.jsx")), Some(Language::JavaScript)));
-    assert!(matches!(Language::from_path(Path::new("a.mjs")), Some(Language::JavaScript)));
-}
-
-#[cfg(feature = "lang-ts")]
-#[test]
-fn typescript_rename_function() {
-    let source = "function oldName(): void {}\nconst x = oldName();";
-    let out = structural_rewrite(
-        Language::TypeScript,
-        source,
-        r#"((identifier) @id (#eq? @id "oldName"))"#,
-        "newName",
-    )
-    .unwrap();
-    assert!(out.text.contains("function newName"));
-    assert!(out.text.contains("newName()"));
-    assert_eq!(out.matches, 2);
-}
-
-#[cfg(feature = "lang-js")]
-#[test]
-fn javascript_rename_identifier() {
-    let source = "const oldName = 1;\nconsole.log(oldName);";
-    let out = structural_rewrite(
-        Language::JavaScript,
-        source,
-        r#"((identifier) @id (#eq? @id "oldName"))"#,
-        "newName",
-    )
-    .unwrap();
-    assert!(out.text.contains("const newName"));
-    assert!(out.text.contains("console.log(newName)"));
-    assert_eq!(out.matches, 2);
-}
-
-#[cfg(feature = "lang-bash")]
-#[test]
-fn bash_rename_identifier() {
-    let source = "old_var=1\necho $old_var\n";
-    let out = structural_rewrite(
-        Language::Bash,
-        source,
-        r#"((variable_name) @id (#eq? @id "old_var"))"#,
-        "new_var",
-    )
-    .unwrap();
-    assert!(out.text.contains("new_var=1"));
-    assert!(out.text.contains("$new_var"));
-}
-
-#[cfg(feature = "lang-go")]
-#[test]
-fn go_rename_function() {
-    let source = "package main\n\nfunc oldFn() int { return 1 }\n\nfunc main() { oldFn() }\n";
-    let out = structural_rewrite(
-        Language::Go,
-        source,
-        r#"((identifier) @id (#eq? @id "oldFn"))"#,
-        "newFn",
-    )
-    .unwrap();
-    assert!(out.text.contains("func newFn"));
-    assert!(out.text.contains("newFn()"));
-}
-
-#[cfg(feature = "lang-json")]
-#[test]
-fn json_rename_string_value() {
-    let source = r#"{"name": "old", "kind": "thing"}"#;
-    let out = structural_rewrite(
-        Language::Json,
-        source,
-        r#"((string_content) @s (#eq? @s "old"))"#,
-        "new",
-    )
-    .unwrap();
-    assert_eq!(out.text, r#"{"name": "new", "kind": "thing"}"#);
-}
-
-#[cfg(feature = "lang-md")]
-#[test]
-fn markdown_rewrite_inline_text() {
-    let source = "# Hello\n\nThis is foo. Replace foo.\n";
-    let out =
-        structural_rewrite(Language::Markdown, source, r#"((inline) @line)"#, "REPLACED").unwrap();
-    assert!(out.matches >= 1);
-}
-
-#[cfg(feature = "lang-python")]
-#[test]
-fn python_rename_function() {
-    let source = "def old_one():\n    return 1\n\nold_one()\n";
-    let out = structural_rewrite(
-        Language::Python,
-        source,
-        r#"((identifier) @id (#eq? @id "old_one"))"#,
-        "new_one",
-    )
-    .unwrap();
-    assert!(out.text.contains("def new_one"));
-    assert!(out.text.contains("\nnew_one()"));
-    assert_eq!(out.matches, 2);
 }
 
 #[test]

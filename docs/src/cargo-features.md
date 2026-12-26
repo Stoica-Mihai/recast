@@ -41,14 +41,21 @@ cargo install --path crates/recast \
   --features lang-python,lang-ts
 ```
 
+A build without `script` still knows `--script`, and one without any `lang-*`
+still knows `--lang`. Using one of them is an error that names the missing
+feature. The [syntax guard](safety.md#3-syntax-regression-guard) checks the
+languages that are built in, and passes over other files.
+
+Every `lang-*` feature switches on one more, `structural`. It is of no use by
+itself.
+
 ## `recast-core` library
 
-The library exposes the same `lang-*` features plus `serde` (JSON output
-schema). At least one `lang-*` must be enabled for structural mode to
-compile in.
+The library exposes the same `script` and `lang-*` features plus `serde` (JSON
+output schema). None of them is on by default. The functions for a mode are there
+only with its feature, those of structural mode with at least one `lang-*`.
 
 ## Binary size
 
-Each grammar adds ~5–15 MB of compiled tables. The full `--features
-lang-all` binary is ~80 MB. A slim `lang-rust`-only build is ~25 MB.
-Static musl builds are a few MB larger.
+On x86-64 Linux the release build of `recast` with every feature is about 14 MB,
+and one with only `lang-rust` about 6 MB.

@@ -45,17 +45,19 @@ xattr.workspace = true
 default = []
 serde = ["dep:serde", "dep:serde_json"]
 script = ["dep:rhai"]
-# Structural mode requires at least one `lang-*` feature. Enable
-# `lang-all` to pull in every grammar shipped today, or pick the ones
+# Structural mode and the syntax guard. Every `lang-*` feature switches it on,
+# and without one of them it knows no language.
+structural = ["dep:tree-sitter"]
+# Enable `lang-all` to pull in every grammar shipped today, or pick the ones
 # you actually need to keep the binary small.
-lang-rust = ["dep:tree-sitter", "dep:tree-sitter-rust"]
-lang-ts = ["dep:tree-sitter", "dep:tree-sitter-typescript"]
-lang-js = ["dep:tree-sitter", "dep:tree-sitter-javascript"]
-lang-python = ["dep:tree-sitter", "dep:tree-sitter-python"]
-lang-bash = ["dep:tree-sitter", "dep:tree-sitter-bash"]
-lang-go = ["dep:tree-sitter", "dep:tree-sitter-go"]
-lang-json = ["dep:tree-sitter", "dep:tree-sitter-json"]
-lang-md = ["dep:tree-sitter", "dep:tree-sitter-md"]
+lang-rust = ["structural", "dep:tree-sitter-rust"]
+lang-ts = ["structural", "dep:tree-sitter-typescript"]
+lang-js = ["structural", "dep:tree-sitter-javascript"]
+lang-python = ["structural", "dep:tree-sitter-python"]
+lang-bash = ["structural", "dep:tree-sitter-bash"]
+lang-go = ["structural", "dep:tree-sitter-go"]
+lang-json = ["structural", "dep:tree-sitter-json"]
+lang-md = ["structural", "dep:tree-sitter-md"]
 lang-all = [
     "lang-rust",
     "lang-ts",

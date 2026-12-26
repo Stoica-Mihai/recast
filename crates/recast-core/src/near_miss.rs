@@ -178,12 +178,7 @@ impl NearPatterns {
         }
     }
 
-    #[cfg(any(
-        feature = "lang-rust",
-        feature = "lang-ts",
-        feature = "lang-js",
-        feature = "lang-python",
-    ))]
+    #[cfg(feature = "structural")]
     pub(crate) fn of_query(count: impl Fn(&str) -> usize + Send + Sync + 'static) -> Self {
         Self { exact: Box::new(count), variants: None }
     }

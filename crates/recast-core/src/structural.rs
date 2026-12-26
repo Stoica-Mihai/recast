@@ -397,7 +397,8 @@ impl CompiledStructural {
 }
 
 fn parse_template(template: &str, capture_names: &[&str]) -> Result<Vec<TemplatePart>> {
-    use crate::template_scan::{scan_braced_name, scan_meta_name, utf8_char_len};
+    use crate::metavar_scan::{scan_meta_name, utf8_char_len};
+    use crate::template_scan::scan_braced_name;
 
     let mut parts: Vec<TemplatePart> = Vec::new();
     let mut literal = String::new();
@@ -709,7 +710,7 @@ pub fn compile_friendly_query(lang: Language, pattern: &str) -> Result<String> {
 }
 
 fn substitute_metavars(pattern: &str) -> String {
-    use crate::template_scan::{scan_ellipsis_name, scan_meta_name, utf8_char_len};
+    use crate::metavar_scan::{scan_ellipsis_name, scan_meta_name, utf8_char_len};
 
     let mut out = String::with_capacity(pattern.len());
     let bytes = pattern.as_bytes();
@@ -970,6 +971,10 @@ impl EllipsisIndex {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lang-rust"))]
 #[path = "structural_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "language_tests.rs"]
+mod language_tests;

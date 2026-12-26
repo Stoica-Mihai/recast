@@ -30,14 +30,16 @@ serde_json.workspace = true
 [features]
 default = ["script", "lang-all"]
 script = ["recast-core/script"]
-lang-rust = ["recast-core/lang-rust"]
-lang-ts = ["recast-core/lang-ts"]
-lang-js = ["recast-core/lang-js"]
-lang-python = ["recast-core/lang-python"]
-lang-bash = ["recast-core/lang-bash"]
-lang-go = ["recast-core/lang-go"]
-lang-json = ["recast-core/lang-json"]
-lang-md = ["recast-core/lang-md"]
+# Every `lang-*` feature switches this on. It is of no use by itself.
+structural = ["recast-core/structural"]
+lang-rust = ["structural", "recast-core/lang-rust"]
+lang-ts = ["structural", "recast-core/lang-ts"]
+lang-js = ["structural", "recast-core/lang-js"]
+lang-python = ["structural", "recast-core/lang-python"]
+lang-bash = ["structural", "recast-core/lang-bash"]
+lang-go = ["structural", "recast-core/lang-go"]
+lang-json = ["structural", "recast-core/lang-json"]
+lang-md = ["structural", "recast-core/lang-md"]
 lang-all = [
     "lang-rust",
     "lang-ts",

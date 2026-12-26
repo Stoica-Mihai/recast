@@ -58,6 +58,19 @@ jobs:
           key: ${{ matrix.os }}
       - run: just test
 
+  features:
+    name: feature sets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - uses: Swatinem/rust-cache@v2
+      - run: just features
+
   docs:
     name: rustdoc
     runs-on: ubuntu-latest

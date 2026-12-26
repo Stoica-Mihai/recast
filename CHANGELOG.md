@@ -169,6 +169,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   rewritten file got that list, so that others could read a file they could not
   read before. On macOS access lists are still not kept.
 
+- **Builds without some features compile again.** The slim install from the
+  README, `--no-default-features --features lang-rust`, failed, and so did every
+  set without both `script` and one of Rust, TypeScript, JavaScript or Python.
+  Such a build keeps the flags of the modes it lacks, and names the missing
+  feature when one is used.
+
+- **The syntax guard works in a build with only Bash, Go, JSON or Markdown.** It
+  was left out of such a build of `recast-core` without a word, and so was
+  structural mode.
+
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
 

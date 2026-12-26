@@ -53,6 +53,7 @@ fn a_glob_is_a_path_in_every_mode() {
         &["foo", "bar", "src/**/*.rs"][..],
         &["--rename", "foo=bar", "src/**/*.rs"],
         &["--batch", batch.to_str().unwrap()],
+        #[cfg(feature = "lang-rust")]
         &["--lang", "rust", "--query", "(identifier) @root", "unused", "bar", "src/**/*.rs"],
     ] {
         let dir = sources();

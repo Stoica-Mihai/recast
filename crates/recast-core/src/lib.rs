@@ -16,6 +16,8 @@ pub mod json;
 mod left_out;
 mod leftovers;
 mod lockfile;
+#[cfg(feature = "structural")]
+mod metavar_scan;
 mod near_miss;
 mod parallel;
 mod pattern;
@@ -34,12 +36,7 @@ mod search;
 mod sibling;
 mod skipped;
 mod stand_in;
-#[cfg(any(
-    feature = "lang-rust",
-    feature = "lang-ts",
-    feature = "lang-js",
-    feature = "lang-python",
-))]
+#[cfg(feature = "structural")]
 mod structural;
 mod template_scan;
 mod walker;
@@ -71,12 +68,7 @@ pub use rewrite::{RewriteOutcome, label_for_path, rewrite_text, unified_diff};
 pub use script::ScriptRewriter;
 pub use search::{SearchFile, SearchMatch, SearchOptions, SearchPlan, plan_search};
 pub use skipped::{SkipReason, SkippedFile, SkippedFiles};
-#[cfg(any(
-    feature = "lang-rust",
-    feature = "lang-ts",
-    feature = "lang-js",
-    feature = "lang-python",
-))]
+#[cfg(feature = "structural")]
 pub use structural::{
     Language, StructuralOutcome, compile_friendly_query, plan_structural_rewrite,
     plan_structural_search, structural_rewrite, structural_rewrite_friendly, structural_search,

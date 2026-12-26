@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run everything a change has to pass.
-check: fmt clippy test doc deny
+check: fmt clippy test features doc deny
 
 # Check the formatting.
 fmt:
@@ -29,6 +29,10 @@ test:
 [positional-arguments]
 test-only +arguments:
     scripts/time-limit.sh {{test_only_limit}} cargo test --all-features --no-fail-fast "$@"
+
+# Test the documented feature sets, and compile each language alone.
+features:
+    scripts/time-limit.sh {{limit}} scripts/feature-sets.sh
 
 # Build the API documentation.
 doc:

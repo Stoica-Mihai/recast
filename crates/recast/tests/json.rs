@@ -149,10 +149,11 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
     let locked = dir.path().join("locked");
     let read_only = set_mode(&locked, 0o555);
 
-    let cases: [(&[&str], &str, i32, &str); 24] = [
+    let cases: &[(&[&str], &str, i32, &str)] = &[
         // The four of the report: batch file, read-only folder, script, rename.
         (&["--batch", "bad.json"], "invalid_batch", 3, "parse batch file bad.json: expected"),
         (&["--apply", "Foo", "Bar", "locked"], "io", 3, "Permission denied"),
+        #[cfg(feature = "script")]
         (&["--script", "none.rhai", "Foo", "x", "a.txt"], "io", 3, "i/o error at none.rhai"),
         (&["--rename", "Foo", "a.txt"], "invalid_rename_map", 3, "OLD=NEW, got `Foo`"),
         // Every other way out of the program.
@@ -161,11 +162,13 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
         (&["--batch", "no_name.json"], "invalid_rename_map", 3, "rule 1 of no_name.json: "),
         (&["--batch", "grows.json"], "rename_map_diverges", 3, "rule 1 of grows.json: "),
         (&["--batch", "ok.json", "--threads", "0"], "invalid_threads", 3, "at least 1"),
+        #[cfg(feature = "script")]
         (&["--script", "bad.rhai", "Foo", "x", "a.txt"], "script_parse", 3, "Unexpected ';'"),
         (&["--rename", "Foo=B", "--threads", "0"], "invalid_threads", 3, "at least 1"),
         (&["--threads", "0", "Foo", "Bar"], "invalid_threads", 3, "at least 1"),
         (&["--threads", "0", "--search", "Foo"], "invalid_threads", 3, "at least 1"),
         (&["--lang", "nope", "--query", "(x)", "t", "t"], "unknown_language", 3, "`nope`"),
+        #[cfg(feature = "lang-rust")]
         (&["--lang", "rust", "--ast", "fn (", "t", "t"], "structural_query", 3, "`fn (`"),
         (&["--lang", "nope", "--query", "(x)", "--search"], "unknown_language", 3, "`nope`"),
         (&["--search"], "invalid_arguments", 3, "PATTERN is required"),
@@ -178,7 +181,7 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
         (&["--at-least", "x", "Foo", "Bar"], "invalid_arguments", 2, "invalid value 'x'"),
         (&["--check", "--apply", "Foo", "Bar"], "invalid_arguments", 2, "cannot be used"),
     ];
-    for (args, error, exit_code, message) in cases {
+    for &(args, error, exit_code, message) in cases {
         let json = recast().current_dir(dir.path()).arg("--json").args(args).assert();
         let json = json.code(exit_code).stderr("");
         let report = one_line(&json.get_output().stdout);

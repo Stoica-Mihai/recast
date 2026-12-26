@@ -134,6 +134,7 @@ fn zero_match_apply_exits_two_and_leaves_tree_untouched() {
     assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "Old\n");
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_zero_match_exits_two() {
     let dir = fixture(&[("lib.rs", "struct Foo {}\n")]);
@@ -264,6 +265,7 @@ fn stdin_mode_zero_matches_with_at_least_zero() {
         .stdout("unrelated\n");
 }
 
+#[cfg(feature = "script")]
 #[test]
 fn script_mode_apply_uppercases_via_rhai() {
     let dir = fixture(&[("a.txt", "foo bar baz\n")]);
@@ -281,6 +283,7 @@ fn script_mode_apply_uppercases_via_rhai() {
     assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "FOO BAR BAZ\n");
 }
 
+#[cfg(feature = "script")]
 #[test]
 fn script_mode_stdin_increments_number() {
     let dir = fixture(&[("bump.rhai", "(parse_int(whole) + 1).to_string()")]);
@@ -296,6 +299,7 @@ fn script_mode_stdin_increments_number() {
         .stdout("version 4\n");
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_mode_renames_function_via_tree_sitter() {
     let dir = fixture(&[("lib.rs", "fn old_fn() {}\nfn other() { old_fn(); }\n")]);
@@ -316,6 +320,7 @@ fn structural_mode_renames_function_via_tree_sitter() {
     );
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_mode_stdin_uses_capture_template() {
     recast()
@@ -1053,6 +1058,7 @@ fn a_reference_to_a_missing_group_is_refused_on_stdin() {
         .stderr(predicate::str::contains("write `${1}_new`"));
 }
 
+#[cfg(feature = "script")]
 #[test]
 fn a_script_run_ignores_a_reference_to_a_missing_group() {
     let dir = fixture(&[("up.rhai", "whole.to_upper()"), ("a.txt", "abc\n")]);
@@ -1258,6 +1264,7 @@ fn allow_non_convergent_overrides_both_causes() {
     recast().arg("--allow-non-convergent").arg("ab").arg("a").arg(dir.path()).assert().success();
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn syntax_regression_guard_rejects_and_leaves_file_untouched() {
     let body = "fn a() {\n    work();\n}\nfn b() {}\n";
@@ -1287,6 +1294,7 @@ fn allow_syntax_errors_flag_overrides_guard() {
     assert_eq!(fs::read_to_string(dir.path().join("a.rs")).unwrap(), "    work();\n}\nfn b() {}\n");
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_include_leading_attrs_removes_attrs_and_docs() {
     let dir = fixture(&[("lib.rs", "/// doc\n#[test]\nfn drop_me() {}\nfn keep() {}\n")]);
@@ -1308,6 +1316,7 @@ fn structural_include_leading_attrs_removes_attrs_and_docs() {
     assert!(out.contains("fn keep() {}"), "sibling lost: {out:?}");
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_without_flag_orphans_attrs() {
     let dir = fixture(&[("lib.rs", "#[test]\nfn drop_me() {}\nfn keep() {}\n")]);
@@ -1340,6 +1349,7 @@ fn structural_mode_unknown_language_errors() {
         .stderr(predicate::str::contains("unknown language"));
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_friendly_ast_pattern_renames_function() {
     let dir = fixture(&[("lib.rs", "fn old_thing() {}\nfn keep() {}\n")]);
@@ -1360,6 +1370,7 @@ fn structural_friendly_ast_pattern_renames_function() {
     );
 }
 
+#[cfg(feature = "lang-rust")]
 #[test]
 fn structural_friendly_ast_metavar_captures_name() {
     let dir = fixture(&[("lib.rs", "fn foo() {}\nfn bar() {}\n")]);

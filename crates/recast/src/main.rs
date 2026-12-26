@@ -1,5 +1,9 @@
 mod completion;
 mod failure;
+#[cfg(not(feature = "script"))]
+mod without_script;
+#[cfg(not(feature = "structural"))]
+mod without_structural;
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -12,12 +16,24 @@ use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
     Batch, BatchRule, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
-    Language, NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy,
-    RenameMap, ScriptRewriter, SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions,
-    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
-    json, plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
-    plan_structural_rewrite, plan_structural_search, recover_sweep, rewrite_text,
-    rewrite_text_scripted, structural_rewrite,
+    NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
+    SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions, WorkspaceLock,
+    acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
+    plan_batch, plan_rename, plan_rewrite, plan_search, recover_sweep, rewrite_text,
+};
+#[cfg(feature = "structural")]
+use recast_core::{
+    Language, compile_friendly_query, plan_structural_rewrite, plan_structural_search,
+    structural_rewrite,
+};
+#[cfg(feature = "script")]
+use recast_core::{ScriptRewriter, plan_rewrite_scripted, rewrite_text_scripted};
+#[cfg(not(feature = "script"))]
+use without_script::{ScriptRewriter, plan_rewrite_scripted, rewrite_text_scripted};
+#[cfg(not(feature = "structural"))]
+use without_structural::{
+    Language, compile_friendly_query, plan_structural_rewrite, plan_structural_search,
+    structural_rewrite,
 };
 
 const EXIT_OK: u8 = 0;
@@ -510,7 +526,7 @@ fn compile_structural_query(cli: &Cli, lang: Language) -> Result<String> {
     if let Some(q) = cli.structural.query.as_deref() {
         Ok(q.to_owned())
     } else if let Some(pat) = cli.structural.ast_pattern.as_deref() {
-        recast_core::compile_friendly_query(lang, pat).map_err(anyhow::Error::from)
+        compile_friendly_query(lang, pat).map_err(anyhow::Error::from)
     } else {
         Err(missing_argument("--query or --ast required with --lang").into())
     }
