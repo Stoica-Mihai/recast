@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798314814682,
+  "lastUpdate": 1798314917925,
   "repoUrl": "https://github.com/Stoica-Mihai/recast",
   "entries": {
     "recast-core engine benches": [
@@ -3041,6 +3041,84 @@ window.BENCHMARK_DATA = {
             "name": "plan_structural_rewrite/500_files",
             "value": 8557432,
             "range": "± 242253",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "committer": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "distinct": true,
+          "id": "ba412cc7e26cc6b48967cebb533e5178920c4905",
+          "message": "docs: remove the plans of finished features\n\nThe syntax guard and the search mode are built, and docs/src describes them. The plans stay in the history.",
+          "timestamp": "2026-12-26T21:52:48+02:00",
+          "tree_id": "9d0a61880cbf9319866f418bc66a3c61c7d29361",
+          "url": "https://github.com/Stoica-Mihai/recast/commit/ba412cc7e26cc6b48967cebb533e5178920c4905"
+        },
+        "date": 1798314917078,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "pattern_compile_simple",
+            "value": 1301,
+            "range": "± 49",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "pattern_compile_complex",
+            "value": 401158,
+            "range": "± 10008",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/10_files",
+            "value": 1652099,
+            "range": "± 132812",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/100_files",
+            "value": 1911174,
+            "range": "± 40466",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/500_files",
+            "value": 4653136,
+            "range": "± 110963",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "structural_rewrite_rename_one_identifier",
+            "value": 2051957,
+            "range": "± 75323",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/10_files",
+            "value": 2773444,
+            "range": "± 128283",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/100_files",
+            "value": 3246025,
+            "range": "± 44864",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/500_files",
+            "value": 6700302,
+            "range": "± 164829",
             "unit": "ns/iter"
           }
         ]
