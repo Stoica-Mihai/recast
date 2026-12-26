@@ -505,7 +505,12 @@ impl ServerHandler for RecastServer {
                  purpose. They are not a routine fix, see the workflow above.\n\
                  - `kind: \"locked\"` always has empty `remedies`. Another process is \
                  applying to this tree RIGHT NOW; a crashed one would have released the \
-                 lock. Wait and retry, or tell the user. There is no force argument."
+                 lock. Wait and retry, or tell the user. There is no force argument.\n\
+                 - `kind: \"file_changed\"`: a file was edited while the apply ran, and \
+                 everything was undone. Preview again.\n\
+                 - `kind: \"incomplete_rollback\"`: `not_restored` lists files without their \
+                 original text, each with the `backup` that holds it. Stop and tell the user. \
+                 Do NOT call `recast_recover`, it can delete those backups."
                     .to_owned(),
             )
     }
@@ -1184,6 +1189,14 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
     }
     if let Some(skipped) = err.skipped() {
         data["skipped"] = serde_json::json!(json::JsonSkipped::from(skipped));
+    }
+    if let Some(rollback) = err.incomplete_rollback() {
+        if !rollback.not_restored.is_empty() {
+            data["not_restored"] = serde_json::json!(rollback.not_restored);
+        }
+        if !rollback.not_removed.is_empty() {
+            data["not_removed"] = serde_json::json!(rollback.not_removed);
+        }
     }
     McpError::invalid_params(format!("recast: {err}{hint}"), Some(data))
 }

@@ -36,7 +36,6 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
             matches: 1,
             before: "old\n".to_owned(),
             after: "new\n".to_owned(),
-            permissions: None,
         });
         let plan = Plan {
             changes: changes.collect(),

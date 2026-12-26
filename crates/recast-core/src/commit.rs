@@ -1,281 +1,263 @@
 //! Two-phase commit with rollback for an approved [`Plan`].
 //!
-//! Stage phase writes a sibling temp per file (fsync, preserve mode),
-//! commit phase swaps original → backup and temp → original per file.
-//! Any commit-phase failure walks the rename log in reverse to restore
-//! every already-renamed original from its backup; remaining staged
-//! temps are deleted. On success, backups are removed and parent dirs
-//! are fsynced so the rename batch is durable.
+//! The first phase writes the new text of every file to a temp file beside
+//! it. The second moves each original aside and the temp file into its
+//! place. Any failure goes through [`roll_back`], which moves the originals
+//! back and deletes the temp files.
 
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, ErrorKind, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use tracing::{debug, trace};
 
 use crate::error::{Error, IoCtx, Result};
+use crate::leftovers::{IncompleteRollback, Leftover, NotRestored};
 use crate::plan::{FileChange, Plan};
 use crate::sibling::{NonceGen, SiblingKind, sibling_temp_name};
 
 /// Returned by [`apply_changes`] on success: how many files were
 /// written and how many matches they covered.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ApplyOutcome {
     pub files_written: usize,
     pub total_matches: usize,
+    /// Backups that are still there.
+    pub not_removed: Vec<Leftover>,
 }
 
-struct Staged {
-    target: PathBuf,
-    temp_path: PathBuf,
+/// A change and the temp file for its new text.
+struct Staged<'a> {
+    change: &'a FileChange,
+    temp: PathBuf,
 }
 
-struct Committed {
-    target: PathBuf,
-    backup_path: PathBuf,
+/// A change whose original is now `backup`.
+struct Moved<'a> {
+    change: &'a FileChange,
+    backup: PathBuf,
 }
 
-/// Two-phase commit with rollback.
+/// Write the changes of `plan`, or none of them.
 ///
-/// Phase A (stage): for every change, write the new content to a sibling
-/// temp file, fsync the temp, copy the original's permissions across, and
-/// fsync the parent directory so the entry is durable. Any failure during
-/// stage deletes every temp created so far; originals are untouched.
+/// A file that is not as the plan read it, a write that fails and a folder
+/// that cannot be synced all end the apply, and every file gets its original
+/// back. What cannot be restored or deleted is named in
+/// [`Error::IncompleteRollback`].
 ///
-/// Phase B (commit): for every change, rename the original aside to a
-/// sibling `*.recast.bak` and rename the temp into place. Any failure
-/// during commit walks the rename log in reverse to restore originals;
-/// remaining staged temps are deleted. The on-disk tree ends up either
-/// fully rewritten or bit-identical to the pre-image.
+/// Other programs can see some files changed and others not yet.
 pub fn apply_changes(plan: &Plan) -> Result<ApplyOutcome> {
-    if plan.changes.is_empty() {
-        debug!("apply: no changes; nothing to do");
-        return Ok(ApplyOutcome { files_written: 0, total_matches: plan.total_matches });
-    }
-
-    let nonces = NonceGen::new();
-    debug!(files = plan.changes.len(), "apply: stage phase begin");
-    let staged = stage_all(&plan.changes, &nonces)?;
-    debug!(files = staged.len(), "apply: stage phase complete");
-
-    finalize_apply(plan, &staged, commit_all(&staged, &nonces))
+    apply_with(plan, |_| Ok(()))
 }
 
-fn finalize_apply(
-    plan: &Plan,
-    staged: &[Staged],
-    result: std::result::Result<Vec<Committed>, CommitFailure>,
-) -> Result<ApplyOutcome> {
+/// [`apply_changes`], calling `after_each` with the index of each file that
+/// is in place, so that a test can disturb the rest.
+fn apply_with(plan: &Plan, after_each: impl Fn(usize) -> Result<()>) -> Result<ApplyOutcome> {
+    debug!(files = plan.changes.len(), "apply: begin");
+    let nonces = NonceGen::new();
+    let staged: Vec<Staged> = plan
+        .changes
+        .iter()
+        .map(|change| Staged { change, temp: sibling(change, SiblingKind::Temp, &nonces) })
+        .collect();
+    let mut moved = Vec::with_capacity(staged.len());
+    let result = write_temps(&staged).and_then(|originals| {
+        for (index, (staged, original)) in staged.iter().zip(&originals).enumerate() {
+            staged.replace(original, &nonces, &mut moved)?;
+            after_each(index)?;
+        }
+        // Without this a crash could undo a rename whose backup is gone.
+        sync_folders(plan)
+    });
     match result {
-        Ok(committed) => {
-            debug!(files = committed.len(), "apply: commit phase complete");
-            // Backups must outlive the parent-dir fsync; reversing this
-            // order opens a crash window where the rename isn't durable
-            // and the safety net is already gone.
-            best_effort_fsync_parents(&committed);
-            best_effort_cleanup_backups(&committed);
-            Ok(ApplyOutcome {
-                files_written: plan.changes.len(),
-                total_matches: plan.total_matches,
-            })
+        Ok(()) => Ok(ApplyOutcome {
+            files_written: plan.changes.len(),
+            total_matches: plan.total_matches,
+            not_removed: remove_all(moved.iter().map(|moved| moved.backup.as_path())),
+        }),
+        Err(cause) => Err(roll_back(cause, &moved, &staged)),
+    }
+}
+
+fn sibling(change: &FileChange, kind: SiblingKind, nonces: &NonceGen) -> PathBuf {
+    change.path.with_file_name(sibling_temp_name(&change.path, kind, nonces))
+}
+
+/// Write every temp file and return the metadata of the originals. Syncing
+/// takes most of the time, and the kernel can do that for several at once.
+fn write_temps(staged: &[Staged]) -> Result<Vec<Metadata>> {
+    // All have to end before a failure of one deletes them.
+    let results: Vec<Result<Metadata>> = staged.par_iter().map(Staged::write_temp).collect();
+    results.into_iter().collect()
+}
+
+impl<'a> Staged<'a> {
+    fn write_temp(&self) -> Result<Metadata> {
+        let original = file_metadata(&self.change.path)?;
+        let mut file = create_temp(&self.temp, &original).io_ctx(&self.temp)?;
+        file.write_all(self.change.after.as_bytes())
+            .and_then(|()| copy_access(&file, &original))
+            .and_then(|()| file.sync_all())
+            .io_ctx(&self.temp)?;
+        Ok(original)
+    }
+
+    /// Move the original aside and the temp file into its place.
+    fn replace(
+        &self,
+        original: &Metadata,
+        nonces: &NonceGen,
+        moved: &mut Vec<Moved<'a>>,
+    ) -> Result<()> {
+        let path = &self.change.path;
+        trace!(path = %path.display(), "apply: replace");
+        if access(&file_metadata(path)?) != access(original) {
+            return Err(file_changed(path, "given another mode or owner"));
         }
-        Err(CommitFailure { committed, remaining_staged, error }) => {
-            debug!(
-                committed = committed.len(),
-                remaining = remaining_staged,
-                "apply: commit failed, rolling back"
-            );
-            rollback_committed(&committed);
-            cleanup_remaining_staged(staged, remaining_staged);
-            Err(error)
+        let backup = sibling(self.change, SiblingKind::Backup, nonces);
+        rename_with_exdev_fallback(path, &backup).io_ctx(path)?;
+        moved.push(Moved { change: self.change, backup: backup.clone() });
+        // Compared only now, because no program can open it by its path any more.
+        if fs::read(&backup).io_ctx(&backup)? != self.change.before.as_bytes() {
+            return Err(file_changed(path, "changed"));
         }
+        rename_with_exdev_fallback(&self.temp, path).io_ctx(path)
     }
 }
 
-/// Test-only entry point that lets a closure fire between each per-file
-/// commit so the rollback path can be exercised. Production code goes
-/// through [`apply_changes`], which has no hook in its signature.
-#[cfg(test)]
-fn apply_inner<F>(plan: &Plan, between_commits: F) -> Result<ApplyOutcome>
-where
-    F: Fn(usize) -> Result<()>,
-{
-    if plan.changes.is_empty() {
-        return Ok(ApplyOutcome { files_written: 0, total_matches: plan.total_matches });
-    }
-    let nonces = NonceGen::new();
-    let staged = stage_all(&plan.changes, &nonces)?;
-    finalize_apply(plan, &staged, commit_all_with(&staged, &nonces, between_commits))
-}
-
-fn stage_all(changes: &[FileChange], nonces: &NonceGen) -> Result<Vec<Staged>> {
-    // Per-file stage is dominated by `sync_all` on the temp file, which
-    // the kernel can overlap across workers. Commit phase stays serial
-    // so rollback ordering remains deterministic.
-    let results: Vec<Result<Staged>> = changes.par_iter().map(|c| stage_one(c, nonces)).collect();
-
-    let mut staged: Vec<Staged> = Vec::with_capacity(results.len());
-    let mut first_error: Option<Error> = None;
-    for r in results {
-        match r {
-            Ok(s) => staged.push(s),
-            Err(e) => {
-                if first_error.is_none() {
-                    first_error = Some(e);
-                }
-            }
+/// The metadata of a file that was there when the plan was made.
+fn file_metadata(path: &Path) -> Result<Metadata> {
+    match fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(metadata),
+        Ok(_) => Err(file_changed(path, "replaced by something that is not a file")),
+        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Err(file_changed(path, "deleted"))
         }
-    }
-    if let Some(e) = first_error {
-        for s in &staged {
-            let _ = fs::remove_file(&s.temp_path);
-        }
-        return Err(e);
-    }
-    Ok(staged)
-}
-
-fn stage_one(change: &FileChange, nonces: &NonceGen) -> Result<Staged> {
-    let parent = parent_dir(&change.path)?;
-
-    // Permissions were captured by the planner alongside the file
-    // read; reuse them so the stage hot path doesn't do a second
-    // `fs::metadata` syscall per file.
-    let permissions = change.permissions.clone();
-
-    let temp_name = sibling_temp_name(&change.path, SiblingKind::Temp, nonces);
-    let temp_path = parent.join(&temp_name);
-
-    let mut file =
-        OpenOptions::new().write(true).create_new(true).open(&temp_path).io_ctx(&temp_path)?;
-    file.write_all(change.after.as_bytes()).io_ctx(&temp_path)?;
-    file.flush().io_ctx(&temp_path)?;
-    file.sync_all().io_ctx(&temp_path)?;
-    drop(file);
-
-    if let Some(perm) = permissions
-        && let Err(e) = fs::set_permissions(&temp_path, perm)
-    {
-        let _ = fs::remove_file(&temp_path);
-        return Err(Error::Io { path: temp_path, source: e });
-    }
-
-    Ok(Staged { target: change.path.clone(), temp_path })
-}
-
-fn parent_dir(path: &Path) -> Result<&Path> {
-    path.parent().ok_or_else(|| Error::Io {
-        path: path.to_path_buf(),
-        source: std::io::Error::new(std::io::ErrorKind::InvalidInput, "no parent directory"),
-    })
-}
-
-struct CommitFailure {
-    committed: Vec<Committed>,
-    remaining_staged: usize,
-    error: Error,
-}
-
-fn commit_all(
-    staged: &[Staged],
-    nonces: &NonceGen,
-) -> std::result::Result<Vec<Committed>, CommitFailure> {
-    commit_all_with(staged, nonces, |_| Ok(()))
-}
-
-fn commit_all_with<F>(
-    staged: &[Staged],
-    nonces: &NonceGen,
-    between_commits: F,
-) -> std::result::Result<Vec<Committed>, CommitFailure>
-where
-    F: Fn(usize) -> Result<()>,
-{
-    let mut committed: Vec<Committed> = Vec::with_capacity(staged.len());
-    for (i, s) in staged.iter().enumerate() {
-        match commit_one(s, nonces) {
-            Ok(c) => committed.push(c),
-            Err(error) => {
-                return Err(CommitFailure { committed, remaining_staged: staged.len() - i, error });
-            }
-        }
-        if let Err(error) = between_commits(i) {
-            return Err(CommitFailure { committed, remaining_staged: staged.len() - i - 1, error });
-        }
-    }
-    Ok(committed)
-}
-
-fn commit_one(staged: &Staged, nonces: &NonceGen) -> Result<Committed> {
-    trace!(target = %staged.target.display(), "commit: rename");
-    let backup_name = sibling_temp_name(&staged.target, SiblingKind::Backup, nonces);
-    let backup_path = parent_dir(&staged.target)?.join(&backup_name);
-
-    rename_with_exdev_fallback(&staged.target, &backup_path).io_ctx(&staged.target)?;
-
-    if let Err(e) = rename_with_exdev_fallback(&staged.temp_path, &staged.target) {
-        let _ = rename_with_exdev_fallback(&backup_path, &staged.target);
-        return Err(Error::Io { path: staged.target.clone(), source: e });
-    }
-
-    Ok(Committed { target: staged.target.clone(), backup_path })
-}
-
-fn rollback_committed(committed: &[Committed]) {
-    for c in committed.iter().rev() {
-        let _ = rename_with_exdev_fallback(&c.backup_path, &c.target);
+        Err(err) => Err(err).io_ctx(path),
     }
 }
 
-/// Rename `src` to `dst` with a copy + fsync + unlink fallback when
-/// the kernel rejects the rename with `EXDEV` (cross-device link).
-/// Same-directory renames inside a normal filesystem never hit this
-/// path; overlayfs, unionfs, bind-mounts with mismatched lowerdirs,
-/// FUSE backends, and certain container layouts can return EXDEV even
-/// for what looks lexically like a sibling rename, so we degrade to a
-/// non-atomic copy + remove rather than aborting the apply.
-pub(crate) fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
+fn file_changed(path: &Path, change: &'static str) -> Error {
+    Error::FileChanged { path: path.to_path_buf(), change }
+}
+
+/// Who may do what with a file.
+fn access(metadata: &Metadata) -> (u32, u32, u32) {
+    (metadata.mode(), metadata.uid(), metadata.gid())
+}
+
+/// Create the temp file so that nobody but its owner can open it, and the
+/// owner only as far as the original allows.
+fn create_temp(path: &Path, original: &Metadata) -> io::Result<File> {
+    OpenOptions::new().write(true).create_new(true).mode(original.mode() & 0o600).open(path)
+}
+
+/// Give `file` the owner, the group and the mode of `original`. An owner or
+/// a group that cannot be kept gets no rights that it did not have.
+fn copy_access(file: &File, original: &Metadata) -> io::Result<()> {
+    let created = file.metadata()?;
+    let mut mode = original.mode() & 0o7777;
+    // Only root can give a file away. For others the mode is what is left.
+    if created.uid() != original.uid() && fchown(file, Some(original.uid()), None).is_err() {
+        mode &= !0o4000;
+    }
+    if created.gid() != original.gid() && fchown(file, None, Some(original.gid())).is_err() {
+        mode = (mode & !0o2070) | ((mode & 0o007) << 3);
+    }
+    file.set_permissions(fs::Permissions::from_mode(mode))
+}
+
+/// Undo an apply that failed because of `cause`. The error it returns names
+/// what is not as it was.
+fn roll_back(cause: Error, moved: &[Moved], staged: &[Staged]) -> Error {
+    debug!(%cause, files = moved.len(), "apply: failed, rolling back");
+    let not_restored: Vec<NotRestored> = moved.iter().rev().filter_map(Moved::restore).collect();
+    let not_removed = remove_all(staged.iter().map(|staged| staged.temp.as_path()));
+    if not_restored.is_empty() && not_removed.is_empty() {
+        return cause;
+    }
+    Error::IncompleteRollback(Box::new(IncompleteRollback { cause, not_restored, not_removed }))
+}
+
+impl Moved<'_> {
+    /// Move the original back, or say why it is still the backup.
+    fn restore(&self) -> Option<NotRestored> {
+        let path = &self.change.path;
+        let is_file = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+        let detail =
+            if is_file && fs::read(path).is_ok_and(|text| text != self.change.after.as_bytes()) {
+                "it was changed after the apply replaced it".to_owned()
+            } else {
+                rename_with_exdev_fallback(&self.backup, path).err()?.to_string()
+            };
+        Some(NotRestored { path: path.clone(), backup: self.backup.clone(), detail })
+    }
+}
+
+/// Delete `files` and return those that are still there.
+fn remove_all<'a>(files: impl Iterator<Item = &'a Path>) -> Vec<Leftover> {
+    files
+        .filter_map(|path| match fs::remove_file(path) {
+            Ok(()) => None,
+            // A temp file that was never written, or is in place by now.
+            Err(err) if err.kind() == ErrorKind::NotFound => None,
+            Err(err) => Some(Leftover { path: path.to_path_buf(), detail: err.to_string() }),
+        })
+        .collect()
+}
+
+/// Rename `src` to `dst`, or copy it where the kernel refuses with `EXDEV`,
+/// as overlayfs and some FUSE file systems do even within one folder.
+pub(crate) fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> io::Result<()> {
     match fs::rename(src, dst) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
-            fs::copy(src, dst)?;
-            // Best-effort fsync the copy so it survives a crash before
-            // the source unlink lands; a failure here is non-fatal —
-            // the caller already has the pre-image as a backup.
-            if let Ok(file) = std::fs::File::open(dst) {
-                let _ = file.sync_all();
-            }
-            fs::remove_file(src)
+        Err(err) if err.kind() == ErrorKind::CrossesDevices => copy_and_remove(src, dst),
+        result => result,
+    }
+}
+
+/// Copy `src` to `dst` and delete it. After a failure there is no `dst`.
+fn copy_and_remove(src: &Path, dst: &Path) -> io::Result<()> {
+    let copied = fs::copy(src, dst)
+        .and_then(|_| File::open(dst)?.sync_all())
+        .and_then(|()| fs::remove_file(src));
+    let Err(err) = copied else { return Ok(()) };
+    match fs::remove_file(dst) {
+        Err(left) if left.kind() != ErrorKind::NotFound => {
+            let text = format!("{err}; {} is an incomplete copy: {left}", dst.display());
+            Err(io::Error::new(err.kind(), text))
         }
-        Err(e) => Err(e),
+        _ => Err(err),
     }
 }
 
-fn cleanup_remaining_staged(staged: &[Staged], remaining_count: usize) {
-    let start = staged.len().saturating_sub(remaining_count);
-    for s in &staged[start..] {
-        let _ = fs::remove_file(&s.temp_path);
+/// Make the renames in every folder of `plan` last through a crash.
+fn sync_folders(plan: &Plan) -> Result<()> {
+    let mut seen = HashSet::new();
+    let folders = plan.changes.iter().filter_map(|change| change.path.parent());
+    for folder in folders.filter(|folder| seen.insert(*folder)) {
+        let folder = if folder.as_os_str().is_empty() { Path::new(".") } else { folder };
+        sync_folder(folder).io_ctx(folder)?;
     }
+    Ok(())
 }
 
-fn best_effort_cleanup_backups(committed: &[Committed]) {
-    for c in committed {
-        let _ = fs::remove_file(&c.backup_path);
-    }
-}
-
-fn best_effort_fsync_parents(committed: &[Committed]) {
-    let mut seen: HashSet<&Path> = HashSet::new();
-    for c in committed {
-        if let Some(parent) = c.target.parent()
-            && seen.insert(parent)
-            && let Ok(dir) = std::fs::File::open(parent)
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    match File::open(folder).and_then(|folder| folder.sync_all()) {
+        // A folder that may not be read, or a file system that cannot sync
+        // one. The files themselves are synced and in place.
+        Err(err)
+            if matches!(
+                err.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::InvalidInput | ErrorKind::Unsupported
+            ) =>
         {
-            let _ = dir.sync_all();
+            Ok(())
         }
+        result => result,
     }
 }
 

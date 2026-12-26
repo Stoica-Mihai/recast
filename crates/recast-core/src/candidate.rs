@@ -1,7 +1,7 @@
 //! Read the files a walk found, within the limits of one run.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, Permissions};
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,7 +14,7 @@ use crate::walker::{Found, FoundFile};
 
 /// A file as read, with what an approval has to know about it.
 pub(crate) enum Candidate {
-    Text { text: String, permissions: Permissions, content: Vec<u8> },
+    Text { text: String, content: Vec<u8> },
     Skipped { file: SkippedFile, content: Vec<u8> },
 }
 
@@ -49,8 +49,8 @@ impl ReadLimits {
             }
             Ok(Candidate::Skipped { file: SkippedFile::from_error(path, err)?, content })
         };
-        let (bytes, permissions) = match read_bytes(path, self.max_bytes) {
-            Ok(Bytes::All(bytes, permissions)) => (bytes, permissions),
+        let bytes = match read_bytes(path, self.max_bytes) {
+            Ok(Bytes::All(bytes)) => bytes,
             Ok(Bytes::Start(start, size)) => {
                 // The size alone decides that the file is skipped, so an
                 // approval needs no more than that.
@@ -69,7 +69,7 @@ impl ReadLimits {
         // One read, hashed and rewritten: an approval covers these bytes.
         let content = content_hash(&bytes).to_vec();
         match decode(bytes) {
-            Decoded::Text(text) => Ok(Candidate::Text { text, permissions, content }),
+            Decoded::Text(text) => Ok(Candidate::Text { text, content }),
             Decoded::Binary => Ok(Candidate::Skipped { file: SkippedFile::binary(path), content }),
             Decoded::OtherEncoding(encoding) => {
                 skip(Error::OtherEncoding { path: path.to_path_buf(), encoding }, content)
@@ -79,7 +79,7 @@ impl ReadLimits {
 }
 
 enum Bytes {
-    All(Vec<u8>, Permissions),
+    All(Vec<u8>),
     /// Enough of a file over the limit to tell what it is, and its size.
     Start(Vec<u8>, u64),
 }
@@ -87,7 +87,7 @@ enum Bytes {
 fn read_bytes(path: &Path, max_bytes: u64) -> Result<Bytes> {
     let metadata = fs::metadata(path).io_ctx(path)?;
     if metadata.len() <= max_bytes {
-        return Ok(Bytes::All(fs::read(path).io_ctx(path)?, metadata.permissions()));
+        return Ok(Bytes::All(fs::read(path).io_ctx(path)?));
     }
     let mut start = Vec::new();
     let file = File::open(path).io_ctx(path)?;

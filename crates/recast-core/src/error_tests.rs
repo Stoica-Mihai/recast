@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::leftovers::{Leftover, NotRestored};
 use crate::skipped::SkippedFile;
 
 fn too_few(found: usize) -> Error {
@@ -44,6 +45,12 @@ fn authored_messages() -> Vec<Error> {
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::NoFileMatches { path: PathBuf::from("src/*.rs"), hidden: true, ignored: true },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
+        Error::FileChanged { path: p(), change: "deleted" },
+        Error::IncompleteRollback(Box::new(IncompleteRollback {
+            cause: too_few(0),
+            not_restored: vec![NotRestored { path: p(), backup: p(), detail: "boom".to_owned() }],
+            not_removed: vec![Leftover { path: p(), detail: "boom".to_owned() }],
+        })),
         Error::FileTooLarge { path: p(), size: 20_000_000, limit: 10_485_760 },
         Error::OtherEncoding { path: p(), encoding: "UTF-16 LE" },
         Error::TooManyFiles { count: 1500, limit: 1000 },

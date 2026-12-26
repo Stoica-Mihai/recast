@@ -610,6 +610,11 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
         if cli.output.json {
             let report = json::from_apply(plan, &outcome, cli.output.json_diff_bytes());
             println!("{}", report.to_line()?);
+        } else {
+            for backup in &outcome.not_removed {
+                let path = backup.path.display();
+                eprintln!("recast: the backup {path} could not be deleted: {}", backup.detail);
+            }
         }
         return Ok(EXIT_OK);
     }

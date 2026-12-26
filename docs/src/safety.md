@@ -93,17 +93,40 @@ guard and pass through unchecked.
 ## 4. Two-phase apply with rollback
 
 ```
-Phase A (stage)   per file: write sibling .recast.tmp, fsync, copy mode
-Phase B (commit)  per file: rename original→.recast.bak, rename .tmp→original
-Phase C (cleanup) per dir:  delete backups, fsync parent dir
+Phase A (stage)   per file:   write .recast.tmp beside it, copy its mode, fsync
+Phase B (commit)  per file:   rename the original to .recast.bak, compare it with
+                              what was read, rename .recast.tmp to the original
+Phase C (finish)  per folder: fsync, then delete the backups
 ```
 
-Any failure in Phase B walks the rename log in reverse — every
-already-renamed file is restored from its backup, leaving the tree
-bit-identical to the pre-image. Failure in Phase A just deletes the
-staged temps; originals are never touched.
+A failure in any phase before the backups are deleted undoes all of it: every
+original is moved back and every temp file is deleted, so the files are as
+they were.
 
-This applies to regex, script, and structural modes.
+This applies to every mode that rewrites.
+
+**A file that changed is not overwritten.** The apply compares each original
+with the text that was read for the plan, after it is moved aside and before
+the new text takes its place. A file that was edited, deleted, replaced by a
+folder or given another mode or owner in the meantime ends the apply with
+`file_changed`, and every file gets its original back. A program that already
+had the file open can still write to the original after that check.
+
+**A rollback that fails says so.** The error is then `incomplete_rollback`. It
+names every file that does not have its original text, why, and the backup that
+holds the original, and every temp file that could not be deleted. A file that
+someone wrote to after the apply replaced it is left as it is and named in the
+same way. Copy the originals back yourself: `--recover` deletes a backup when
+the file it belongs to exists.
+
+**A temp file is never easier to read than its original.** It is created for its
+owner only, and gets the mode of the original once the text is in it. It also
+gets the owner and the group where the system allows that. Where it does not,
+the new group gets no more rights than everyone else had.
+
+**The renames last through a power loss.** Every folder is synced before a backup
+is deleted. A folder that you may not read cannot be synced, and is passed
+over.
 
 ## 5. Crash-recovery sweep
 

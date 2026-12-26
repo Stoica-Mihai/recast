@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::leftovers::IncompleteRollback;
 use crate::near_miss::NearMisses;
 use crate::skipped::SkippedFiles;
 
@@ -55,6 +56,12 @@ pub enum Error {
 
     #[error("i/o error at {path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
+
+    #[error("file {path} was {change} after it was read, so the rewrite no longer fits it")]
+    FileChanged { path: PathBuf, change: &'static str },
+
+    #[error("{0}")]
+    IncompleteRollback(Box<IncompleteRollback>),
 
     #[error("file {path} is {size} bytes, over the {limit}-byte per-file limit")]
     FileTooLarge { path: PathBuf, size: u64, limit: u64 },
@@ -169,6 +176,8 @@ pub enum ErrorKind {
     NoFileMatches,
     Walk,
     Io,
+    FileChanged,
+    IncompleteRollback,
     FileTooLarge,
     OtherEncoding,
     TooManyFiles,
@@ -259,6 +268,8 @@ impl Error {
             | Error::InvalidGlob(_)
             | Error::Walk(_)
             | Error::Io { .. }
+            | Error::FileChanged { .. }
+            | Error::IncompleteRollback(_)
             | Error::OtherEncoding { .. }
             | Error::PlanDigestMismatch { .. }
             | Error::MalformedPlanDigest { .. }
@@ -285,6 +296,8 @@ impl Error {
             Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,
+            Error::FileChanged { .. } => ErrorKind::FileChanged,
+            Error::IncompleteRollback(_) => ErrorKind::IncompleteRollback,
             Error::FileTooLarge { .. } => ErrorKind::FileTooLarge,
             Error::OtherEncoding { .. } => ErrorKind::OtherEncoding,
             Error::TooManyFiles { .. } => ErrorKind::TooManyFiles,
@@ -317,6 +330,14 @@ impl Error {
     pub fn skipped(&self) -> Option<&SkippedFiles> {
         match self {
             Error::TooFewMatches { skipped, .. } if !skipped.is_empty() => Some(skipped),
+            _ => None,
+        }
+    }
+
+    /// What a failed apply left behind.
+    pub fn incomplete_rollback(&self) -> Option<&IncompleteRollback> {
+        match self {
+            Error::IncompleteRollback(rollback) => Some(rollback),
             _ => None,
         }
     }

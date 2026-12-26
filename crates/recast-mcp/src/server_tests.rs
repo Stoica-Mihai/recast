@@ -17,6 +17,41 @@ fn server() -> RecastServer {
     RecastServer::new()
 }
 
+/// No call can make a rollback fail on demand, so this starts at the error.
+#[test]
+fn a_failed_rollback_lists_its_files_in_the_data_of_the_error() {
+    use recast_core::{Error, IncompleteRollback, Leftover, NotRestored};
+
+    let detail = "Is a directory (os error 21)";
+    let data = |not_restored, not_removed| {
+        let cause = Error::FileChanged { path: "b.txt".into(), change: "deleted" };
+        let rollback = IncompleteRollback { cause, not_restored, not_removed };
+        to_mcp_err(Error::IncompleteRollback(Box::new(rollback))).data.unwrap()
+    };
+    let not_restored = NotRestored {
+        path: "a.txt".into(),
+        backup: ".a.txt.recast.bak.1".into(),
+        detail: detail.to_owned(),
+    };
+    assert_eq!(
+        data(vec![not_restored], vec![]),
+        serde_json::json!({
+            "kind": "incomplete_rollback",
+            "remedies": [],
+            "not_restored": [{"path": "a.txt", "backup": ".a.txt.recast.bak.1", "detail": detail}],
+        })
+    );
+    let leftover = Leftover { path: ".b.txt.recast.tmp.2".into(), detail: detail.to_owned() };
+    assert_eq!(
+        data(vec![], vec![leftover]),
+        serde_json::json!({
+            "kind": "incomplete_rollback",
+            "remedies": [],
+            "not_removed": [{"path": ".b.txt.recast.tmp.2", "detail": detail}],
+        })
+    );
+}
+
 fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> RewriteArgs {
     RewriteArgs {
         pattern: pattern.to_owned(),

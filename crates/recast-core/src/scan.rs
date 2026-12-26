@@ -54,8 +54,8 @@ impl<'a, F> Scan<'a, F> {
         rewrite: impl FnOnce(&str) -> Result<RewriteOutcome>,
     ) -> Result<Scanned> {
         let path = file.path.clone();
-        let (before, permissions, content) = match self.limits.read(file)? {
-            Candidate::Text { text, permissions, content } => (text, permissions, content),
+        let (before, content) = match self.limits.read(file)? {
+            Candidate::Text { text, content } => (text, content),
             Candidate::Skipped { file, content } => {
                 return Ok(Scanned { path, content, skipped: Some(file), change: None });
             }
@@ -76,8 +76,7 @@ impl<'a, F> Scan<'a, F> {
             crate::structural::guard_syntax(&path, &before, &after)?;
         }
 
-        let permissions = Some(permissions);
-        let change = FileChange { path: path.clone(), matches, before, after, permissions };
+        let change = FileChange { path: path.clone(), matches, before, after };
         Ok(Scanned { path, content, skipped: None, change: self.changed.admit(change) })
     }
 

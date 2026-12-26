@@ -79,8 +79,9 @@ the last two columns plus a rollback-capable apply.
    - `--diff` is the default when no `--apply` is given.
 3. **Atomic apply** across the entire match set.
    - Two-phase commit: each file is written to a sibling temp file, all
-     temps are fsynced, then renamed. Any per-file failure rolls back all
-     pending temps before exit.
+     temps are fsynced, then renamed. Any failure restores every original
+     and deletes every temp, or names what it could not restore.
+   - A file that changed after it was read is not overwritten.
    - `--apply` is the explicit flag that turns previews into writes.
 4. **Match-required guard** — the headline LLM-safety feature.
    - `--require-matches N` (or `--at-least N`) fails with non-zero exit
@@ -307,6 +308,10 @@ the count it owns.
          | "no_file_matches"
          | "walk"
          | "io"
+         | "file_changed"
+         | "incomplete_rollback"
+         | "syntax_regression"
+         | "batch_conflict"
          | "script_parse"
          | "script_runtime"
          | "unknown_language"

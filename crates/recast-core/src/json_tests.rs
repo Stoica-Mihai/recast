@@ -8,6 +8,7 @@ use insta::assert_snapshot;
 use super::*;
 use crate::commit::ApplyOutcome;
 use crate::error::Error;
+use crate::leftovers::IncompleteRollback;
 use crate::plan::{FileChange, Plan, PlanOutcome};
 
 fn change(path: &str, matches: usize, before: &str, after: &str) -> FileChange {
@@ -16,7 +17,6 @@ fn change(path: &str, matches: usize, before: &str, after: &str) -> FileChange {
         matches,
         before: before.to_owned(),
         after: after.to_owned(),
-        permissions: None,
     }
 }
 
@@ -120,14 +120,14 @@ fn plan_json_already_applied() {
 #[test]
 fn apply_json_with_changes() {
     let plan = changes_plan();
-    let outcome = ApplyOutcome { files_written: 2, total_matches: 3 };
+    let outcome = ApplyOutcome { files_written: 2, total_matches: 3, not_removed: vec![] };
     assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
 #[test]
 fn apply_json_already_applied() {
     let plan = already_applied_plan();
-    let outcome = ApplyOutcome { files_written: 0, total_matches: 0 };
+    let outcome = ApplyOutcome { files_written: 0, total_matches: 0, not_removed: vec![] };
     assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
@@ -169,6 +169,67 @@ fn an_error_for_too_few_matches_lists_what_was_skipped() {
     let report: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(report["skipped"]["too_large"], 1, "{line}");
     assert_eq!(report["skipped"]["files"][0]["path"], "src/log.txt", "{line}");
+}
+
+fn leftover(path: &str) -> Leftover {
+    Leftover { path: PathBuf::from(path), detail: "Is a directory (os error 21)".to_owned() }
+}
+
+#[test]
+fn a_failed_rollback_lists_every_file_that_is_not_as_it_was() {
+    let changed = Error::FileChanged { path: PathBuf::from("src/c.rs"), change: "deleted" };
+    let backup = PathBuf::from("src/.a.rs.recast.bak.1");
+    let not_restored = |path: &str| NotRestored {
+        path: PathBuf::from(path),
+        backup: backup.clone(),
+        detail: "Is a directory (os error 21)".to_owned(),
+    };
+    let err = Error::IncompleteRollback(Box::new(IncompleteRollback {
+        cause: changed,
+        not_restored: vec![not_restored("src/a.rs"), not_restored("src/b.rs")],
+        not_removed: vec![leftover("src/.c.rs.recast.tmp.2")],
+    }));
+    let report: serde_json::Value =
+        serde_json::from_str(&from_error(&err, 3).to_line().unwrap()).unwrap();
+    let not_restored = |path: &str| {
+        serde_json::json!({
+            "path": path,
+            "backup": "src/.a.rs.recast.bak.1",
+            "detail": "Is a directory (os error 21)",
+        })
+    };
+    let expected = serde_json::json!({
+        "kind": "error",
+        "error": "incomplete_rollback",
+        "message": "the apply failed: file src/c.rs was deleted after it was read, so the \
+            rewrite no longer fits it; 2 file(s) could not be restored: src/a.rs (Is a directory \
+            (os error 21); the original is src/.a.rs.recast.bak.1), src/b.rs (Is a directory (os \
+            error 21); the original is src/.a.rs.recast.bak.1); 1 temporary file(s) could not be \
+            deleted: src/.c.rs.recast.tmp.2 (Is a directory (os error 21))",
+        "exit_code": 3,
+        "remedies": [],
+        "not_restored": [not_restored("src/a.rs"), not_restored("src/b.rs")],
+        "not_removed": [{
+            "path": "src/.c.rs.recast.tmp.2",
+            "detail": "Is a directory (os error 21)",
+        }],
+    });
+    assert_eq!(report, expected);
+}
+
+#[test]
+fn an_apply_lists_the_backups_that_are_still_there() {
+    let plan = already_applied_plan();
+    let mut outcome = ApplyOutcome { files_written: 0, total_matches: 0, not_removed: vec![] };
+    let report = |outcome: &ApplyOutcome| -> serde_json::Value {
+        serde_json::from_str(&from_apply(&plan, outcome, 0).to_line().unwrap()).unwrap()
+    };
+    assert_eq!(report(&outcome).get("not_removed"), None);
+    outcome.not_removed.push(leftover("a"));
+    assert_eq!(
+        report(&outcome)["not_removed"],
+        serde_json::json!([{"path": "a", "detail": "Is a directory (os error 21)"}])
+    );
 }
 
 #[test]
@@ -239,6 +300,10 @@ fn error_kind_covers_every_error_variant() {
         (
             Error::OtherEncoding { path: PathBuf::from("x"), encoding: "UTF-16 LE" },
             ErrorKind::OtherEncoding,
+        ),
+        (
+            Error::FileChanged { path: PathBuf::from("x"), change: "deleted" },
+            ErrorKind::FileChanged,
         ),
         (Error::TooManyScanned { count: 2, limit: 1 }, ErrorKind::TooManyScanned),
         (

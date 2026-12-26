@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::commit::ApplyOutcome;
 use crate::error::Error;
 pub use crate::error::{ErrorKind, Remedy};
+use crate::leftovers::{Leftover, NotRestored};
 use crate::near_miss::NearMisses;
 use crate::plan::{FileChange, Plan, PlanOutcome};
 use crate::search::SearchPlan;
@@ -102,6 +103,9 @@ pub enum JsonReport<'a> {
         /// Some diff below was cut or left out to stay within the limit.
         diffs_truncated: bool,
         skipped: JsonSkipped<'a>,
+        /// Backups that could not be deleted. Absent if there are none.
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        not_removed: &'a [Leftover],
         changes: Vec<JsonFile<'a>>,
     },
     Check {
@@ -130,6 +134,14 @@ pub enum JsonReport<'a> {
         /// Absent unless a run with too few matches skipped some file.
         #[serde(skip_serializing_if = "Option::is_none")]
         skipped: Option<JsonSkipped<'a>>,
+        /// Files that a failed apply could not give their original text back.
+        /// Absent if there are none.
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        not_restored: &'a [NotRestored],
+        /// Temp files that a failed apply could not delete. Absent if there
+        /// are none.
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        not_removed: &'a [Leftover],
     },
 }
 
@@ -234,7 +246,7 @@ pub fn from_plan(plan: &Plan, max_diff_bytes: usize) -> JsonReport<'_> {
 /// Report an apply, with at most `max_diff_bytes` bytes of diff.
 pub fn from_apply<'a>(
     plan: &'a Plan,
-    outcome: &ApplyOutcome,
+    outcome: &'a ApplyOutcome,
     max_diff_bytes: usize,
 ) -> JsonReport<'a> {
     let (changes, diffs_truncated) = list_changes(&plan.changes, max_diff_bytes, FileChange::diff);
@@ -246,6 +258,7 @@ pub fn from_apply<'a>(
         files_written: outcome.files_written,
         diffs_truncated,
         skipped: (&plan.skipped).into(),
+        not_removed: &outcome.not_removed,
         changes,
     }
 }
@@ -259,6 +272,7 @@ pub fn from_check(plan: &Plan) -> JsonReport<'_> {
 }
 
 pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'_> {
+    let rollback = err.incomplete_rollback();
     JsonReport::Error {
         error: err.kind(),
         message: err.to_string(),
@@ -266,6 +280,8 @@ pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'_> {
         remedies: err.remedies(),
         near_misses: err.near_misses(),
         skipped: err.skipped().map(JsonSkipped::from),
+        not_restored: rollback.map_or(&[], |rollback| &rollback.not_restored),
+        not_removed: rollback.map_or(&[], |rollback| &rollback.not_removed),
     }
 }
 

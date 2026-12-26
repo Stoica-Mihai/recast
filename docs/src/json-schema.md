@@ -152,6 +152,15 @@ Diffs are included in file order. When they pass the limit:
 `changes` and `diffs_truncated` mean the same as in `plan`, under the same
 [size limit](#the-size-limit). The diffs show what was written.
 
+`not_removed` is there only when a backup could not be deleted. The files are
+written all the same:
+
+```jsonc
+"not_removed": [
+  { "path": "src/.a.rs.recast.bak.17", "detail": "Permission denied (os error 13)" }
+]
+```
+
 ## `check`
 
 ```jsonc
@@ -201,6 +210,7 @@ Diffs are included in file order. When they pass the limit:
     | "malformed_plan_digest"
     | "invalid_arguments"
     | "invalid_batch"
+    | "batch_conflict"
     | "invalid_rename_map"
     | "rename_map_diverges"
     | "too_many_files"
@@ -213,6 +223,9 @@ Diffs are included in file order. When they pass the limit:
     | "no_file_matches"
     | "walk"
     | "io"
+    | "file_changed"
+    | "incomplete_rollback"
+    | "syntax_regression"
     | "script_parse"
     | "script_runtime"
     | "unknown_language"
@@ -231,8 +244,25 @@ Diffs are included in file order. When they pass the limit:
     | "force_lock" | "threads"
   ],
   "near_misses": { /* see above */ },  // only in too_few_matches
-  "skipped": { /* see above */ }       // only in too_few_matches
+  "skipped": { /* see above */ },      // only in too_few_matches
+  "not_restored": [ /* see below */ ], // only in incomplete_rollback
+  "not_removed": [ /* see below */ ]   // only in incomplete_rollback
 }
+```
+
+`incomplete_rollback` is an apply that failed and could not be undone in full.
+`not_restored` lists every file that does not have its original text, and the
+`backup` that holds it. `not_removed` lists the temp files that are still
+there. A list that is empty is left out:
+
+```jsonc
+"not_restored": [
+  { "path": "src/a.rs", "backup": "src/.a.rs.recast.bak.17",
+    "detail": "Is a directory (os error 21)" }
+],
+"not_removed": [
+  { "path": "src/.b.rs.recast.tmp.18", "detail": "Permission denied (os error 13)" }
+]
 ```
 
 The `exit_code` field mirrors the process exit code so agents can branch

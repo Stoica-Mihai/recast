@@ -1,5 +1,7 @@
-#![allow(clippy::unwrap_used, clippy::field_reassign_with_default)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 
 use tempfile::TempDir;
@@ -7,109 +9,366 @@ use tempfile::TempDir;
 use super::*;
 use crate::plan::{PlanOptions, plan_rewrite};
 
-#[test]
-fn apply_writes_changes_to_disk() {
+const ORIGINALS: [(&str, &str); 3] =
+    [("a.txt", "Old A\n"), ("b.txt", "Old B\n"), ("sub/c.txt", "Old C\n")];
+
+/// Three files that a plan changes, in this order.
+fn three_files() -> (TempDir, Plan) {
     let dir = TempDir::new().unwrap();
-    let file = dir.path().join("a.txt");
-    fs::write(&file, "Old name\n").unwrap();
+    fs::create_dir(dir.path().join("sub")).unwrap();
+    for (name, text) in ORIGINALS {
+        fs::write(dir.path().join(name), text).unwrap();
+    }
     let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
+    let paths: Vec<PathBuf> = plan.changes.iter().map(|change| change.path.clone()).collect();
+    assert_eq!(paths, ORIGINALS.map(|(name, _)| dir.path().join(name)));
+    (dir, plan)
+}
+
+/// Every file below `dir` with its text, also the hidden ones.
+fn tree(dir: &Path) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(dir).unwrap().display().to_string();
+                files.insert(name, fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+fn as_tree(files: &[(&str, &str)]) -> BTreeMap<String, String> {
+    files.iter().map(|(name, text)| (name.to_string(), text.to_string())).collect()
+}
+
+fn injected(dir: &TempDir) -> Error {
+    Error::Io { path: dir.path().to_path_buf(), source: io::Error::other("injected") }
+}
+
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().mode() & 0o7777
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn an_apply_writes_every_change_and_leaves_nothing_else() {
+    let (dir, plan) = three_files();
     let outcome = apply_changes(&plan).unwrap();
-    assert_eq!(outcome.files_written, 1);
-    assert_eq!(fs::read_to_string(&file).unwrap(), "New name\n");
+    assert_eq!((outcome.files_written, outcome.total_matches), (3, 3));
+    assert_eq!(outcome.not_removed, []);
+    let expected = [("a.txt", "New A\n"), ("b.txt", "New B\n"), ("sub/c.txt", "New C\n")];
+    assert_eq!(tree(dir.path()), as_tree(&expected));
 }
 
 #[test]
 fn apply_with_no_changes_is_a_noop() {
     let dir = TempDir::new().unwrap();
-    let file = dir.path().join("a.txt");
-    fs::write(&file, "unrelated\n").unwrap();
-    let mut opts = PlanOptions::default();
-    opts.at_least = Some(0);
+    fs::write(dir.path().join("a.txt"), "unrelated\n").unwrap();
+    let opts = PlanOptions { at_least: Some(0), ..PlanOptions::default() };
     let plan = plan_rewrite("Zzz", "Q", &[dir.path()], &opts).unwrap();
     let outcome = apply_changes(&plan).unwrap();
     assert_eq!(outcome.files_written, 0);
-    assert_eq!(fs::read_to_string(&file).unwrap(), "unrelated\n");
-}
-
-#[test]
-fn apply_preserves_file_permissions() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let dir = TempDir::new().unwrap();
-    let file = dir.path().join("script.sh");
-    fs::write(&file, "Old\n").unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o750)).unwrap();
-    let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
-    apply_changes(&plan).unwrap();
-    let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o7777;
-    assert_eq!(mode, 0o750);
-}
-
-#[test]
-fn apply_leaves_no_temp_or_backup_files_behind() {
-    let dir = TempDir::new().unwrap();
-    let file = dir.path().join("a.txt");
-    fs::write(&file, "Old\n").unwrap();
-    let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
-    apply_changes(&plan).unwrap();
-    let names: Vec<String> = fs::read_dir(dir.path())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, vec!["a.txt"]);
+    assert_eq!(tree(dir.path()), as_tree(&[("a.txt", "unrelated\n")]));
 }
 
 #[test]
 fn rollback_restores_tree_when_commit_fails_midway() {
-    let dir = TempDir::new().unwrap();
-    let a = dir.path().join("a.txt");
-    let b = dir.path().join("b.txt");
-    let c = dir.path().join("c.txt");
-    fs::write(&a, "Old A\n").unwrap();
-    fs::write(&b, "Old B\n").unwrap();
-    fs::write(&c, "Old C\n").unwrap();
-    let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
-    assert_eq!(plan.changes.len(), 3);
-
-    let err = apply_inner(&plan, |i| {
-        if i == 1 {
-            Err(Error::Io {
-                path: dir.path().to_path_buf(),
-                source: std::io::Error::other("injected mid-commit failure"),
-            })
-        } else {
-            Ok(())
-        }
-    })
-    .unwrap_err();
-    assert!(matches!(err, Error::Io { .. }));
-
-    assert_eq!(fs::read_to_string(&a).unwrap(), "Old A\n");
-    assert_eq!(fs::read_to_string(&b).unwrap(), "Old B\n");
-    assert_eq!(fs::read_to_string(&c).unwrap(), "Old C\n");
-
-    let names: Vec<String> = fs::read_dir(dir.path())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| {
-            !n.starts_with(".a.txt.recast")
-                && !n.starts_with(".b.txt.recast")
-                && !n.starts_with(".c.txt.recast")
+    // After the first file, in the middle, and with every file in place.
+    for failing in 0..3 {
+        let (dir, plan) = three_files();
+        let in_place = Cell::new(0);
+        let err = apply_with(&plan, |index| {
+            let name = ORIGINALS[index].0;
+            assert!(fs::read_to_string(dir.path().join(name)).unwrap().starts_with("New"));
+            in_place.set(in_place.get() + 1);
+            if index == failing { Err(injected(&dir)) } else { Ok(()) }
         })
-        .collect();
-    let originals: std::collections::HashSet<_> = names.into_iter().collect();
-    assert!(originals.contains("a.txt"));
-    assert!(originals.contains("b.txt"));
-    assert!(originals.contains("c.txt"));
+        .unwrap_err();
+        assert!(err.to_string().ends_with("injected"), "{err}");
+        assert_eq!(in_place.get(), failing + 1);
+        assert_eq!(tree(dir.path()), as_tree(&ORIGINALS), "failed after file {failing}");
+    }
 }
 
 #[test]
 fn rollback_leaves_originals_when_stage_fails() {
-    let dir = TempDir::new().unwrap();
+    // The temp file of the last change has no folder to go into.
+    let (dir, plan) = three_files();
+    let moved_away = dir.path().join("elsewhere");
+    fs::rename(dir.path().join("sub"), &moved_away).unwrap();
+    let err = apply_with(&plan, |index| panic!("file {index} was replaced before all were staged"))
+        .unwrap_err();
+    let path = dir.path().join("sub/c.txt");
+    let expected = format!(
+        "file {} was deleted after it was read, so the rewrite no longer fits it",
+        path.display()
+    );
+    assert_eq!(err.to_string(), expected);
+    fs::rename(moved_away, dir.path().join("sub")).unwrap();
+    assert_eq!(tree(dir.path()), as_tree(&ORIGINALS));
+}
+
+#[test]
+fn a_file_that_changed_after_it_was_read_ends_the_apply() {
+    type Disturb = fn(&Path);
+    let cases: [(&str, Disturb, Option<&str>); 6] = [
+        ("changed", |path| fs::write(path, "Old B, edited\n").unwrap(), Some("Old B, edited\n")),
+        // The same length, within the same moment.
+        ("changed", |path| fs::write(path, "Odd B\n").unwrap(), Some("Odd B\n")),
+        ("deleted", |path| fs::remove_file(path).unwrap(), None),
+        (
+            "replaced by something that is not a file",
+            |path| {
+                fs::remove_file(path).unwrap();
+                fs::create_dir(path).unwrap();
+            },
+            None,
+        ),
+        (
+            "changed",
+            |path| {
+                fs::write(path.with_extension("tmp"), "from an editor\n").unwrap();
+                fs::rename(path.with_extension("tmp"), path).unwrap();
+            },
+            Some("from an editor\n"),
+        ),
+        ("given another mode or owner", |path| set_mode(path, 0o600), Some("Old B\n")),
+    ];
+    for (change, disturb, text) in cases {
+        let (dir, plan) = three_files();
+        let path = dir.path().join("b.txt");
+        set_mode(&path, 0o644);
+        let err = apply_with(&plan, |index| {
+            if index == 0 {
+                disturb(&path);
+            }
+            assert_eq!(index, 0, "{change}: went on");
+            Ok(())
+        })
+        .unwrap_err();
+        let Error::FileChanged { path: named, change: said } = &err else { panic!("{err}") };
+        assert_eq!((named, *said), (&path, change));
+        let mut expected = as_tree(&ORIGINALS);
+        expected.remove("b.txt");
+        expected.extend(text.map(|text| ("b.txt".to_owned(), text.to_owned())));
+        assert_eq!(tree(dir.path()), expected, "{change}");
+        assert_eq!(path.is_dir(), change.starts_with("replaced"), "{change}");
+    }
+}
+
+#[test]
+fn a_file_that_changed_before_the_apply_began_ends_it_too() {
+    let (dir, plan) = three_files();
+    fs::write(dir.path().join("a.txt"), "edited\n").unwrap();
+    let err = apply_changes(&plan).unwrap_err();
+    assert!(matches!(err, Error::FileChanged { change: "changed", .. }), "{err}");
+    let expected = [("a.txt", "edited\n"), ORIGINALS[1], ORIGINALS[2]];
+    assert_eq!(tree(dir.path()), as_tree(&expected));
+}
+
+/// A file that was written again with the text the plan has is no other file.
+#[test]
+fn a_file_with_the_same_text_is_still_the_one_that_was_read() {
+    let (dir, plan) = three_files();
+    let path = dir.path().join("b.txt");
+    let mode = mode_of(&path);
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "Old B\n").unwrap();
+    set_mode(&path, mode);
+    assert_eq!(apply_changes(&plan).unwrap().files_written, 3);
+}
+
+/// Put a folder that is not empty where `path` is, so that no file can be
+/// renamed to it.
+fn block(path: &Path) {
+    fs::remove_file(path).unwrap();
+    fs::create_dir(path).unwrap();
+    fs::write(path.join("inside.txt"), "x\n").unwrap();
+}
+
+#[test]
+fn a_failed_rollback_names_every_file_that_is_not_restored() {
+    let (dir, plan) = three_files();
+    let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+    let err = apply_with(&plan, |index| {
+        if index < 2 {
+            return Ok(());
+        }
+        block(&a);
+        block(&b);
+        Err(injected(&dir))
+    })
+    .unwrap_err();
+
+    let rollback = err.incomplete_rollback().unwrap();
+    assert_eq!(rollback.not_removed, []);
+    let named: Vec<&PathBuf> = rollback.not_restored.iter().map(|file| &file.path).collect();
+    assert_eq!(named, [&b, &a]);
+    let message = err.to_string();
+    assert!(message.starts_with("the apply failed: i/o error at "), "{message}");
+    assert!(message.contains(": injected; 2 file(s) could not be restored: "), "{message}");
+    for (file, original) in rollback.not_restored.iter().zip(["Old B\n", "Old A\n"]) {
+        let (path, backup) = (file.path.display(), file.backup.display());
+        assert!(message.contains(&format!("{path} (")), "{message}");
+        assert!(message.contains(&format!("; the original is {backup})")), "{message}");
+        assert_eq!(fs::read_to_string(&file.backup).unwrap(), original);
+    }
+    // The third is restored although the two before it are not.
+    assert_eq!(fs::read_to_string(dir.path().join("sub/c.txt")).unwrap(), "Old C\n");
+}
+
+#[test]
+fn a_rollback_keeps_what_was_written_after_the_apply() {
+    let (dir, plan) = three_files();
     let a = dir.path().join("a.txt");
-    fs::write(&a, "Old\n").unwrap();
-    let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
-    let outcome = apply_inner(&plan, |_| Ok(())).unwrap();
-    assert_eq!(outcome.files_written, 1);
-    assert_eq!(fs::read_to_string(&a).unwrap(), "New\n");
+    let err = apply_with(&plan, |_| {
+        fs::write(&a, "typed by the user\n").unwrap();
+        Err(injected(&dir))
+    })
+    .unwrap_err();
+    let rollback = err.incomplete_rollback().unwrap();
+    let [file] = &rollback.not_restored[..] else { panic!("{err}") };
+    assert_eq!((&file.path, &*file.detail), (&a, "it was changed after the apply replaced it"));
+    assert_eq!(fs::read_to_string(&a).unwrap(), "typed by the user\n");
+    assert_eq!(fs::read_to_string(&file.backup).unwrap(), "Old A\n");
+}
+
+/// The path of the one file in `dir` with `part` in its name.
+fn only_file_with(dir: &Path, part: &str) -> PathBuf {
+    let paths = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path());
+    let found: Vec<PathBuf> =
+        paths.filter(|path| path.display().to_string().contains(part)).collect();
+    assert_eq!(found.len(), 1, "{part}: {found:?}");
+    found[0].clone()
+}
+
+#[test]
+fn a_temp_file_that_cannot_be_deleted_is_named() {
+    let (dir, plan) = three_files();
+    let temp = Cell::new(PathBuf::new());
+    let err = apply_with(&plan, |_| {
+        let path = only_file_with(dir.path(), ".b.txt.recast.tmp");
+        block(&path);
+        temp.set(path);
+        Err(injected(&dir))
+    })
+    .unwrap_err();
+    let rollback = err.incomplete_rollback().unwrap();
+    assert_eq!(rollback.not_restored, []);
+    let [leftover] = &rollback.not_removed[..] else { panic!("{err}") };
+    assert_eq!(leftover.path, temp.take());
+    let expected =
+        format!("; 1 temporary file(s) could not be deleted: {} (", leftover.path.display());
+    assert!(err.to_string().contains(&expected), "{err}");
+}
+
+#[test]
+fn a_backup_that_cannot_be_deleted_is_named_and_the_apply_stands() {
+    let (dir, plan) = three_files();
+    let outcome = apply_with(&plan, |index| {
+        if index == 2 {
+            block(&only_file_with(dir.path(), ".a.txt.recast.bak"));
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(outcome.files_written, 3);
+    let [leftover] = &outcome.not_removed[..] else { panic!("{outcome:?}") };
+    assert_eq!(leftover.path, only_file_with(dir.path(), ".a.txt.recast.bak"));
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "New A\n");
+}
+
+#[test]
+fn a_folder_that_cannot_be_synced_undoes_the_apply() {
+    let (dir, plan) = three_files();
+    let sub = dir.path().join("sub");
+    let elsewhere = dir.path().join("elsewhere");
+    let err = apply_with(&plan, |index| {
+        if index == 2 {
+            fs::rename(&sub, &elsewhere).unwrap();
+        }
+        Ok(())
+    })
+    .unwrap_err();
+    let rollback = err.incomplete_rollback().unwrap();
+    assert!(matches!(&rollback.cause, Error::Io { path, .. } if *path == sub), "{err}");
+    // The file in the folder that is gone cannot be restored, the others are.
+    let named: Vec<&PathBuf> = rollback.not_restored.iter().map(|file| &file.path).collect();
+    assert_eq!(named, [&sub.join("c.txt")]);
+    for (name, text) in &ORIGINALS[..2] {
+        assert_eq!(fs::read_to_string(dir.path().join(name)).unwrap(), *text);
+    }
+}
+
+#[test]
+fn a_folder_that_may_not_be_read_is_not_synced() {
+    let dir = TempDir::new().unwrap();
+    assert!(sync_folder(dir.path()).is_ok());
+    set_mode(dir.path(), 0o300);
+    let result = sync_folder(dir.path());
+    set_mode(dir.path(), 0o700);
+    assert!(result.is_ok(), "{result:?}");
+    let missing = sync_folder(&dir.path().join("missing")).unwrap_err();
+    assert_eq!(missing.kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn an_apply_keeps_the_mode() {
+    for mode in [0o600, 0o640, 0o644, 0o666, 0o750, 0o400, 0o444, 0o4755] {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("a.txt");
+        fs::write(&file, "Old\n").unwrap();
+        set_mode(&file, mode);
+        let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
+        apply_changes(&plan).unwrap();
+        assert_eq!(mode_of(&file), mode, "{mode:o}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "New\n", "{mode:o}");
+    }
+}
+
+/// The new text of a private file could be read by others until the mode of
+/// its temp file was set, which came last.
+#[test]
+fn no_temp_file_can_be_read_by_others_before_its_mode_is_set() {
+    let dir = TempDir::new().unwrap();
+    for (mode, created) in
+        [(0o600, 0o600), (0o644, 0o600), (0o666, 0o600), (0o444, 0o400), (0o044, 0)]
+    {
+        let original = dir.path().join(format!("{mode:o}.txt"));
+        fs::write(&original, "Old\n").unwrap();
+        set_mode(&original, mode);
+        let temp = dir.path().join(format!("{mode:o}.tmp"));
+        let original = fs::metadata(&original).unwrap();
+        let file = create_temp(&temp, &original).unwrap();
+        assert_eq!(mode_of(&temp), created, "{mode:o}");
+        copy_access(&file, &original).unwrap();
+        assert_eq!(mode_of(&temp), mode, "{mode:o}");
+    }
+}
+
+#[test]
+fn a_copy_that_replaces_a_rename_leaves_one_file() {
+    let dir = TempDir::new().unwrap();
+    let (src, dst) = (dir.path().join("src"), dir.path().join("dst"));
+    fs::write(&src, "text\n").unwrap();
+    set_mode(&src, 0o640);
+    copy_and_remove(&src, &dst).unwrap();
+    assert_eq!(tree(dir.path()), as_tree(&[("dst", "text\n")]));
+    assert_eq!(mode_of(&dst), 0o640);
+
+    // Nothing to copy from, and nothing to copy to.
+    assert_eq!(copy_and_remove(&src, &dst).unwrap_err().kind(), ErrorKind::NotFound);
+    fs::write(&src, "text\n").unwrap();
+    let into_missing = copy_and_remove(&src, &dir.path().join("missing/dst")).unwrap_err();
+    assert_eq!(into_missing.kind(), ErrorKind::NotFound);
+    assert_eq!(fs::read_to_string(&src).unwrap(), "text\n");
 }

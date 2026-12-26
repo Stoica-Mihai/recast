@@ -14,6 +14,7 @@ mod error;
 #[cfg(feature = "serde")]
 pub mod json;
 mod left_out;
+mod leftovers;
 mod lockfile;
 mod near_miss;
 mod parallel;
@@ -46,6 +47,7 @@ pub use batch::{Batch, BatchRule};
 pub use commit::{ApplyOutcome, apply_changes};
 pub use digest::{PlanDigest, SEMANTICS_VERSION};
 pub use error::{Error, Remedy, Result};
+pub use leftovers::{IncompleteRollback, Leftover, NotRestored};
 pub use lockfile::{
     WorkspaceLock, acquire_workspace_lock, acquire_workspace_lock_for_paths, lock_dir,
     workspace_lock_path, workspace_root,

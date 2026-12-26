@@ -6,7 +6,6 @@
 //! touching the filesystem; pass the plan to
 //! [`crate::apply_changes`] to commit.
 
-use std::fs::Permissions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -96,8 +95,7 @@ impl PlanOptions {
 }
 
 /// One file's worth of pending rewrite work: the text the planner read,
-/// and the text [`crate::apply_changes`] writes. `permissions` comes from
-/// the planner's own metadata read, so the commit does not repeat it.
+/// and the text [`crate::apply_changes`] writes.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct FileChange {
@@ -107,8 +105,6 @@ pub struct FileChange {
     pub before: String,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub after: String,
-    #[cfg_attr(feature = "serde", serde(skip))]
-    pub permissions: Option<Permissions>,
 }
 
 impl FileChange {

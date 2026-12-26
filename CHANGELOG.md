@@ -137,6 +137,29 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   word. The same went for `globs` over MCP, for a batch rule with several
   paths, and for the count of hidden and ignored matches.
 
+- **An apply no longer overwrites a file that changed after it was read.** An
+  edit saved between the plan and the write was lost without a word. Such a
+  file, also one that was deleted or replaced by a folder, now ends the apply
+  with the new error `file_changed`, and every file gets its original back.
+
+- **A rollback that fails says which files it could not restore.** It was
+  reported as the ordinary error that caused it. The new error
+  `incomplete_rollback` names each file, the backup that holds its original and
+  the reason, also in `not_restored` with `--json` and over MCP. A file that was
+  edited after the apply replaced it is kept and named as well.
+
+- **A failed write or sync leaves no temp file,** and one that cannot be deleted
+  is named in `not_removed`. So is a backup that is still there after an apply
+  that worked.
+
+- **The new text of a private file is never readable by others.** Its temp file
+  had the default mode until the text was in it. It also keeps the owner and
+  the group of the original where the system allows it.
+
+- **A folder that cannot be synced ends the apply.** The error was ignored, and
+  a folder was not synced at all for a path such as `a.txt` without a folder in
+  front.
+
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
 
@@ -210,7 +233,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 - **Breaking for users of `recast-core`:** `FileChange::diff` is a method,
   and `FileChange::before` holds the original text. `json::from_plan` and
   `json::from_apply` take the limit for the diffs, and `JsonFile::path` is
-  a string.
+  a string. `FileChange::permissions` is gone, because the apply reads them
+  itself, and `ApplyOutcome` has `not_removed` and is no longer `Copy`.
 
 - **`recast-core` no longer depends on `tempfile`.** Only its tests use it.
 
