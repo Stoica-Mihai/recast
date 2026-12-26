@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2CA6KX3S
 story: STORY-V9G6WWPB
 sprint: null
-status: todo
+status: in_progress
 priority: P2
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "NS82MR7RJ9RQ"
+revision: "NQNCVDH5QM32"
 created: "2026-12-26T15:37:33Z"
-updated: "2026-12-26T15:37:33Z"
-fingerprint: "sha256:fa6ee58b58ea915ae114953016d39a7169c36dc56788b4fa42e01f99bba3f207"
+updated: "2026-12-26T18:08:53Z"
+fingerprint: "sha256:268620e44b4708eeaac2e7d3cf23462fd094beff31b7747987fea655887a4ee8"
 ---
 
 # Say so when a named file is skipped as binary
@@ -38,4 +38,5 @@ recast Foo Bar notes.txt, where notes.txt holds a NUL byte, says found 0, and wi
 
 ## History
 
+- NQNCVDH5QM32 2026-12-26T18:08:53Z recast-build: Moved todo -> in_progress
 - NS82MR7RJ9RQ 2026-12-26T15:37:33Z claude: Created

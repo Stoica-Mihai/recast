@@ -17,7 +17,7 @@ use recast_core::json::ErrorKind;
 use recast_core::{
     Batch, BatchRule, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
     NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
-    SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions, WorkspaceLock,
+    SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
     acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
     plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
@@ -704,28 +704,55 @@ fn run_stdin(
     Ok(EXIT_OK)
 }
 
-/// Name the files that were not searched, on stderr. Binary files alone are
-/// not worth a line: most projects hold some.
+/// Name the files that were not searched, on stderr. Binary files below a
+/// folder are not worth a line of their own: most projects hold some.
 fn emit_skipped(out: &OutputOptions, skipped: &SkippedFiles) -> Result<()> {
-    if out.json || skipped.may_hold_matches() == 0 {
+    if out.json {
         return Ok(());
     }
     let mut stderr = io::stderr().lock();
-    write!(stderr, "recast: skipped {} file(s) that may hold matches", skipped.may_hold_matches())?;
-    match skipped.count(SkipReason::Binary) {
-        0 => writeln!(stderr)?,
-        binaries => writeln!(stderr, ", and {binaries} binary file(s)")?,
+    let files = skipped.may_hold_matches();
+    if !files.is_empty() {
+        write!(stderr, "recast: skipped {} file(s) that may hold matches", files.len())?;
+        match skipped.count(SkipReason::Binary) {
+            0 => writeln!(stderr)?,
+            binaries => writeln!(stderr, ", and {binaries} binary file(s)")?,
+        }
+        list_skipped(out, &mut stderr, files)?;
     }
+    let binaries = skipped.named_binaries();
+    if !binaries.is_empty() {
+        let count = binaries.len();
+        writeln!(
+            stderr,
+            "recast: {count} file(s) named as a path are binary and were not searched"
+        )?;
+        list_skipped(out, &mut stderr, binaries)?;
+    }
+    Ok(())
+}
+
+fn list_skipped(out: &OutputOptions, to: &mut impl Write, files: &[SkippedFile]) -> Result<()> {
     if out.quiet {
         return Ok(());
     }
-    for file in skipped.listed() {
-        writeln!(stderr, "  {}: {}", file.path.display(), file.detail)?;
+    let listed = &files[..files.len().min(SkippedFiles::MAX_LISTED)];
+    for file in listed {
+        writeln!(to, "  {}: {}", file.path.display(), file.detail)?;
     }
-    if skipped.unlisted() > 0 {
-        writeln!(stderr, "  and {} more", skipped.unlisted())?;
+    if files.len() > listed.len() {
+        writeln!(to, "  and {} more", files.len() - listed.len())?;
     }
     Ok(())
+}
+
+/// What a run says that found nothing to change and may.
+fn no_change_note(plan: &Plan) -> &'static str {
+    if plan.files_searched == 0 {
+        "recast: no file was searched, so nothing changes."
+    } else {
+        "recast: already applied; no changes needed."
+    }
 }
 
 fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
@@ -736,7 +763,7 @@ fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
 
     let mut stdout = io::stdout().lock();
     if matches!(plan.outcome, PlanOutcome::AlreadyApplied) {
-        writeln!(stdout, "recast: already applied; no changes needed.")?;
+        writeln!(stdout, "{}", no_change_note(plan))?;
         return Ok(());
     }
     if !out.quiet {
@@ -762,7 +789,7 @@ fn emit_apply(out: &OutputOptions, plan: &Plan) -> Result<()> {
     }
     let mut stderr = io::stderr().lock();
     if matches!(plan.outcome, PlanOutcome::AlreadyApplied) {
-        writeln!(stderr, "recast: already applied; no changes needed.")?;
+        writeln!(stderr, "{}", no_change_note(plan))?;
         return Ok(());
     }
     if out.verbose {

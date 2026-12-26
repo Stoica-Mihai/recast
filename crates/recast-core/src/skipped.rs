@@ -23,13 +23,19 @@ pub enum SkipReason {
 pub struct SkippedFile {
     pub path: PathBuf,
     pub reason: SkipReason,
-    /// The encoding, the size or the operating system's error.
+    /// The encoding, the size, the operating system's error or what makes a
+    /// file binary.
     pub detail: String,
+    /// False for a file that is only counted.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    is_listed: bool,
 }
 
 impl SkippedFile {
-    pub(crate) fn binary(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), reason: SkipReason::Binary, detail: String::new() }
+    /// `is_named` says that the file is itself a path of the run.
+    pub(crate) fn binary(path: &Path, is_named: bool) -> Self {
+        let detail = "not text, or text with a NUL byte in it".to_owned();
+        Self { path: path.to_path_buf(), reason: SkipReason::Binary, detail, is_listed: is_named }
     }
 
     /// The entry for a file whose error does not stop the run, or the error
@@ -49,28 +55,33 @@ impl SkippedFile {
             }
             _ => return Err(err),
         };
-        Ok(Self { path: path.to_path_buf(), reason, detail })
+        Ok(Self { path: path.to_path_buf(), reason, detail, is_listed: true })
     }
 }
 
-/// Every file that was skipped. Binary files are only counted: a project
-/// can hold hundreds, and they would hide the few that matter.
+/// Every file that was skipped. Binary files below a folder are only
+/// counted: a project can hold hundreds, and they would hide the few that
+/// matter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct SkippedFiles {
     files: Vec<SkippedFile>,
+    named_binaries: Vec<SkippedFile>,
     binaries: usize,
 }
 
 impl SkippedFiles {
-    /// How many files one report names.
+    /// How many files that may hold matches one report names, and how many
+    /// binary ones.
     pub const MAX_LISTED: usize = 50;
 
     pub(crate) fn new(mut files: Vec<SkippedFile>) -> Self {
-        let all = files.len();
-        files.retain(|file| file.reason != SkipReason::Binary);
         files.sort_by(|a, b| (a.reason, &a.path).cmp(&(b.reason, &b.path)));
-        Self { binaries: all - files.len(), files }
+        let is_binary = |file: &SkippedFile| file.reason == SkipReason::Binary;
+        let (mut named_binaries, files): (Vec<_>, Vec<_>) = files.into_iter().partition(is_binary);
+        let binaries = named_binaries.len();
+        named_binaries.retain(|file| file.is_listed);
+        Self { files, named_binaries, binaries }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -84,19 +95,14 @@ impl SkippedFiles {
         }
     }
 
-    /// How many files could hold a match that was not seen: all but the
-    /// binary ones.
-    pub fn may_hold_matches(&self) -> usize {
-        self.files.len()
+    /// The files that could hold a match that was not seen, by reason and then
+    /// by path: all but the binary ones.
+    pub fn may_hold_matches(&self) -> &[SkippedFile] {
+        &self.files
     }
 
-    /// The files to name in a report, by reason and then by path.
-    pub fn listed(&self) -> &[SkippedFile] {
-        &self.files[..self.files.len().min(Self::MAX_LISTED)]
-    }
-
-    /// How many more there are than [`listed`](Self::listed) names.
-    pub fn unlisted(&self) -> usize {
-        self.files.len() - self.listed().len()
+    /// The binary files that are themselves a path of the run, by path.
+    pub fn named_binaries(&self) -> &[SkippedFile] {
+        &self.named_binaries
     }
 }

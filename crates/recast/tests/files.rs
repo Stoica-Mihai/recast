@@ -119,6 +119,69 @@ recast: skipped 4 file(s) that may hold matches, and 1 binary file(s)
         .stderr("recast: skipped 4 file(s) that may hold matches, and 1 binary file(s)\n");
 }
 
+const NAMED_BINARY: &str = "\
+recast: 1 file(s) named as a path are binary and were not searched
+  notes.txt: not text, or text with a NUL byte in it
+";
+
+/// `Foo Bar notes.txt` said `found 0`, and `already applied` with
+/// `--at-least 0`, although the file was never searched.
+#[test]
+fn a_binary_file_that_is_itself_a_path_is_named_in_the_text() {
+    let dir = fixture(&[("a.txt", "Foo\n"), ("b.txt", "x\n"), ("notes.txt", "Foo\0\n")]);
+    let none = ["--at-least", "0"];
+    for mode in [&["Foo", "Bar"][..], &["--apply", "Foo", "Bar"], &["--search", "Foo"]] {
+        for (options, paths, exit_code) in [
+            (&[][..], &["a.txt", "notes.txt"][..], 0),
+            (&[], &["notes.txt"], 2),
+            (&none, &["notes.txt"], 0),
+            (&none, &["b.txt", "notes.txt"], 0),
+        ] {
+            fs::write(dir.path().join("a.txt"), "Foo\n").unwrap();
+            let args = [options, mode, paths].concat();
+            let run = recast().current_dir(dir.path()).args(&args).assert().code(exit_code);
+            let run = run.stderr(contains(NAMED_BINARY));
+            let output = run.get_output();
+            let text = [&output.stdout[..], &output.stderr].concat();
+            let text = String::from_utf8(text).unwrap();
+            let is_rewrite = !args.contains(&"--search");
+            let ends_well = is_rewrite && options == none;
+            let is_searched = paths.contains(&"b.txt");
+            let applied = text.contains("already applied; no changes needed.");
+            assert_eq!(applied, ends_well && is_searched, "{args:?}: {text}");
+            let unsearched = text.contains("recast: no file was searched, so nothing changes.");
+            assert_eq!(unsearched, ends_well && !is_searched, "{args:?}: {text}");
+        }
+    }
+    // Below a folder it is no news.
+    recast().current_dir(dir.path()).args(["Foo", "Bar", "."]).assert().success().stderr("");
+}
+
+#[test]
+fn a_binary_file_that_is_itself_a_path_is_told_apart_in_the_json() {
+    let dir = fixture(&[("sub/a.txt", "Foo\n"), ("sub/b.bin", "\0"), ("notes.txt", "Foo\0\n")]);
+    let named = json!({
+        "path": "notes.txt",
+        "reason": "binary",
+        "detail": "not text, or text with a NUL byte in it",
+    });
+    let skipped =
+        |paths: &[&str]| report(dir.path(), &[&["Foo", "Bar"], paths].concat())["skipped"].clone();
+    assert_eq!(skipped(&["."])["files"], json!([]));
+    let found = skipped(&["sub", "notes.txt"]);
+    assert_eq!((&found["binary"], &found["files"]), (&json!(2), &json!([named])));
+    // Also when the walk finds it a second time.
+    assert_eq!(skipped(&[".", "notes.txt"])["files"], json!([named]));
+
+    // A full list of other files leaves no name out.
+    for number in 0..51 {
+        fs::write(dir.path().join(format!("sub/{number}.txt")), b"caf\xe9").unwrap();
+    }
+    let found = skipped(&["sub", "notes.txt"]);
+    let files = found["files"].as_array().unwrap();
+    assert_eq!((files.len(), &files[50], &found["files_truncated"]), (51, &named, &json!(true)));
+}
+
 #[test]
 fn a_run_that_skips_nothing_says_nothing_about_it() {
     let dir = fixture(&[("a.txt", "Foo\n")]);

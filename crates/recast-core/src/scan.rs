@@ -108,6 +108,7 @@ impl<'a, F> Scan<'a, F> {
         let files_scanned = results.len();
         let mut scanned = results.into_iter().collect::<Result<Vec<Scanned>>>()?;
         self.changed.check()?;
+        let files_searched = scanned.iter().filter(|file| file.skipped.is_none()).count();
         for folder in self.found.take_skipped()? {
             let path = folder.path.clone();
             scanned.push(Scanned {
@@ -159,6 +160,6 @@ impl<'a, F> Scan<'a, F> {
         )?;
         let outcome =
             if total_matches == 0 { PlanOutcome::AlreadyApplied } else { PlanOutcome::Changes };
-        Ok(Plan { changes, total_matches, files_scanned, outcome, skipped, digest })
+        Ok(Plan { changes, total_matches, files_scanned, files_searched, outcome, skipped, digest })
     }
 }

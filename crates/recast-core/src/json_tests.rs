@@ -82,7 +82,7 @@ fn sample_skipped() -> SkippedFiles {
     let large = Error::FileTooLarge { path: PathBuf::new(), size: 20, limit: 10 };
     SkippedFiles::new(vec![
         SkippedFile::from_error("src/log.txt".as_ref(), large).unwrap(),
-        SkippedFile::binary("src/logo.png".as_ref()),
+        SkippedFile::binary("src/logo.png".as_ref(), false),
     ])
 }
 
@@ -91,6 +91,7 @@ fn changes_plan() -> Plan {
         changes: sample_changes(),
         total_matches: 3,
         files_scanned: 5,
+        files_searched: 3,
         outcome: PlanOutcome::Changes,
         skipped: sample_skipped(),
         digest: crate::digest::DigestBuilder::new().finish(),
@@ -102,6 +103,7 @@ fn already_applied_plan() -> Plan {
         changes: vec![],
         total_matches: 0,
         files_scanned: 5,
+        files_searched: 5,
         outcome: PlanOutcome::AlreadyApplied,
         skipped: SkippedFiles::default(),
         digest: crate::digest::DigestBuilder::new().finish(),

@@ -67,7 +67,8 @@ impl RecastServer {
                        `skipped` is `{other_encoding, unreadable, too_large, binary, \
                        files_truncated, files: [{path, reason, detail}]}`. Its `files` were not \
                        searched and may hold matches, so read it before you call a change \
-                       complete.\n\
+                       complete. A binary file is in `files` only if it is itself one of \
+                       `paths`, and is otherwise only counted.\n\
                        \n\
                        WHEN TO USE:\n\
                        - Same simple text change in 5+ files (rename, version bump, import \

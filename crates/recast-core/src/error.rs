@@ -407,10 +407,14 @@ fn leftover_note(original: Option<&Path>) -> String {
 }
 
 fn skipped_note(skipped: &SkippedFiles) -> String {
-    match skipped.may_hold_matches() {
-        0 => String::new(),
-        count => format!("; {count} file(s) that may hold matches were skipped"),
+    let mut note = String::new();
+    if let count @ 1.. = skipped.may_hold_matches().len() {
+        note += &format!("; {count} file(s) that may hold matches were skipped");
     }
+    if let count @ 1.. = skipped.named_binaries().len() {
+        note += &format!("; {count} file(s) named as a path are binary and were not searched");
+    }
+    note
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

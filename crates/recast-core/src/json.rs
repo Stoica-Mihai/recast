@@ -46,15 +46,17 @@ pub struct JsonHeader {
     pub digest: String,
 }
 
-/// The files a run could not search: a count for each reason, and the
-/// first [`SkippedFiles::MAX_LISTED`] that are not binary.
+/// The files a run could not search: a count for each reason, the first
+/// [`SkippedFiles::MAX_LISTED`] that may hold matches, and as many binary ones
+/// that are themselves a path of the run.
 #[derive(Debug, Serialize)]
 pub struct JsonSkipped<'a> {
     pub other_encoding: usize,
     pub unreadable: usize,
     pub too_large: usize,
     pub binary: usize,
-    /// `files` leaves some out. Binary files are never in it.
+    /// `files` leaves some out. Binary files below a folder are never in it
+    /// and do not count here.
     pub files_truncated: bool,
     pub files: Vec<JsonSkippedFile<'a>>,
 }
@@ -73,13 +75,15 @@ impl<'a> From<&'a SkippedFiles> for JsonSkipped<'a> {
             reason: file.reason,
             detail: &file.detail,
         };
+        let lists = [skipped.may_hold_matches(), skipped.named_binaries()];
+        let max = SkippedFiles::MAX_LISTED;
         Self {
             other_encoding: skipped.count(SkipReason::OtherEncoding),
             unreadable: skipped.count(SkipReason::Unreadable),
             too_large: skipped.count(SkipReason::TooLarge),
             binary: skipped.count(SkipReason::Binary),
-            files_truncated: skipped.unlisted() > 0,
-            files: skipped.listed().iter().map(to_json).collect(),
+            files_truncated: lists.iter().any(|files| files.len() > max),
+            files: lists.iter().flat_map(|files| files.iter().take(max)).map(to_json).collect(),
         }
     }
 }

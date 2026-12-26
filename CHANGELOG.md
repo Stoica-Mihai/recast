@@ -239,7 +239,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
   Now the run goes on. stderr names each such file with the reason, and every
   JSON report has `skipped`, with a count for each reason and a list of up to
-  50 files. Binary files are only counted. `--strict`, or `strict` over MCP,
+  50 files. Binary files are only counted, unless one is itself a path: then it is
+  named on stderr and in `skipped`, so that `found 0` is not taken for an answer
+  about it. A run that searched no file no longer says `already applied`.
+  `--strict`, or `strict` over MCP,
   stops instead, and does so for text in another encoding too. A path that
   you name yourself still has to exist and be readable.
 
@@ -250,7 +253,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   uncompressed tar of text files is valid UTF-8, so `--apply Foo Barbar .`
   changed the text inside one, and tar could then no longer read the archive.
   A text file with a NUL byte in it is skipped too, in every mode. Such files
-  are counted and not listed, like other binary files. `--stdin` still
+  are reported like other binary files. `--stdin` still
   rewrites text with NUL bytes.
 
 - **Breaking: `--max-files` counts the files that would change,** not the
@@ -272,7 +275,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 - **Breaking for users of `recast-core`:** `PlanOptions` and `SearchOptions`
   have `max_scan` and `strict`, `Plan` and `SearchPlan` have `skipped`,
-  `Error::TooFewMatches` has `skipped` and `near_misses`,
+  `Plan` has `files_searched`, `Error::TooFewMatches` has `skipped` and `near_misses`,
   `Error::remedies` returns a `Vec`, and `json::from_error` borrows the
   error.
 

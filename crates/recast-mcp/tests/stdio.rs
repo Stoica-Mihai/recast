@@ -664,6 +664,19 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
         assert!(message.contains("3 files"), "{tool}: {message}");
     }
 
+    // A binary file is listed when it is itself the path.
+    let image = dir.path().join("image.png");
+    let search = ("recast_search", json!({"pattern": "Widget", "paths": [image]}));
+    let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, &image)));
+    for (tool, args) in calls.into_iter().chain([search]) {
+        let reply = server.call_tool(tool, args);
+        let error = &reply["error"];
+        let file = &error["data"]["skipped"]["files"][0];
+        assert_eq!((&file["path"], &file["reason"]), (&json!(image), &json!("binary")), "{reply}");
+        let note = "; 1 file(s) named as a path are binary and were not searched";
+        assert!(error["message"].as_str().unwrap().contains(note), "{tool}: {reply}");
+    }
+
     // Nothing to report but the error, so the list goes with that.
     fs::remove_file(dir.path().join("a.rs")).unwrap();
     let reply =

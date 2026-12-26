@@ -41,8 +41,13 @@ Every report but an error says what was not searched:
 
 The four counts are always complete. `files` lists what may hold matches, by
 reason and then by path, and at most 50 of them; `files_truncated` is `true`
-when there are more. Binary files are never in it. For text in another
-encoding `detail` names it when recast can tell, such as `UTF-16 LE`.
+when there are more. For text in another encoding `detail` names it when recast
+can tell, such as `UTF-16 LE`.
+
+A binary file that is itself a path of the run comes after them in `files`, with
+the reason `binary`, and at most 50 of those too. A binary file below a folder is
+only counted. An `outcome` of `already_applied` does not say that a file in
+`files` was searched.
 
 An error `too_few_matches` has the same `skipped` when some file was skipped.
 

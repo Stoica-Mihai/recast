@@ -111,12 +111,20 @@ report says so:
 
 The first three may hold matches that were not seen, so they are listed on
 stderr with the reason, at most 50 of them. `--quiet` leaves the number and
-drops the list. Binary files are counted and never listed, and a run that
-skipped nothing else prints nothing about them. With `--json` the counts and
-the list are in [`skipped`](json-schema.md#skipped).
+drops the list. Binary files below a folder are counted and never listed, and a
+run that skipped nothing else prints nothing about them. With `--json` the counts
+and the list are in [`skipped`](json-schema.md#skipped).
 
 A path that you name yourself has to exist and be readable. If it is not,
-that is an error, not a skip.
+that is an error, not a skip. If it is a binary file, the run says so:
+
+```text
+$ recast 'Foo' 'Bar' notes.txt
+recast: match-count guard violated: found 0, required at least 1; 1 file(s)
+named as a path are binary and were not searched
+recast: 1 file(s) named as a path are binary and were not searched
+  notes.txt: not text, or text with a NUL byte in it
+```
 
 One NUL byte anywhere makes a file binary, also when the rest is text. An
 uncompressed tar of text files is such a file, and a rewrite in it would break

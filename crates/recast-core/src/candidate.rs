@@ -50,6 +50,10 @@ impl ReadLimits {
             }
             Ok(Candidate::Skipped { file: SkippedFile::from_error(path, err)?, content })
         };
+        let binary = |content: Vec<u8>| Candidate::Skipped {
+            file: SkippedFile::binary(path, file.is_named),
+            content,
+        };
         let (bytes, hard_links) = match read_bytes(path, self.max_bytes) {
             Ok(Bytes::All { bytes, hard_links }) => (bytes, hard_links),
             Ok(Bytes::Start(start, size)) => {
@@ -57,7 +61,7 @@ impl ReadLimits {
                 // approval needs no more than that.
                 let content = size.to_le_bytes().to_vec();
                 if decode(start) == Decoded::Binary {
-                    return Ok(Candidate::Skipped { file: SkippedFile::binary(path), content });
+                    return Ok(binary(content));
                 }
                 let limit = self.max_bytes;
                 return skip(
@@ -71,7 +75,7 @@ impl ReadLimits {
         let content = content_hash(&bytes).to_vec();
         match decode(bytes) {
             Decoded::Text(text) => Ok(Candidate::Text { text, content, hard_links }),
-            Decoded::Binary => Ok(Candidate::Skipped { file: SkippedFile::binary(path), content }),
+            Decoded::Binary => Ok(binary(content)),
             Decoded::OtherEncoding(encoding) => {
                 skip(Error::OtherEncoding { path: path.to_path_buf(), encoding }, content)
             }

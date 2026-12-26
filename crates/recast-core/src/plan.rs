@@ -150,6 +150,8 @@ pub struct Plan {
     pub changes: Vec<FileChange>,
     pub total_matches: usize,
     pub files_scanned: usize,
+    /// How many of `files_scanned` were not skipped.
+    pub files_searched: usize,
     pub outcome: PlanOutcome,
     /// The files that were found and could not be searched.
     pub skipped: SkippedFiles,

@@ -177,16 +177,16 @@ fn too_few_matches_says_how_many_files_were_not_searched() {
     let plain = "match-count guard violated: found 0, required at least 1";
     assert_eq!(message(vec![]), plain);
     // A binary file is no reason to doubt the count.
-    assert_eq!(message(vec![SkippedFile::binary(Path::new("a.png"))]), plain);
+    assert_eq!(message(vec![SkippedFile::binary(Path::new("a.png"), false)]), plain);
     assert_eq!(
-        message(vec![latin1_file("a.c"), SkippedFile::binary(Path::new("a.png"))]),
+        message(vec![latin1_file("a.c"), SkippedFile::binary(Path::new("a.png"), false)]),
         format!("{plain}; 1 file(s) that may hold matches were skipped")
     );
 }
 
 #[test]
 fn too_few_matches_hands_over_the_skipped_files_of_either_sort() {
-    let binary = SkippedFile::binary(Path::new("a.png"));
+    let binary = SkippedFile::binary(Path::new("a.png"), false);
     for files in [vec![latin1_file("a.c")], vec![binary]] {
         let skipped = SkippedFiles::new(files);
         assert_eq!(too_few(0).with_skipped(&skipped).skipped(), Some(&skipped));

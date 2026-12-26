@@ -42,6 +42,7 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
             changes: changes.collect(),
             total_matches: count,
             files_scanned: count,
+            files_searched: count,
             outcome: PlanOutcome::Changes,
             skipped: SkippedFiles::default(),
             digest: DigestBuilder::new().finish(),
