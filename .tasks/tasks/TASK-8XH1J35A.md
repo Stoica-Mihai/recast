@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-8XH1J35A
 story: STORY-B31KS26R
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "74BRK9059K6R"
+revision: "9XGTP0SAKYSZ"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:49:42Z"
-fingerprint: "sha256:198e4fb5588e1f50b00d73be658eee67a668051543f8d86822d7c59a35ef63cd"
+updated: "2026-12-26T15:50:15Z"
+fingerprint: "sha256:eccba4ac57eaf3069ce3da3a4a40f9dbf815142e97e7c740d83de77e1a829c58"
 ---
 
 # Make every documented feature set compile
@@ -49,6 +49,7 @@ Commit c1f3810. The job features in ci.yml runs just features. The recipe was ru
 
 ## History
 
+- 9XGTP0SAKYSZ 2026-12-26T15:50:15Z claude: Moved review -> done: Accepted: the whole change was read, both criteria have evidence, no fault found. The features job in CI is seen for the first time after the push.
 - 74BRK9059K6R 2026-12-26T15:49:42Z recast-build: Moved in_progress -> review
 - 7271EGNBQ6WZ 2026-12-26T15:49:42Z recast-build: Added note
 - HSWVGESX16K6 2026-12-26T15:49:42Z recast-build: Checked AC-2
