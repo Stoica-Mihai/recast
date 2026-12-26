@@ -542,7 +542,8 @@ pub struct RewriteArgs {
     /// Disable implicit `(?s)` so `.` no longer matches `\n`.
     #[serde(default)]
     pub single_line: bool,
-    /// Include hidden files in the walk.
+    /// Include hidden files in the walk. `.git`, `.hg`, `.jj` and `.svn`
+    /// stay out unless a path names something inside.
     #[serde(default)]
     pub hidden: bool,
     /// Disable `.gitignore` filtering.

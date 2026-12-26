@@ -181,7 +181,8 @@ pub(crate) struct Cli {
     #[command(flatten)]
     guard: GuardOptions,
 
-    /// Include hidden files.
+    /// Include hidden files. .git, .hg, .jj and .svn stay out unless a path
+    /// names something inside.
     #[arg(long, action = ArgAction::SetTrue)]
     hidden: bool,
 

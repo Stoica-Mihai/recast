@@ -3,7 +3,8 @@
 //! Thin wrapper around the `ignore` crate's `WalkBuilder` with the
 //! ripgrep-equivalent defaults (`.gitignore` respected, hidden files
 //! excluded, symlinks not followed). Globs use the override engine so
-//! `!pattern` works as a per-invocation exclude.
+//! `!pattern` works as a per-invocation exclude. No walk enters `.git`,
+//! `.hg`, `.jj` or `.svn`, whatever the filters, unless a root names it.
 //!
 //! ## Symlink semantics
 //!
@@ -30,6 +31,7 @@ use ignore::types::TypesBuilder;
 use ignore::{DirEntry, WalkBuilder, WalkState};
 
 use crate::error::{Error, IoCtx, Result};
+use crate::lockfile::is_version_control;
 use crate::skipped::SkippedFile;
 
 /// Filters applied while walking `roots`.
@@ -184,6 +186,26 @@ fn path_of(error: &ignore::Error) -> Option<&Path> {
     }
 }
 
+/// Whether `entry` is where the walk would enter the data of version
+/// control: `.git` and the like, as a folder or as the file that a worktree
+/// has, or a link into one. Rewriting them breaks the repository. A root is
+/// a path the caller named, and is always entered.
+fn enters_version_control(entry: &DirEntry) -> bool {
+    if entry.depth() == 0 {
+        return false;
+    }
+    if is_version_control(entry.file_name()) {
+        return true;
+    }
+    let is_inside = |path: &Path| {
+        // A link without a target is reported when the walk opens it.
+        std::fs::canonicalize(path).is_ok_and(|path| path.iter().any(is_version_control))
+    };
+    let is_followed_link =
+        entry.path_is_symlink() && !entry.file_type().is_some_and(|file| file.is_symlink());
+    is_followed_link && is_inside(entry.path()) && !entry.path().parent().is_some_and(is_inside)
+}
+
 /// A walk that is set up and has not run yet.
 pub(crate) struct Walk {
     builder: WalkBuilder,
@@ -193,7 +215,8 @@ pub(crate) struct Walk {
 
 impl Walk {
     /// Walk everything below `roots`, or below the current folder if there
-    /// are none, without following links.
+    /// are none, without following links. Only the data of version control is
+    /// left out.
     pub(crate) fn unfiltered<P: AsRef<Path>>(roots: &[P]) -> Self {
         let first = roots.first().map_or(Path::new("."), AsRef::as_ref);
         let mut builder = WalkBuilder::new(first);
@@ -202,6 +225,7 @@ impl Walk {
         }
         builder
             .standard_filters(false)
+            .filter_entry(|entry| !enters_version_control(entry))
             // Honor the surrounding rayon pool's thread count. Falls back
             // to ignore's own default (num_cpus) outside a rayon scope.
             .threads(rayon::current_num_threads().max(1));

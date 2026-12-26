@@ -39,7 +39,7 @@ as two files.
 | `-t LANG`, `--type LANG`     | Include only files of this type (`rust`, `js`, `py`, …) |
 | `-T LANG`, `--type-not LANG` | Exclude this file type                              |
 | `-g PAT`, `--glob PAT`        | Include / exclude glob (`!pat` to exclude), matched relative to each path argument, not to the working directory |
-| `--hidden`            | Include dot-files                                      |
+| `--hidden`            | Include dot-files, but never `.git` and the like       |
 | `--no-ignore`         | Bypass `.gitignore` filtering                          |
 | `--max-bytes N`       | Skip files larger than N bytes (default 10 MiB)        |
 | `--max-files N`       | Refuse runs that would change more than N files (default 1000). With `--search`, runs that find matches in more than N files |
@@ -50,6 +50,13 @@ as two files.
 An include glob wins over the ignore rules, as in ripgrep: `-g '*.log'` also
 takes in log files that are hidden or that `.gitignore` names, though not
 those in a hidden or ignored folder.
+
+No filter brings in the data of version control: `.git`, `.hg`, `.jj` and
+`.svn` are left out of every scan, also with `--hidden` and `--no-ignore`. That
+includes the `.git` file of a worktree or a submodule, and links that lead into
+one of them. To search or change such a file, name it or a folder in it as a
+path, such as `.git/config` or `.git/hooks`. Files such as `.gitignore` and
+`.github` are ordinary hidden files.
 
 ## Skipped files
 

@@ -337,6 +337,91 @@ fn an_approval_refuses_a_file_that_was_skipped_and_can_be_read_now() {
     refused(approve_then(dir.path(), || fs::write(&latin, "Foo e\n").unwrap()));
 }
 
+/// The names of the files that a search for `Foo` finds.
+fn found(dir: &Path, args: &[&str]) -> Vec<String> {
+    let run = recast()
+        .current_dir(dir)
+        .args(["--json", "--at-least", "0", "--hidden", "--no-ignore", "--search", "Foo"])
+        .args(args)
+        .assert()
+        .success();
+    let report = one_line(&run.get_output().stdout);
+    let files = report["files"].as_array().unwrap();
+    files.iter().map(|file| file["path"].as_str().unwrap().to_owned()).collect()
+}
+
+/// `--hidden --apply Foo Bar .` on a branch named Foo used to rewrite
+/// `.git/HEAD`, and git then showed a repository without commits.
+#[test]
+fn no_walk_enters_the_data_of_version_control() {
+    let data = [".git/HEAD", ".hg/dirstate", ".jj/repo/store", ".svn/entries"];
+    // In a worktree and in a submodule `.git` is a file.
+    let nested = ["sub/.git/HEAD", "worktree/.git"];
+    // Ordinary files, whose names only begin like those.
+    let ordinary = [".gitattributes", ".github/ci.yml", ".gitignore", "a.txt", "git/HEAD"];
+    let all = [&data[..], &nested, &ordinary].concat();
+    let files: Vec<(&str, &str)> = all.iter().map(|name| (*name, "Foo\n")).collect();
+
+    let dir = fixture(&files);
+    let expected: Vec<String> = ordinary.iter().map(|name| format!("./{name}")).collect();
+    assert_eq!(found(dir.path(), &["."]), expected);
+    assert_eq!(found(&dir.path().join("sub"), &["."]), Vec::<String>::new());
+
+    let batch = dir.path().join("a.txt");
+    fs::write(&batch, r#"{"rewrites":[{"paths":["."],"rename":{"Foo":"Bar"}}]}"#).unwrap();
+    for args in [&["Foo", "Bar", "."][..], &["--rename", "Foo=Bar", "."], &["--batch", "a.txt"]] {
+        let dir = fixture(&files);
+        fs::copy(&batch, dir.path().join("a.txt")).unwrap();
+        let mut run = recast();
+        run.current_dir(dir.path()).args(["--hidden", "--no-ignore", "--apply"]).args(args);
+        run.assert().success();
+        let content = |name: &&str| fs::read_to_string(dir.path().join(name)).unwrap();
+        for name in data.iter().chain(&nested) {
+            assert_eq!(content(name), "Foo\n", "{name} after {args:?}");
+        }
+        assert_eq!(content(&".github/ci.yml"), "Bar\n", "{args:?}");
+    }
+}
+
+#[test]
+fn a_path_inside_the_data_of_version_control_can_be_named() {
+    let dir = fixture(&[
+        (".git/config", "Foo\n"),
+        (".git/hooks/pre-commit", "Foo\n"),
+        (".git/modules/sub/config", "Foo\n"),
+        ("a.txt", "Foo\n"),
+    ]);
+    let root = dir.path();
+    let below_git = [".git/config", ".git/hooks/pre-commit", ".git/modules/sub/config"];
+    assert_eq!(found(root, &[".git"]), below_git);
+    assert_eq!(found(root, &[".", ".git/hooks"]), ["./a.txt", ".git/hooks/pre-commit"]);
+    assert_eq!(found(root, &[".git/config"]), [".git/config"]);
+    assert_eq!(
+        found(&root.join(".git"), &["."]),
+        ["./config", "./hooks/pre-commit", "./modules/sub/config"]
+    );
+    // This names the folder above, and not `.git`.
+    assert_eq!(found(root, &[".git/.."]), [".git/../a.txt"]);
+    assert_eq!(found(&root.join(".git"), &[".."]), ["../a.txt"]);
+    // A glob selects from what the walk enters.
+    for glob in [".git/**", "**/config"] {
+        assert_eq!(found(root, &["-g", glob, "."]), Vec::<String>::new(), "{glob}");
+    }
+}
+
+#[test]
+fn a_recovery_leaves_the_data_of_version_control_alone_unless_it_is_named() {
+    let backup = ".git/.config.recast.bak.1";
+    let dir = fixture(&[(backup, "before\n"), ("a.txt", "x\n")]);
+    let recover = |path: &str| {
+        recast().current_dir(dir.path()).args(["--recover", path]).assert().success();
+        dir.path().join(".git/config").exists()
+    };
+    assert!(!recover("."));
+    assert!(dir.path().join(backup).exists());
+    assert!(recover(".git"));
+}
+
 /// Switching off any one of these four rules used to fail no test.
 #[test]
 fn hidden_and_ignored_files_are_left_out_until_they_are_asked_for() {

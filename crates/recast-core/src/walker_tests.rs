@@ -287,6 +287,38 @@ fn walker_follow_symlinks_still_honors_gitignore() {
     assert!(!files.iter().any(|p| p.ends_with("ignored.txt")));
 }
 
+/// The name of such a link says nothing about where it leads.
+#[test]
+fn a_followed_link_does_not_lead_into_version_control_from_outside() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    fs::create_dir_all(root.join(".git/hooks")).unwrap();
+    fs::create_dir(root.join("docs")).unwrap();
+    for name in [".git/config", ".git/hooks/pre-commit", "docs/a.txt"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    symlink(root.join(".git"), root.join("to_git")).unwrap();
+    symlink(root.join(".git/hooks"), root.join("to_hooks")).unwrap();
+    symlink(root.join(".git/config"), root.join("to_config")).unwrap();
+    symlink(root.join("docs"), root.join("to_docs")).unwrap();
+    symlink(root.join(".git/hooks"), root.join(".git/to_hooks")).unwrap();
+    let opts = WalkOptions { follow_symlinks: true, hidden: true, ..Default::default() };
+    let below = |start: &Path| -> Vec<PathBuf> {
+        let files = find_files(&[start], &opts).unwrap().files;
+        let mut found: Vec<PathBuf> =
+            files.iter().map(|f| f.identity.strip_prefix(&root).unwrap().to_path_buf()).collect();
+        found.sort();
+        found
+    };
+    assert_eq!(below(&root), [Path::new("docs/a.txt")]);
+    // Inside it, or through a link that is named, nothing is left out.
+    let inside = [Path::new(".git/config"), Path::new(".git/hooks/pre-commit")];
+    assert_eq!(below(&root.join(".git")), inside);
+    assert_eq!(below(&root.join("to_git")), inside);
+}
+
 #[test]
 fn walker_glob_negate_excludes_vendor() {
     let dir = TempDir::new().unwrap();

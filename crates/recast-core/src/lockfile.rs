@@ -20,6 +20,7 @@
 //! a process creating a fresh file at the same path lock two different
 //! objects, and both succeed.
 
+use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,11 @@ use crate::error::{Error, IoCtx, Result};
 
 /// Directory entries that mark the root of a checkout.
 const VCS_MARKERS: [&str; 4] = [".git", ".hg", ".jj", ".svn"];
+
+/// Whether a directory entry called `name` holds the data of version control.
+pub(crate) fn is_version_control(name: &OsStr) -> bool {
+    VCS_MARKERS.iter().any(|marker| name == *marker)
+}
 
 /// RAII guard around an exclusively-locked lockfile. Drop to release.
 #[derive(Debug)]

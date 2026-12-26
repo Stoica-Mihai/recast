@@ -1,6 +1,6 @@
 # Safety guarantees
 
-The six things that make recast safer than `sed` / `sd` / a Python
+The seven things that make recast safer than `sed` / `sd` / a Python
 heredoc.
 
 ## 1. Match-required guard
@@ -152,3 +152,12 @@ are zero bytes and live in a directory the system clears.
 `--force` bypasses the lock for cases you genuinely understand (e.g.,
 the previous holder crashed and you've already run `--recover`).
 `--check` and `--diff` skip the lock since they don't write.
+
+## 7. Version control data is out of reach
+
+No scan enters `.git`, `.hg`, `.jj` or `.svn`. A rename over `.` with
+`--hidden` cannot rewrite a branch name in `.git/HEAD` or break the link
+between a worktree and its repository. This holds for every mode, for each
+scope of a batch and for `--recover`, and there is no option to turn it off.
+The one way in is to name a path inside, such as `.git/config`. Leftovers of an
+interrupted apply in there are found with `--recover .git`.

@@ -132,6 +132,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   and nothing used the original string any more. Keep the string you pass
   to `CompiledPattern::compile` if you need it.
 
+- **Breaking: no scan enters `.git`, `.hg`, `.jj` or `.svn`,** also with
+  `--hidden` and `--no-ignore`. `--hidden --apply Foo Bar .` on a branch
+  named `Foo` used to rewrite `.git/HEAD`, and git then showed a repository
+  without commits. The `.git` file of a worktree or a submodule and links
+  that lead into such a folder are left out as well. Name a path inside,
+  such as `.git/config` or `.git/hooks`, to work on it. There is no option.
+  `--recover` follows the same rule.
+
 - **Breaking: a file that cannot be searched is skipped and reported.** A
   file that is not UTF-8 used to be skipped without a word, so a rename could
   look complete when it was not. One file over `--max-bytes`, or one file or
