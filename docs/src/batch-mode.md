@@ -51,7 +51,8 @@ recast: plan 3543a412d40604aa6b1572f2ad4647f24aa8f4293d755abab1b9a6792a28b859
 recast: apply exactly this with --expect 3543a412d40604aa6b1572f2ad4647f24aa8f4293d755abab1b9a6792a28b859
 ```
 
-A rule's `paths` may name a directory or a single file. A rule covers the
+A rule's `paths` may name a directory, a single file or a
+[glob](cli-reference.md) such as `src/**/*.rs`. A rule covers the
 files that a lone `--rename` over the same paths would scan, so a file that
 `.gitignore` or a filter hides from one rule is left to the others.
 

@@ -42,6 +42,7 @@ fn authored_messages() -> Vec<Error> {
             suggestion: Some("${1}_new".to_owned()),
         },
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
+        Error::NoFileMatches { path: PathBuf::from("src/*.rs"), hidden: true, ignored: true },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
         Error::FileTooLarge { path: p(), size: 20_000_000, limit: 10_485_760 },
         Error::OtherEncoding { path: p(), encoding: "UTF-16 LE" },

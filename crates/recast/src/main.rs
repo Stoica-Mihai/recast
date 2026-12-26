@@ -157,7 +157,7 @@ pub(crate) struct Cli {
     replacement: Option<String>,
 
     /// Paths or globs to scan. Defaults to the current directory if omitted.
-    /// .gitignore respected by default.
+    /// Quote a glob, such as 'src/**/*.rs'. .gitignore respected by default.
     paths: Vec<String>,
 
     #[command(flatten)]

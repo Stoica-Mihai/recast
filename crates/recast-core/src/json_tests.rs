@@ -241,6 +241,10 @@ fn error_kind_covers_every_error_variant() {
             ErrorKind::OtherEncoding,
         ),
         (Error::TooManyScanned { count: 2, limit: 1 }, ErrorKind::TooManyScanned),
+        (
+            Error::NoFileMatches { path: PathBuf::from("*.rs"), hidden: false, ignored: false },
+            ErrorKind::NoFileMatches,
+        ),
         (Error::TooManyMatches { found: 5, allowed: 3 }, ErrorKind::TooManyMatches),
         (
             Error::NonConvergentReplacement { path: PathBuf::from("x"), extra: 1 },

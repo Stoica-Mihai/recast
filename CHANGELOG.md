@@ -86,6 +86,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `malformed_plan_digest`; both carry empty `remedies`, because no
   argument makes a stale approval valid — you re-preview.
 
+- **A quoted glob works as a path,** as the help and the MCP schema always
+  said: `recast Old New 'src/**/*.rs'`. It failed with "No such file or
+  directory", and an MCP caller has no shell to expand it. It works in every
+  mode, in the rules of a batch and in every MCP tool but `recast_recover`,
+  and leaves out hidden and ignored files as a folder does. A glob that leads
+  to no file is the new error `no_file_matches`. A file or folder whose name
+  is exactly what was typed still wins.
+
 - **An error for zero matches says what was close.** `found 0` did not tell a
   wrong pattern from a wrong option. The error now counts the matches there
   would be ignoring case, inside longer words when `--word` is on, and in

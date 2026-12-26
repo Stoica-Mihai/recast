@@ -24,6 +24,7 @@ mod proptests;
 mod rename;
 mod replacement;
 mod rewrite;
+mod roots;
 mod scan;
 #[cfg(feature = "script")]
 mod script;

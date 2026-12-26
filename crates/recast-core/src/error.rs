@@ -42,6 +42,14 @@ pub enum Error {
     #[error("invalid glob: {0}")]
     InvalidGlob(#[from] globset::Error),
 
+    /// `hidden` and `ignored` say that some file matches and was left out for
+    /// that.
+    #[error(
+        "no file to search matches the path `{}`{}",
+        .path.display(), left_out_note(*.hidden, *.ignored)
+    )]
+    NoFileMatches { path: PathBuf, hidden: bool, ignored: bool },
+
     #[error("walk failed: {0}")]
     Walk(#[from] ignore::Error),
 
@@ -158,6 +166,7 @@ pub enum ErrorKind {
     InvalidRegex,
     UnknownGroup,
     InvalidGlob,
+    NoFileMatches,
     Walk,
     Io,
     FileTooLarge,
@@ -225,6 +234,10 @@ impl Error {
     /// drifted out of sync before this existed.
     pub fn remedies(&self) -> Vec<Remedy> {
         match self {
+            Error::NoFileMatches { hidden, ignored, .. } => {
+                let hidden = hidden.then_some(Remedy::Hidden);
+                hidden.into_iter().chain(ignored.then_some(Remedy::NoIgnore)).collect()
+            }
             Error::FileTooLarge { .. } => vec![Remedy::MaxBytes],
             Error::TooManyFiles { .. } => vec![Remedy::MaxFiles],
             Error::TooManyScanned { .. } => vec![Remedy::MaxScan],
@@ -269,6 +282,7 @@ impl Error {
             Error::InvalidRegex(_) => ErrorKind::InvalidRegex,
             Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
             Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
+            Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,
             Error::FileTooLarge { .. } => ErrorKind::FileTooLarge,
@@ -332,6 +346,15 @@ impl Error {
             **skipped = files.clone();
         }
         self
+    }
+}
+
+fn left_out_note(hidden: bool, ignored: bool) -> &'static str {
+    match (hidden, ignored) {
+        (false, false) => "",
+        (true, false) => "; the ones that do are hidden",
+        (false, true) => "; the ones that do are ignored",
+        (true, true) => "; the ones that do are hidden or ignored",
     }
 }
 

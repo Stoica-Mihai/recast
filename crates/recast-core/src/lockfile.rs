@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use fs2::FileExt;
 
 use crate::error::{Error, IoCtx, Result};
+use crate::roots::start_of;
 
 /// Directory entries that mark the root of a checkout.
 const VCS_MARKERS: [&str; 4] = [".git", ".hg", ".jj", ".svn"];
@@ -86,14 +87,18 @@ fn common_ancestor(paths: &[PathBuf]) -> Option<PathBuf> {
     Some(buf)
 }
 
-/// Workspace root covering `paths`: canonicalize each one, take their
+/// Workspace root covering `paths`, where a glob counts as the folder in
+/// front of it: canonicalize each one, take their
 /// deepest common ancestor, then walk up to the nearest enclosing VCS
 /// checkout. Falls back to the common ancestor itself when no marker is
 /// found, which means an un-versioned tree still keys per-subtree — see
 /// `docs/src/safety.md`.
 pub fn workspace_root(paths: &[PathBuf]) -> PathBuf {
-    let canonical: Vec<PathBuf> =
-        paths.iter().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())).collect();
+    let canonical: Vec<PathBuf> = paths
+        .iter()
+        .map(|path| start_of(path))
+        .map(|path| std::fs::canonicalize(&path).unwrap_or(path))
+        .collect();
     let start = common_ancestor(&canonical).unwrap_or_else(|| PathBuf::from("."));
     let start = if start.is_file() {
         start.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("/"))

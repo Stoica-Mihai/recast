@@ -304,6 +304,7 @@ the count it owns.
          | "invalid_regex"
          | "unknown_group"
          | "invalid_glob"
+         | "no_file_matches"
          | "walk"
          | "io"
          | "script_parse"

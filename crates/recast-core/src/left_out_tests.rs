@@ -23,12 +23,17 @@ fn left_out(dir: &TempDir, roots: &[&str], opts: &WalkOptions, budget: &mut Budg
     let roots: Vec<PathBuf> = roots.iter().map(|root| dir.path().join(root)).collect();
     let searched = find_files(&roots, opts).unwrap().files;
     let searched: Vec<&FoundFile> = searched.iter().collect();
-    find_left_out(&roots, opts, &searched, 1000, budget)
+    let [roots] = &Roots::split(&roots).unwrap()[..] else { panic!("more than one walk") };
+    find_left_out(roots, opts, &searched, 1000, budget)
         .unwrap()
         .into_iter()
-        .map(|LeftOutFile { file, is_hidden }| {
+        .map(|LeftOutFile { file, reason }| {
             let path = file.path.strip_prefix(dir.path()).unwrap().display().to_string();
-            if is_hidden { format!("{path} (hidden)") } else { path }
+            match reason {
+                LeftOutReason::Ignored => path,
+                LeftOutReason::Hidden => format!("{path} (hidden)"),
+                LeftOutReason::HiddenAndIgnored => format!("{path} (both)"),
+            }
         })
         .collect()
 }
@@ -50,6 +55,41 @@ fn what_a_run_searched_is_not_listed_and_the_rest_comes_nearest_first() {
     // A root is searched because it was named, whatever its name.
     let opts = WalkOptions::default();
     assert_eq!(left_out(&dir, &[".e", "a.txt"], &opts, &mut Budget::new()), [""; 0]);
+}
+
+#[test]
+fn a_file_is_left_out_for_what_is_switched_off() {
+    let dir = tree(&["a.txt", ".b.txt", "out/c.txt", "out/.d.txt", ".e/f.txt", ".e/g.log"]);
+    fs::write(dir.path().join(".ignore"), "out\n*.log\n").unwrap();
+    let with = |hidden: bool, no_ignore: bool| {
+        let globs = vec!["!.ignore".to_owned()];
+        let opts = WalkOptions { hidden, no_ignore, globs, ..WalkOptions::default() };
+        left_out(&dir, &["."], &opts, &mut Budget::new())
+    };
+    let neither = [
+        ".b.txt (hidden)",
+        ".e/f.txt (hidden)",
+        ".e/g.log (both)",
+        "out/.d.txt (both)",
+        "out/c.txt",
+    ];
+    assert_eq!(with(false, false), neither);
+    assert_eq!(with(true, false), [".e/g.log", "out/.d.txt", "out/c.txt"]);
+    let hidden =
+        [".b.txt (hidden)", ".e/f.txt (hidden)", ".e/g.log (hidden)", "out/.d.txt (hidden)"];
+    assert_eq!(with(false, true), hidden);
+    assert_eq!(with(true, true), [""; 0]);
+}
+
+#[test]
+fn a_glob_in_place_of_a_path_holds_here_too() {
+    let dir = tree(&["src/.a.txt", "src/.b.rs", "src/deep/.c.txt", ".d.txt"]);
+    let opts = WalkOptions { globs: vec!["!*.rs".to_owned()], ..WalkOptions::default() };
+    fs::write(dir.path().join("src/x.txt"), "").unwrap();
+    let found = |glob: &str| left_out(&dir, &[glob], &opts, &mut Budget::new());
+    // `src/deep` matches, so everything in it is meant.
+    assert_eq!(found("src/*"), ["src/.a.txt (hidden)", "src/deep/.c.txt (hidden)"]);
+    assert_eq!(found("s*/*.txt"), ["src/.a.txt (hidden)"]);
 }
 
 #[test]

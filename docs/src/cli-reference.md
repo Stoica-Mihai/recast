@@ -10,6 +10,25 @@ by its shortest spelling. When the paths name both a symlink and the file it
 points to, the real file is the one shown and written. Two hard links count
 as two files.
 
+A path is a file, a folder or a glob. Put a glob in quotes, so that the shell
+leaves it alone:
+
+```bash
+recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
+```
+
+- `*` and `?` stay within one folder, `**` spans any number of them, `[ab]` is
+  one of the characters, `{a,b}` one of the alternatives. `\*` is a plain star.
+- A folder that matches is searched with everything in it.
+- What a run over a folder leaves out, a glob leaves out as well: hidden files,
+  what `.gitignore` names, and `.git` and the like. Only the part in front of
+  the glob counts as named, so `out/*.txt` looks into an ignored `out`.
+- A glob that leads to no file is the error `no_file_matches`, also with
+  `--at-least 0`. It says so when the files that match are hidden or ignored.
+- A file or folder with exactly that name wins: `app/[id]/*.tsx` looks into the
+  folder `[id]` if there is one.
+- `--recover` takes files and folders only.
+
 ## Modes
 
 | Flag                | Effect                                                     |
@@ -46,6 +65,9 @@ as two files.
 | `--max-scan N`        | Refuse runs that would read more than N files (default 100000) |
 | `--strict`            | Stop on a file that would be [skipped](#skipped-files), unless it is binary |
 | `--expect DIGEST`     | Only proceed if the plan matches the reviewed one. See [Approving a preview](./approved-apply.md) |
+
+With a glob as the path, `--glob` is matched relative to the folder in front of
+it: `src` for `src/**/*.rs`.
 
 An include glob wins over the ignore rules, as in ripgrep: `-g '*.log'` also
 takes in log files that are hidden or that `.gitignore` names, though not

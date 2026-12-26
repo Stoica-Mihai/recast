@@ -666,6 +666,46 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
     assert_eq!(data["skipped"]["files"][0]["path"], json!(latin), "{reply}");
 }
 
+/// The schema always said "paths or globs", and a glob failed with
+/// "No such file or directory". An MCP caller has no shell to expand one.
+#[test]
+fn every_mcp_tool_that_reads_files_takes_a_glob_as_a_path() {
+    let mut server = Server::start();
+    for tool in WRITE_MODES.map(|(_, writer)| writer).into_iter().chain(["recast_search"]) {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("src/deep")).unwrap();
+        for name in ["src/a.rs", "src/deep/b.rs", "src/c.txt", "d.rs"] {
+            fs::write(dir.path().join(name), WRITE_MODE_SOURCE).unwrap();
+        }
+        let with = |glob: &str| {
+            let mut args = match tool {
+                "recast_search" => json!({"pattern": "Widget", "paths": [dir.path().join(glob)]}),
+                _ => write_mode_args(tool, &dir.path().join(glob)),
+            };
+            if !matches!(tool, "recast_search" | "recast_apply") {
+                args["apply"] = json!(true);
+            }
+            args
+        };
+        let reply = server.call_tool(tool, with("src/**/*.rs"));
+        let texts = contents(&reply);
+        let report: Value = serde_json::from_str(&texts[0]).unwrap();
+        assert_eq!(report["files_scanned"], 2, "{tool}: {report}");
+        assert_eq!(report["total_matches"], 2, "{tool}: {report}");
+        for name in ["src/a.rs", "src/deep/b.rs", "src/c.txt", "d.rs"] {
+            let is_changed =
+                fs::read_to_string(dir.path().join(name)).unwrap() != WRITE_MODE_SOURCE;
+            let is_expected =
+                tool != "recast_search" && name.starts_with("src/") && name != "src/c.txt";
+            assert_eq!(is_changed, is_expected, "{tool}: {name}");
+        }
+
+        let (kind, message, remedies) = error_of(&server.call_tool(tool, with("src/*.py")));
+        assert_eq!((kind.as_str(), remedies.len()), ("no_file_matches", 0), "{tool}: {message}");
+        assert!(message.contains("src/*.py`"), "{tool}: {message}");
+    }
+}
+
 /// `remedies` held only `at_least`, so an agent accepted zero matches
 /// instead of correcting its pattern.
 #[test]

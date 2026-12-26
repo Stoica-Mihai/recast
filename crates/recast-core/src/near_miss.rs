@@ -14,10 +14,11 @@ use regex::Regex;
 
 use crate::candidate::{Candidate, ReadLimits};
 use crate::error::Remedy;
-use crate::left_out::{Budget, LeftOutFile, find_left_out};
+use crate::left_out::{Budget, LeftOutFile, LeftOutReason, find_left_out};
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::rename::RenameMap;
-use crate::walker::{FoundFile, WalkOptions, find_among};
+use crate::roots::Roots;
+use crate::walker::{FoundFile, WalkOptions};
 
 /// How many matches there would be if one thing were different. Two things
 /// that have to change together are not looked for.
@@ -246,9 +247,7 @@ pub(crate) fn find_near_misses(
     let mut total = NearMisses::default();
     for scope in scopes {
         total += count_in_files(&scope, limits);
-        if !(walk.hidden && walk.no_ignore) {
-            total += count_in_left_out(&scope, walk, limits, &mut budget);
-        }
+        total += count_in_left_out(&scope, walk, limits, &mut budget);
     }
     total.incomplete = budget.is_exhausted;
     total
@@ -280,45 +279,34 @@ fn count_in_left_out(
     limits: ReadLimits,
     budget: &mut Budget,
 ) -> NearMisses {
-    let left_out = find_left_out(&scope.roots, walk, &scope.files, limits.max_bytes, budget);
-    // The globs were accepted when the run began, so this cannot fail.
-    let Ok(left_out) = left_out else { return NearMisses::default() };
-    let matching: Vec<(&LeftOutFile, usize)> = left_out
-        .par_iter()
-        .filter_map(|file| {
-            let count = (scope.patterns.exact)(&read_text(&file.file, limits)?);
-            (count > 0).then_some((file, count))
+    // The paths and filters were accepted when the run began, so neither of
+    // these fails.
+    let mut left_out: Vec<LeftOutFile> = Roots::split(&scope.roots)
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|roots| {
+            find_left_out(roots, walk, &scope.files, limits.max_bytes, budget).unwrap_or_default()
         })
         .collect();
+    // A glob and another path can lead to the same file.
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    left_out.retain(|file| seen.insert(file.file.identity.clone()));
 
-    let only_hidden = find_only_hidden(&scope.roots, walk, &matching);
+    let counts: Vec<(LeftOutReason, usize)> = left_out
+        .par_iter()
+        .filter_map(|LeftOutFile { file, reason }| {
+            Some((*reason, (scope.patterns.exact)(&read_text(file, limits)?)))
+        })
+        .collect();
     let mut near_misses = NearMisses::default();
-    for (LeftOutFile { file, is_hidden }, count) in matching {
-        *match (*is_hidden && !walk.hidden, only_hidden.contains(&file.identity)) {
-            (false, _) => &mut near_misses.in_ignored_files,
-            (true, true) => &mut near_misses.in_hidden_files,
-            (true, false) => &mut near_misses.in_hidden_and_ignored_files,
+    for (reason, count) in counts {
+        *match reason {
+            LeftOutReason::Hidden => &mut near_misses.in_hidden_files,
+            LeftOutReason::Ignored => &mut near_misses.in_ignored_files,
+            LeftOutReason::HiddenAndIgnored => &mut near_misses.in_hidden_and_ignored_files,
         } += count;
     }
     near_misses
-}
-
-/// Those of `files` that a run finds once hidden files are included.
-fn find_only_hidden(
-    roots: &[PathBuf],
-    walk: &WalkOptions,
-    files: &[(&LeftOutFile, usize)],
-) -> HashSet<PathBuf> {
-    let hidden: Vec<&FoundFile> =
-        files.iter().filter(|(file, _)| file.is_hidden).map(|(file, _)| &file.file).collect();
-    if walk.hidden || hidden.is_empty() {
-        return HashSet::new();
-    }
-    let opts = WalkOptions { hidden: true, follow_symlinks: false, ..walk.clone() };
-    // Without this answer both options are offered, and both together help.
-    find_among(roots, &opts, &hidden)
-        .map(|found| found.files.into_iter().map(|file| file.identity).collect())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

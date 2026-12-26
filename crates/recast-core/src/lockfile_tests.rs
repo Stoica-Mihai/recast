@@ -70,6 +70,28 @@ fn a_subtree_and_its_parent_resolve_to_one_root() {
     assert_eq!(workspace_root(&[src]), workspace_root(&[sub]));
 }
 
+/// A path that does not exist used to be taken as it is, so the lock was on
+/// a folder called `*.rs`.
+#[test]
+fn a_glob_locks_the_checkout_around_the_folder_in_front_of_it() {
+    let dir = repo();
+    fs::create_dir_all(dir.path().join("src/sub")).unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    for glob in ["src/sub/*.rs", "src/**/*.rs", "*.rs", "missing/*.rs"] {
+        assert_eq!(workspace_root(&[dir.path().join(glob)]), root, "{glob}");
+    }
+
+    let _held = acquire_workspace_lock_for_paths(&[dir.path().join("src")]).unwrap();
+    let blocked = acquire_workspace_lock_for_paths(&[dir.path().join("src/**/*.rs")]).unwrap_err();
+    assert!(matches!(blocked, Error::Locked { .. }), "{blocked:?}");
+
+    // Without a checkout around it, the folder itself is locked.
+    let plain = TempDir::new().unwrap();
+    fs::create_dir(plain.path().join("src")).unwrap();
+    let src = fs::canonicalize(plain.path().join("src")).unwrap();
+    assert_eq!(workspace_root(&[src.join("*.rs")]), workspace_root(&[src]));
+}
+
 #[test]
 fn a_subtree_contends_with_a_lock_held_on_the_repo_root() {
     let dir = repo();

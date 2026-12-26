@@ -6,9 +6,10 @@ use std::fs::{self, DirEntry};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::lockfile::is_version_control;
-use crate::walker::{FoundFile, NameFilter, WalkOptions};
+use crate::roots::Roots;
+use crate::walker::{FoundFile, NameFilter, WalkOptions, find_among};
 
 /// How much one search of left out files may look at.
 #[derive(Debug, Clone, Copy)]
@@ -44,8 +45,14 @@ impl Budget {
 
 pub(crate) struct LeftOutFile {
     pub file: FoundFile,
-    /// Its own name or that of a folder above it starts with a dot.
-    pub is_hidden: bool,
+    pub reason: LeftOutReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeftOutReason {
+    Hidden,
+    Ignored,
+    HiddenAndIgnored,
 }
 
 struct Folder {
@@ -62,18 +69,76 @@ struct Folder {
 /// The result is only a hint for the reader, so what cannot be opened is
 /// passed over.
 pub(crate) fn find_left_out(
-    roots: &[PathBuf],
+    roots: &Roots,
     opts: &WalkOptions,
     searched: &[&FoundFile],
     max_bytes: u64,
     budget: &mut Budget,
 ) -> Result<Vec<LeftOutFile>> {
+    if opts.hidden && opts.no_ignore {
+        return Ok(Vec::new());
+    }
+    let files = list_left_out(roots, opts, searched, max_bytes, budget)?;
+    let only_hidden = find_only_hidden(roots, opts, &files);
+    let to_left_out = |(file, is_hidden): (FoundFile, bool)| {
+        let reason = match (is_hidden && !opts.hidden, only_hidden.contains(&file.identity)) {
+            (false, _) => LeftOutReason::Ignored,
+            (true, true) => LeftOutReason::Hidden,
+            (true, false) => LeftOutReason::HiddenAndIgnored,
+        };
+        LeftOutFile { file, reason }
+    };
+    Ok(files.into_iter().map(to_left_out).collect())
+}
+
+/// Those of `files` that a run finds once hidden files are included.
+fn find_only_hidden(
+    roots: &Roots,
+    opts: &WalkOptions,
+    files: &[(FoundFile, bool)],
+) -> HashSet<PathBuf> {
+    let hidden: Vec<&FoundFile> =
+        files.iter().filter(|(_, is_hidden)| *is_hidden).map(|(file, _)| file).collect();
+    if opts.hidden || hidden.is_empty() {
+        return HashSet::new();
+    }
+    let opts = WalkOptions { hidden: true, follow_symlinks: false, ..opts.clone() };
+    // Without this answer both options are offered, and both together help.
+    find_among(roots, &opts, &hidden)
+        .map(|found| found.files.into_iter().map(|file| file.identity).collect())
+        .unwrap_or_default()
+}
+
+/// The error for the glob `typed`, which leads to no file. It says if hidden
+/// or ignored files match.
+pub(crate) fn no_file_matches(typed: &Path, roots: &Roots, opts: &WalkOptions) -> Error {
+    // The filters were accepted by the walk before, so this cannot fail.
+    let left_out =
+        find_left_out(roots, opts, &[], u64::MAX, &mut Budget::new()).unwrap_or_default();
+    let any = |reason| left_out.iter().any(|file| file.reason == reason);
+    let both = any(LeftOutReason::HiddenAndIgnored);
+    Error::NoFileMatches {
+        path: typed.to_path_buf(),
+        hidden: both || any(LeftOutReason::Hidden),
+        ignored: both || any(LeftOutReason::Ignored),
+    }
+}
+
+/// Each file with whether its own name or that of a folder above it starts
+/// with a dot.
+fn list_left_out(
+    roots: &Roots,
+    opts: &WalkOptions,
+    searched: &[&FoundFile],
+    max_bytes: u64,
+    budget: &mut Budget,
+) -> Result<Vec<(FoundFile, bool)>> {
     let filter = NameFilter::new(roots, opts)?;
     let searched: HashSet<&Path> =
         with_folders_above(searched.iter().map(|f| f.identity.as_path()));
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut folders: VecDeque<Folder> = VecDeque::new();
-    for root in roots.iter().filter(|root| root.is_dir()) {
+    for root in roots.paths.iter().filter(|root| root.is_dir()) {
         if let Ok(identity) = fs::canonicalize(root) {
             folders.push_back(Folder { path: root.clone(), identity, is_hidden: false });
         }
@@ -108,7 +173,7 @@ pub(crate) fn find_left_out(
                 if !budget.takes(size) {
                     return Ok(files);
                 }
-                files.push(LeftOutFile { file: FoundFile::below_root(path, identity), is_hidden });
+                files.push((FoundFile::below_root(path, identity), is_hidden));
             }
         }
     }

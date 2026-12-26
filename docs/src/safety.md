@@ -21,6 +21,10 @@ that is not UTF-8, too large or unreadable is skipped, and every report names
 it with the reason. `--strict` stops the run instead. See
 [Skipped files](cli-reference.md#skipped-files).
 
+A path has to lead somewhere too. One that does not exist, or a glob such as
+`src/**/*.py` that leads to no file, stops the run, also when the other paths
+have matches.
+
 The replacement is checked as well. One that names a group the pattern does
 not have, such as `$1_new` for `(\w+)_old`, is refused with `unknown_group`
 before any write instead of deleting the matched text. There is no
@@ -129,7 +133,7 @@ the read that builds the post-images and the write that commits them.
 ancestor holding `.git`, `.hg`, `.jj`, or `.svn` — not the paths a given
 invocation happens to name. So `recast --apply … src/` and
 `recast --apply … src/sub/` contend with each other, as do two runs from
-different working directories.
+different working directories. A glob counts as the folder in front of it.
 
 **Where the file lives.** `$XDG_RUNTIME_DIR/recast/<hash>.lock`, or the
 system temp directory when `XDG_RUNTIME_DIR` is unset. Never inside your
