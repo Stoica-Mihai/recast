@@ -58,6 +58,13 @@ impl RecastServer {
                        (paths, match counts, unified diffs) without touching disk. Always call \
                        this before `recast_apply` for any non-trivial change.\n\
                        \n\
+                       RESPONSE: `{kind: \"plan\", outcome, files_scanned, total_matches, digest, \
+                       files_changed, diffs_truncated, changes: [{path, matches, diff}]}`. The \
+                       diffs together hold at most `max_diff_bytes` (default 32768). Past that \
+                       `diffs_truncated` is true: the first diff that does not fit is cut at a \
+                       line end and marked `diff_truncated: true`, and the files after it have no \
+                       `diff`. Every file is always listed with its match count.\n\
+                       \n\
                        WHEN TO USE:\n\
                        - Same simple text change in 5+ files (rename, version bump, import \
                        path migration). Below that, `Edit` is usually faster.\n\
@@ -97,13 +104,18 @@ impl RecastServer {
         &self,
         Parameters(args): Parameters<RewriteArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let plan = plan_for(&args)?;
-        Ok(CallToolResult::success(vec![Content::json(json::from_plan(&plan))?]))
+        let report = finish(&plan_for(&args)?, false, None, args.max_diff_bytes)?;
+        Ok(CallToolResult::success(vec![report]))
     }
 
     #[tool(description = "Atomically apply a multi-file regex/literal rewrite to disk. \
                        Same argument shape as `recast_preview`; call preview first to inspect \
                        the diff, then call this to land it.\n\
+                       \n\
+                       RESPONSE: `{kind: \"apply\", outcome, files_scanned, total_matches, digest, \
+                       files_written, diffs_truncated, changes: [{path, matches, diff}]}`. The \
+                       diffs show what was written, under the same `max_diff_bytes` limit as in \
+                       `recast_preview`.\n\
                        \n\
                        WHEN TO USE:\n\
                        - Same simple text change in 5+ files (rename, version bump, import \
@@ -155,9 +167,8 @@ impl RecastServer {
         let _lock =
             acquire_workspace_lock_for_paths(&args.paths_as_pathbufs()).map_err(to_mcp_err)?;
         let plan = plan_for(&args)?;
-        verify_digest(args.expect.as_deref(), &plan)?;
-        let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
-        Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
+        let report = finish(&plan, true, args.expect.as_deref(), args.max_diff_bytes)?;
+        Ok(CallToolResult::success(vec![report]))
     }
 
     #[tool(description = "AST-aware multi-file rewrite via tree-sitter. Use whenever the \
@@ -190,6 +201,9 @@ impl RecastServer {
                        deleting `fn foo` leaves an orphaned `#[test]` / `///` behind (valid \
                        syntax, so the syntax guard won't catch it). A blank line ends the run; \
                        plain `//` comments are never swallowed.\n\
+                       \n\
+                       RESPONSE: as `recast_preview`, or as `recast_apply` with `apply:true`. \
+                       Both list each file with its matches and its diff.\n\
                        \n\
                        Default `apply:false` returns a dry-run plan. Exactly one of \
                        `query` (raw S-expression) or `ast_pattern` (friendly form) is required.")]
@@ -226,13 +240,8 @@ impl RecastServer {
             args.include_leading_attrs,
         )
         .map_err(to_mcp_err)?;
-        if args.apply {
-            verify_digest(args.expect.as_deref(), &plan)?;
-            let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
-            Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
-        } else {
-            Ok(CallToolResult::success(vec![Content::json(json::from_plan(&plan))?]))
-        }
+        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+        Ok(CallToolResult::success(vec![report]))
     }
 
     #[tool(description = "Rename N names across a tree in ONE pass. Use this instead of \
@@ -255,6 +264,9 @@ impl RecastServer {
                        substring or pattern rewrites use `recast_apply`; for shape-sensitive \
                        ones use `recast_structural`.\n\
                        \n\
+                       RESPONSE: as `recast_preview`, or as `recast_apply` with `apply:true`. \
+                       Both list each file with its matches and its diff.\n\
+                       \n\
                        EXAMPLE:\n\
                        \x20  { \"renames\": {\"Foo\":\"Bar\", \"Bar\":\"Baz\"},\n\
                        \x20    \"paths\":[\"src/\"], \"apply\":true }")]
@@ -272,19 +284,8 @@ impl RecastServer {
             None
         };
         let plan = plan_rename(&map, &paths, &args.plan_options()).map_err(to_mcp_err)?;
-        if args.apply {
-            verify_digest(args.expect.as_deref(), &plan)?;
-            let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
-            Ok(CallToolResult::success(vec![
-                Content::json(json::from_apply(&plan, &outcome))?,
-                Content::text(rerun_note(&map)),
-            ]))
-        } else {
-            Ok(CallToolResult::success(vec![
-                Content::json(json::from_plan(&plan))?,
-                Content::text(rerun_note(&map)),
-            ]))
-        }
+        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+        Ok(CallToolResult::success(vec![report, Content::text(rerun_note(&map))]))
     }
 
     #[tool(description = "Rename the SAME identifier differently in different parts of the \
@@ -303,6 +304,9 @@ impl RecastServer {
                        collapse to one edit. With DIFFERENT replacements it is \
                        `batch_conflict` and the whole batch refuses — nothing is written. \
                        Narrow the scopes so each site is claimed once.\n\
+                       \n\
+                       RESPONSE: as `recast_preview`, or as `recast_apply` with `apply:true`. \
+                       Both list each file with its matches and its diff.\n\
                        \n\
                        EXAMPLE:\n\
                        \x20  { \"rewrites\":[\n\
@@ -330,13 +334,8 @@ impl RecastServer {
             None
         };
         let plan = plan_batch(&batch, &args.plan_options()).map_err(to_mcp_err)?;
-        if args.apply {
-            verify_digest(args.expect.as_deref(), &plan)?;
-            let outcome = apply_changes(&plan).map_err(to_mcp_err)?;
-            Ok(CallToolResult::success(vec![Content::json(json::from_apply(&plan, &outcome))?]))
-        } else {
-            Ok(CallToolResult::success(vec![Content::json(json::from_plan(&plan))?]))
-        }
+        let report = finish(&plan, args.apply, args.expect.as_deref(), args.max_diff_bytes)?;
+        Ok(CallToolResult::success(vec![report]))
     }
 
     #[tool(description = "Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` sibling files \
@@ -557,6 +556,11 @@ pub struct RewriteArgs {
     /// extension maps to a compiled grammar) is rejected.
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Return at most this many bytes of diff. Defaults to 32768. Every
+    /// file is still listed, and `diffs_truncated` says when some diff was
+    /// cut or left out. 0 leaves out all of them.
+    #[serde(default = "default_max_diff_bytes")]
+    pub max_diff_bytes: usize,
     /// Refuse files larger than this many bytes. Defaults to 10 MiB.
     #[serde(default = "default_max_bytes")]
     pub max_bytes: u64,
@@ -618,6 +622,11 @@ pub struct StructuralArgs {
     /// Skip the syntax-regression guard (see RewriteArgs).
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Return at most this many bytes of diff. Defaults to 32768. Every
+    /// file is still listed, and `diffs_truncated` says when some diff was
+    /// cut or left out. 0 leaves out all of them.
+    #[serde(default = "default_max_diff_bytes")]
+    pub max_diff_bytes: usize,
     #[serde(default = "default_max_bytes")]
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
@@ -747,6 +756,10 @@ fn default_max_files() -> usize {
     DEFAULT_MAX_FILES
 }
 
+fn default_max_diff_bytes() -> usize {
+    json::DEFAULT_MAX_DIFF_BYTES
+}
+
 impl RewriteArgs {
     fn paths_as_pathbufs(&self) -> Vec<PathBuf> {
         self.paths.iter().map(PathBuf::from).collect()
@@ -814,6 +827,11 @@ pub struct BatchArgs {
     pub at_most: Option<usize>,
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Return at most this many bytes of diff. Defaults to 32768. Every
+    /// file is still listed, and `diffs_truncated` says when some diff was
+    /// cut or left out. 0 leaves out all of them.
+    #[serde(default = "default_max_diff_bytes")]
+    pub max_diff_bytes: usize,
     #[serde(default = "default_max_bytes")]
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
@@ -879,6 +897,11 @@ pub struct RenameArgs {
     pub at_most: Option<usize>,
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Return at most this many bytes of diff. Defaults to 32768. Every
+    /// file is still listed, and `diffs_truncated` says when some diff was
+    /// cut or left out. 0 leaves out all of them.
+    #[serde(default = "default_max_diff_bytes")]
+    pub max_diff_bytes: usize,
     #[serde(default = "default_max_bytes")]
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
@@ -1007,6 +1030,21 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::Threads => None,
         Remedy::ForceLock => None,
     }
+}
+
+/// Report `plan`. With `apply`, check the approval and write it first.
+fn finish(
+    plan: &Plan,
+    apply: bool,
+    expect: Option<&str>,
+    max_diff_bytes: usize,
+) -> Result<Content, McpError> {
+    if !apply {
+        return Content::json(json::from_plan(plan, max_diff_bytes));
+    }
+    verify_digest(expect, plan)?;
+    let outcome = apply_changes(plan).map_err(to_mcp_err)?;
+    Content::json(json::from_apply(plan, &outcome, max_diff_bytes))
 }
 
 /// Refuse unless the tree still yields the plan the caller approved.

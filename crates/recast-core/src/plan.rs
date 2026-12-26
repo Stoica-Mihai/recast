@@ -7,6 +7,7 @@
 //! [`crate::apply_changes`] to commit.
 
 use std::fs::{self, Permissions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -71,25 +72,28 @@ impl Default for PlanOptions {
     }
 }
 
-/// One file's worth of pending rewrite work. `after` is the full
-/// post-image used by [`crate::apply_changes`]; `diff` is the
-/// already-rendered unified-diff string. The pre-image is dropped
-/// after the diff is built — `apply_changes` reads from `after`, not
-/// from the original on disk, so retaining the pre-image would just
-/// double the planner's peak memory. `permissions` is captured during
-/// the planner's metadata read so [`crate::apply_changes`] doesn't
-/// have to issue a second `fs::metadata` syscall just to preserve
-/// the mode bits.
+/// One file's worth of pending rewrite work: the text the planner read,
+/// and the text [`crate::apply_changes`] writes. `permissions` comes from
+/// the planner's own metadata read, so the commit does not repeat it.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct FileChange {
     pub path: PathBuf,
     pub matches: usize,
     #[cfg_attr(feature = "serde", serde(skip))]
+    pub before: String,
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub after: String,
-    pub diff: String,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub permissions: Option<Permissions>,
+}
+
+impl FileChange {
+    /// Render the unified diff. This can cost more than the rewrite did, so
+    /// call it only for a diff that is shown.
+    pub fn diff(&self) -> String {
+        unified_diff(&label_for_path(&self.path), &self.before, &self.after)
+    }
 }
 
 /// Top-level result classification for a [`Plan`].
@@ -119,6 +123,22 @@ pub struct Plan {
     /// back on apply to refuse anything the reviewer did not see.
     #[cfg_attr(feature = "serde", serde(serialize_with = "crate::digest::serialize_hex"))]
     pub digest: PlanDigest,
+}
+
+impl Plan {
+    /// Write the diff of every change to `out`, in order. Rendering is
+    /// parallel, a chunk of files at a time, so the diffs of a large plan
+    /// are never all in memory.
+    pub fn write_diffs(&self, out: &mut impl Write) -> io::Result<()> {
+        const CHUNK_FILES: usize = 128;
+        for chunk in self.changes.chunks(CHUNK_FILES) {
+            let diffs: Vec<String> = chunk.par_iter().map(FileChange::diff).collect();
+            for diff in diffs {
+                out.write_all(diff.as_bytes())?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Walk `roots`, compile `pattern`, and produce a [`Plan`] of every file
@@ -512,16 +532,14 @@ where
         crate::structural::guard_syntax(path, &before, &outcome.after)?;
     }
 
-    let label = label_for_path(path);
-    let diff = unified_diff(&label, &before, &outcome.after);
     Ok(Scanned {
         path: path.to_path_buf(),
         content,
         change: Some(FileChange {
             path: path.to_path_buf(),
             matches: outcome.matches,
+            before,
             after: outcome.after,
-            diff,
             permissions: Some(permissions),
         }),
     })

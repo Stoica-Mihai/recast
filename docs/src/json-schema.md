@@ -29,9 +29,48 @@ as a header that appears in that order; the mode-specific count
   "files_scanned": 5,
   "total_matches": 3,
   "files_changed": 2,
+  "diffs_truncated": false,
   "changes": [
-    { "path": "src/a.rs", "matches": 2 },
-    { "path": "src/b.rs", "matches": 1 }
+    {
+      "path": "src/a.rs",
+      "matches": 2,
+      "diff": "--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-old old\n+new new\n"
+    },
+    {
+      "path": "src/b.rs",
+      "matches": 1,
+      "diff": "--- a/src/b.rs\n+++ b/src/b.rs\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n"
+    }
+  ]
+}
+```
+
+`changes` lists every file that would change, with its match count and its
+unified diff. In a file name, bytes that are not UTF-8 show as U+FFFD.
+
+### The size limit
+
+The diffs of one report hold at most 32768 bytes together, counted before
+JSON escaping. `--max-diff-bytes N` changes that, and so does
+`max_diff_bytes` over MCP. `0` leaves out every diff, as `--quiet` does.
+The limit does not change the plan, so an approval holds whatever its value.
+
+Diffs are included in file order. When they pass the limit:
+
+- `diffs_truncated` is `true`.
+- The first diff that does not fit stops after its last whole line that
+  does, and its file has `"diff_truncated": true`.
+- The files after it have no `diff`. Neither does the first one, when not
+  even its first line fits.
+- Every file is still listed with its match count.
+
+```jsonc
+{
+  "diffs_truncated": true,
+  "changes": [
+    { "path": "src/a.rs", "matches": 2, "diff": "..." },
+    { "path": "src/b.rs", "matches": 900, "diff": "...", "diff_truncated": true },
+    { "path": "src/c.rs", "matches": 1 }
   ]
 }
 ```
@@ -45,9 +84,21 @@ as a header that appears in that order; the mode-specific count
   "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
-  "files_written": 2
+  "files_written": 2,
+  "diffs_truncated": false,
+  "changes": [
+    {
+      "path": "src/a.rs",
+      "matches": 2,
+      "diff": "--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-old old\n+new new\n"
+    }
+    // one entry for each file written
+  ]
 }
 ```
+
+`changes` and `diffs_truncated` mean the same as in `plan`, under the same
+[size limit](#the-size-limit). The diffs show what was written.
 
 ## `check`
 

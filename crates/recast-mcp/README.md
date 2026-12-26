@@ -63,6 +63,12 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 | `recast_search`     | Find match locations (file/line/col/snippet/capture) without rewriting. |
 | `recast_recover`    | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings from a crashed apply. |
 
+Every tool that rewrites answers a preview and an apply with the list of
+files, each with its match count and its unified diff. The diffs of one
+answer hold at most 32768 bytes together; `max_diff_bytes` changes that.
+Past the limit `diffs_truncated` is `true` and every file is still listed.
+See the [JSON schema](https://stoica-mihai.github.io/recast/json-schema.html#the-size-limit).
+
 Each tool accepts typed JSON args (validated against the schema the
 server advertises during MCP handshake) so the agent can't malform
 calls. Engine errors propagate as MCP errors with a stable `kind`

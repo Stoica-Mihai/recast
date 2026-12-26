@@ -1,26 +1,13 @@
 #![allow(clippy::unwrap_used)]
 
+mod support;
+
 use std::fs;
 
-use assert_cmd::Command;
 use predicates::prelude::*;
 use tempfile::TempDir;
 
-fn fixture(files: &[(&str, &str)]) -> TempDir {
-    let dir = TempDir::new().unwrap();
-    for (name, body) in files {
-        let path = dir.path().join(name);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).unwrap();
-        }
-        fs::write(&path, body).unwrap();
-    }
-    dir
-}
-
-fn recast() -> Command {
-    Command::cargo_bin("recast").unwrap()
-}
+use support::{fixture, recast};
 
 #[test]
 fn diff_mode_exits_zero_and_shows_changes() {
@@ -665,7 +652,7 @@ fn overlapping_paths_count_each_file_and_match_once() {
                     r#""files_scanned":{files},"total_matches":{matches}"#
                 ))
                 .and(predicate::str::contains(format!(r#""files_changed":{files}"#)))
-                .and(predicate::str::contains(format!(r#"{{"path":"{shown}","matches":2}}"#))),
+                .and(predicate::str::contains(format!(r#"{{"path":"{shown}","matches":2,"#))),
             );
     }
 }
@@ -1411,25 +1398,9 @@ fn completions_flag_outputs_shell_script() {
 mod search_tests {
     use std::fs;
 
-    use assert_cmd::Command;
     use predicates::prelude::*;
-    use tempfile::TempDir;
 
-    fn recast() -> Command {
-        Command::cargo_bin("recast").unwrap()
-    }
-
-    fn fixture(files: &[(&str, &str)]) -> TempDir {
-        let dir = TempDir::new().unwrap();
-        for (name, body) in files {
-            let path = dir.path().join(name);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).unwrap();
-            }
-            fs::write(&path, body).unwrap();
-        }
-        dir
-    }
+    use super::support::{fixture, recast};
 
     #[test]
     fn search_exits_zero_and_shows_matches() {

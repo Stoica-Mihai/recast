@@ -201,6 +201,7 @@ Filtering:
 
 Output:
   --json                   Emit machine-readable summary on stdout.
+  --max-diff-bytes <N>     With --json, at most N bytes of diff (default 32768).
   --quiet                  Suppress diff body; print only the summary.
   -v, --verbose            Per-file timing and counters.
 
@@ -240,9 +241,10 @@ the count it owns.
   "files_scanned": 5,
   "total_matches": 3,
   "files_changed": 2,
+  "diffs_truncated": false,  // true when the diffs passed --max-diff-bytes
   "changes": [
-    { "path": "src/a.rs", "matches": 2 },
-    { "path": "src/b.rs", "matches": 1 }
+    { "path": "src/a.rs", "matches": 2, "diff": "--- a/src/a.rs\n..." },
+    { "path": "src/b.rs", "matches": 1, "diff": "--- a/src/b.rs\n..." }
   ]
 }
 
@@ -252,7 +254,9 @@ the count it owns.
   "outcome": "changes" | "already_applied",
   "files_scanned": 5,
   "total_matches": 3,
-  "files_written": 2
+  "files_written": 2,
+  "diffs_truncated": false,
+  "changes": [ /* as in plan */ ]
 }
 
 // check

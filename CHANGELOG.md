@@ -9,6 +9,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Added
 
+- **Previews and applies return the diff of each file**, with `--json` and
+  from every MCP tool that rewrites. `recast_preview` promised diffs and
+  returned only paths and match counts, and an apply returned only a file
+  count. Both now have `changes`, a list of `{path, matches, diff}`.
+
+  The diffs of one report hold at most 32768 bytes together. Past that
+  `diffs_truncated` is `true`, the first diff that does not fit is cut at a
+  line end, and every file is still listed. `--max-diff-bytes` and the MCP
+  argument `max_diff_bytes` change the limit.
+
+  A file name that is not UTF-8 no longer makes a `--json` preview fail.
+
 - **`--batch FILE`: scoped rename batches.** The same identifier renamed
   differently in different parts of the tree, in one preview and one
   apply:
@@ -109,6 +121,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   is removed.** The replacement is parsed when the pattern is compiled,
   and nothing used the original string any more. Keep the string you pass
   to `CompiledPattern::compile` if you need it.
+
+- **A diff is built only when it is shown.** `--check` and an apply without
+  `--json` used to build all of them. On one file with 40000 changed lines
+  that took about 10 seconds, and takes a few milliseconds now.
+
+- **Breaking for users of `recast-core`:** `FileChange::diff` is a method,
+  and `FileChange::before` holds the original text. `json::from_plan` and
+  `json::from_apply` take the limit for the diffs, and `JsonFile::path` is
+  a string.
 
 - **`recast-core` no longer depends on `tempfile`.** Only its tests use it.
 

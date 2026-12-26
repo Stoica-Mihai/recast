@@ -15,7 +15,6 @@ use crate::plan::{
     Candidate, FileChange, Plan, PlanOptions, Scanned, base_digest, check_match_counts,
     collect_scanned, digest_scope, finalize_plan, read_candidate,
 };
-use crate::rewrite::{label_for_path, unified_diff};
 use crate::search::{
     SearchFile, SearchMatch, SearchOptions, SearchPlan, collect, scan, truncate_snippet,
 };
@@ -603,16 +602,14 @@ fn plan_one(
     if !opts.allow_syntax_errors {
         guard_syntax(path, &before, &outcome.text)?;
     }
-    let label = label_for_path(path);
-    let diff = unified_diff(&label, &before, &outcome.text);
     Ok(Scanned {
         path: path.to_path_buf(),
         content,
         change: Some(FileChange {
             path: path.to_path_buf(),
             matches: outcome.matches,
+            before,
             after: outcome.text,
-            diff,
             permissions: Some(permissions),
         }),
     })

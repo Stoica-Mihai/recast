@@ -75,6 +75,7 @@ as two files.
 | Flag                   | Effect                                            |
 |------------------------|---------------------------------------------------|
 | `--json`               | Emit single-line JSON on stdout                   |
+| `--max-diff-bytes N`   | With `--json`, include at most N bytes of diff (default 32768); see [the size limit](json-schema.md#the-size-limit) |
 | `--quiet`              | Suppress diff body; print only the summary        |
 | `-v`, `--verbose`      | Per-file timing and counters                      |
 

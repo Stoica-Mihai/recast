@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use std::cell::Cell;
 use std::path::PathBuf;
 
 use insta::assert_snapshot;
@@ -9,23 +10,71 @@ use crate::commit::ApplyOutcome;
 use crate::error::Error;
 use crate::plan::{FileChange, Plan, PlanOutcome};
 
+fn change(path: &str, matches: usize, before: &str, after: &str) -> FileChange {
+    FileChange {
+        path: PathBuf::from(path),
+        matches,
+        before: before.to_owned(),
+        after: after.to_owned(),
+        permissions: None,
+    }
+}
+
 fn sample_changes() -> Vec<FileChange> {
     vec![
-        FileChange {
-            path: PathBuf::from("src/a.rs"),
-            matches: 2,
-            after: String::new(),
-            diff: String::new(),
-            permissions: None,
-        },
-        FileChange {
-            path: PathBuf::from("src/b.rs"),
-            matches: 1,
-            after: String::new(),
-            diff: String::new(),
-            permissions: None,
-        },
+        change("src/a.rs", 2, "old old\n", "new new\n"),
+        change("src/b.rs", 1, "keep\nold\n", "keep\nnew\n"),
     ]
+}
+
+/// List `count` files whose diff is `diff`, and count how many diffs are built.
+fn list(count: usize, limit: usize, diff: &str) -> (Vec<Option<String>>, bool, usize) {
+    let changes: Vec<FileChange> = (0..count).map(|_| change("a.txt", 1, "", "")).collect();
+    let built = Cell::new(0);
+    let (files, truncated) = list_changes(&changes, limit, |_| {
+        built.set(built.get() + 1);
+        diff.to_owned()
+    });
+    for file in &files {
+        let cut = file.diff.as_ref().is_some_and(|shown| shown != diff);
+        assert_eq!(file.diff_truncated, cut, "{file:?}");
+    }
+    (files.into_iter().map(|file| file.diff).collect(), truncated, built.get())
+}
+
+#[test]
+fn diffs_are_built_only_until_the_limit_is_reached() {
+    let line = "123456789\n";
+    let whole = Some(line.to_owned());
+    // Room for all, and for exactly all.
+    assert_eq!(list(3, 31, line), (vec![whole.clone(); 3], false, 3));
+    assert_eq!(list(3, 30, line), (vec![whole.clone(); 3], false, 3));
+    // The diff that does not fit is built, the ones after it are not.
+    let two = vec![whole.clone(), whole.clone(), None, None, None];
+    assert_eq!(list(5, 29, line), (two.clone(), true, 3));
+    assert_eq!(list(5, 21, line), (two.clone(), true, 3));
+    // Nothing fits after an exact fill, so no more is built.
+    assert_eq!(list(5, 20, line), (two, true, 2));
+    assert_eq!(list(1000, 0, line), (vec![None; 1000], true, 0));
+    assert_eq!(list(0, 0, line), (vec![], false, 0));
+}
+
+#[test]
+fn a_diff_is_cut_after_its_last_whole_line() {
+    // Three bytes a line: two for the letter and one for its end.
+    let diff = "\u{e9}\n\u{e8}\n";
+    let first = Some("\u{e9}\n".to_owned());
+    for (limit, shown) in [
+        (1, None),
+        (2, None),
+        (3, first.clone()),
+        (4, first.clone()),
+        (5, first),
+        (6, Some(diff.to_owned())),
+    ] {
+        assert_eq!(list(1, limit, diff), (vec![shown], limit < 6, 1), "limit {limit}");
+    }
+    assert_eq!(list(1, 3, "a line past the limit\n"), (vec![None], true, 1));
 }
 
 fn changes_plan() -> Plan {
@@ -50,26 +99,26 @@ fn already_applied_plan() -> Plan {
 
 #[test]
 fn plan_json_with_changes() {
-    assert_snapshot!(from_plan(&changes_plan()).to_line().unwrap());
+    assert_snapshot!(from_plan(&changes_plan(), DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
 #[test]
 fn plan_json_already_applied() {
-    assert_snapshot!(from_plan(&already_applied_plan()).to_line().unwrap());
+    assert_snapshot!(from_plan(&already_applied_plan(), DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
 #[test]
 fn apply_json_with_changes() {
     let plan = changes_plan();
     let outcome = ApplyOutcome { files_written: 2, total_matches: 3 };
-    assert_snapshot!(from_apply(&plan, &outcome).to_line().unwrap());
+    assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
 #[test]
 fn apply_json_already_applied() {
     let plan = already_applied_plan();
     let outcome = ApplyOutcome { files_written: 0, total_matches: 0 };
-    assert_snapshot!(from_apply(&plan, &outcome).to_line().unwrap());
+    assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
 }
 
 #[test]

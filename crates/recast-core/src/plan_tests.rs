@@ -28,6 +28,34 @@ fn plan_collects_changes_across_files() {
 }
 
 #[test]
+fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
+    for count in [1, 128, 129, 300] {
+        let names: Vec<String> = (0..count).map(|n| format!("f{n:03}.txt")).collect();
+        let changes = names.iter().map(|name| FileChange {
+            path: PathBuf::from(name),
+            matches: 1,
+            before: "old\n".to_owned(),
+            after: "new\n".to_owned(),
+            permissions: None,
+        });
+        let plan = Plan {
+            changes: changes.collect(),
+            total_matches: count,
+            files_scanned: count,
+            outcome: PlanOutcome::Changes,
+            digest: DigestBuilder::new().finish(),
+        };
+        let mut shown = Vec::new();
+        plan.write_diffs(&mut shown).unwrap();
+        let expected: String = names
+            .iter()
+            .map(|name| format!("--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n"))
+            .collect();
+        assert!(shown == expected.as_bytes(), "wrong diffs for {count} files");
+    }
+}
+
+#[test]
 fn a_literal_replacement_that_repeats_a_dollar_pattern_is_non_convergent() {
     let dir = fixture(&[("a.txt", "pay $1 now\n")]);
     let mut opts = PlanOptions::default();

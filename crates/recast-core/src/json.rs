@@ -5,21 +5,29 @@
 //! `"already_applied"`), `files_scanned`, and `total_matches` via the
 //! shared [`JsonHeader`]. Each mode adds the count it owns:
 //!
-//! - `plan`  → `files_changed`, `changes: [{path, matches}]`
-//! - `apply` → `files_written`
-//! - `check` → `files_would_change`
+//! - `plan`: `files_changed`, `diffs_truncated`, `changes`
+//! - `apply`: `files_written`, `diffs_truncated`, `changes`
+//! - `check`: `files_would_change`
+//!
+//! `changes` lists every file as `{path, matches, diff}`. The diffs of one
+//! report share a size limit; see [`DEFAULT_MAX_DIFF_BYTES`].
 //!
 //! Errors emit `{kind: "error", error: <snake_case kind>, message, exit_code}`.
 
-use std::path::Path;
+use std::borrow::Cow;
 
 use serde::Serialize;
 
 use crate::commit::ApplyOutcome;
 use crate::error::Error;
 pub use crate::error::{ErrorKind, Remedy};
-use crate::plan::{Plan, PlanOutcome};
+use crate::plan::{FileChange, Plan, PlanOutcome};
 use crate::search::SearchPlan;
+
+/// How many bytes of diff one report holds unless the caller says otherwise.
+/// Claude Code moves an answer past 50000 characters out of the conversation
+/// into a file; this leaves room for the JSON escapes and some 300 paths.
+pub const DEFAULT_MAX_DIFF_BYTES: usize = 32 * 1024;
 
 /// Fields shared by every non-error report. Flattened into the wire JSON
 /// so consumers see the same flat object they always have.
@@ -41,12 +49,17 @@ pub enum JsonReport<'a> {
         #[serde(flatten)]
         header: JsonHeader,
         files_changed: usize,
+        /// Some diff below was cut or left out to stay within the limit.
+        diffs_truncated: bool,
         changes: Vec<JsonFile<'a>>,
     },
     Apply {
         #[serde(flatten)]
         header: JsonHeader,
         files_written: usize,
+        /// Some diff below was cut or left out to stay within the limit.
+        diffs_truncated: bool,
+        changes: Vec<JsonFile<'a>>,
     },
     Check {
         #[serde(flatten)]
@@ -71,8 +84,16 @@ pub enum JsonReport<'a> {
 
 #[derive(Debug, Serialize)]
 pub struct JsonFile<'a> {
-    pub path: &'a Path,
+    /// Bytes that are not UTF-8 show as U+FFFD. A report on files already
+    /// written must not fail over a name.
+    pub path: Cow<'a, str>,
     pub matches: usize,
+    /// Absent when the limit left no room for any of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+    /// `diff` stops at a line end before the whole diff does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub diff_truncated: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -105,23 +126,75 @@ fn header(plan: &Plan) -> JsonHeader {
     }
 }
 
-pub fn from_plan(plan: &Plan) -> JsonReport<'_> {
+/// Every change with its diff, and whether a diff was cut or left out.
+///
+/// The diffs hold `max_diff_bytes` bytes together, in file order. The first
+/// one that does not fit is cut after its last whole line, and `diff_of` is
+/// not called for the files after it.
+fn list_changes<'a>(
+    changes: &'a [FileChange],
+    max_diff_bytes: usize,
+    diff_of: impl Fn(&FileChange) -> String,
+) -> (Vec<JsonFile<'a>>, bool) {
+    let mut left = max_diff_bytes;
+    let mut truncated = false;
+    let files = changes
+        .iter()
+        .map(|change| {
+            let mut file = JsonFile {
+                path: change.path.to_string_lossy(),
+                matches: change.matches,
+                diff: None,
+                diff_truncated: false,
+            };
+            if left == 0 {
+                truncated = true;
+                return file;
+            }
+            let mut diff = diff_of(change);
+            if diff.len() > left {
+                let line_end = diff.as_bytes()[..left].iter().rposition(|&byte| byte == b'\n');
+                diff.truncate(line_end.map_or(0, |at| at + 1));
+                file.diff_truncated = !diff.is_empty();
+                truncated = true;
+                left = 0;
+            } else {
+                left -= diff.len();
+            }
+            file.diff = Some(diff).filter(|diff| !diff.is_empty());
+            file
+        })
+        .collect();
+    (files, truncated)
+}
+
+/// Report a preview, with at most `max_diff_bytes` bytes of diff.
+pub fn from_plan(plan: &Plan, max_diff_bytes: usize) -> JsonReport<'_> {
+    let (changes, diffs_truncated) = list_changes(&plan.changes, max_diff_bytes, FileChange::diff);
     JsonReport::Plan {
         header: header(plan),
         files_changed: plan.changes.len(),
-        changes: plan
-            .changes
-            .iter()
-            .map(|c| JsonFile { path: c.path.as_path(), matches: c.matches })
-            .collect(),
+        diffs_truncated,
+        changes,
     }
 }
 
-pub fn from_apply<'a>(plan: &'a Plan, outcome: &ApplyOutcome) -> JsonReport<'a> {
+/// Report an apply, with at most `max_diff_bytes` bytes of diff.
+pub fn from_apply<'a>(
+    plan: &'a Plan,
+    outcome: &ApplyOutcome,
+    max_diff_bytes: usize,
+) -> JsonReport<'a> {
+    let (changes, diffs_truncated) = list_changes(&plan.changes, max_diff_bytes, FileChange::diff);
     // `outcome.total_matches` is always sourced from `plan.total_matches`
     // (see commit::apply_changes); routing through `header(plan)` keeps
     // a single source of truth so the two paths can't drift.
-    JsonReport::Apply { header: header(plan), files_written: outcome.files_written }
+    JsonReport::Apply {
+        header: header(plan),
+        files_written: outcome.files_written,
+        diffs_truncated,
+        changes,
+    }
 }
 
 pub fn from_check(plan: &Plan) -> JsonReport<'_> {

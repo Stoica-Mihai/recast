@@ -475,6 +475,57 @@ fn write_mode_args(tool: &str, dir: &std::path::Path) -> Value {
 
 const WRITE_MODE_SOURCE: &str = "fn f() {}\nfn g() { let a = Widget; }\n";
 
+/// The removed and the added line that [`write_mode_args`] leads to.
+fn write_mode_diff(tool: &str) -> &'static str {
+    match tool {
+        "recast_structural" => "-fn f() {}\n+fn renamed() {}\n",
+        "recast_rename" | "recast_batch" => {
+            "-fn g() { let a = Widget; }\n+fn g() { let a = SmallWidget; }\n"
+        }
+        _ => "-fn g() { let a = Widget; }\n+fn g() { let a = Gadget; }\n",
+    }
+}
+
+/// recast_preview promised diffs and returned none, and every apply
+/// answered with a bare file count.
+#[test]
+fn every_mcp_write_mode_answers_with_the_diff_of_each_file() {
+    for (dry_run, writer) in WRITE_MODES {
+        let dir = TempDir::new().unwrap();
+        for name in ["a.rs", "b.rs"] {
+            fs::write(dir.path().join(name), WRITE_MODE_SOURCE).unwrap();
+        }
+        let mut server = Server::start();
+        let mut report = |tool: &str, extra: Value| -> Value {
+            let mut args = write_mode_args(tool, dir.path());
+            args.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            let reply = server.call_tool(tool, args);
+            assert!(reply.get("error").is_none(), "{tool}: {reply}");
+            serde_json::from_str(&contents(&reply)[0]).unwrap()
+        };
+
+        let whole = report(dry_run, json!({}));
+        let cut = report(dry_run, json!({"max_diff_bytes": 0}));
+        let applied = report(writer, json!({"apply": true}));
+
+        for answer in [&whole, &applied] {
+            assert_eq!(answer["diffs_truncated"], false, "{writer}: {answer}");
+            let changes = answer["changes"].as_array().unwrap();
+            assert_eq!(changes.len(), 2, "{writer}: {answer}");
+            for (change, name) in changes.iter().zip(["a.rs", "b.rs"]) {
+                assert!(change["path"].as_str().unwrap().ends_with(name), "{writer}: {answer}");
+                assert_eq!(change["matches"], 1, "{writer}: {answer}");
+                let diff = change["diff"].as_str().unwrap();
+                assert!(diff.contains(write_mode_diff(writer)), "{writer}: {diff}");
+            }
+        }
+        assert_eq!(applied["kind"], "apply");
+        assert_eq!(cut["diffs_truncated"], true, "{dry_run}: {cut}");
+        assert_eq!(cut["changes"].as_array().unwrap().len(), 2, "{dry_run}: {cut}");
+        assert_eq!(cut["changes"][0].get("diff"), None, "{dry_run}: {cut}");
+    }
+}
+
 /// Every write mode honours an approval, not just regex. Each case
 /// previews, disturbs a file that was scanned but never matched, then
 /// applies the now-stale digest and must refuse without writing.

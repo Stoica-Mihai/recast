@@ -39,6 +39,7 @@ fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> Rew
         allow_non_convergent: false,
         expect: None,
         allow_syntax_errors: false,
+        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
     }
@@ -63,6 +64,7 @@ fn structural_args(path: &std::path::Path) -> StructuralArgs {
         at_least: Some(1),
         at_most: None,
         allow_syntax_errors: false,
+        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
     }
@@ -83,6 +85,7 @@ fn rename_args(pairs: &[(&str, &str)], path: &std::path::Path) -> RenameArgs {
         at_least: Some(1),
         at_most: None,
         allow_syntax_errors: false,
+        max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
     }

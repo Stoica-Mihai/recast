@@ -33,6 +33,12 @@ pub(crate) struct OutputOptions {
     #[arg(long, action = ArgAction::SetTrue)]
     json: bool,
 
+    /// With --json, print at most N bytes of diff (default 32768). Every
+    /// file is still listed, and diffs_truncated says when some diff was
+    /// cut or left out. 0 leaves out all of them.
+    #[arg(long, value_name = "N", default_value_t = json::DEFAULT_MAX_DIFF_BYTES)]
+    max_diff_bytes: usize,
+
     /// Suppress diff body; print only the summary.
     #[arg(long, action = ArgAction::SetTrue)]
     quiet: bool,
@@ -40,6 +46,13 @@ pub(crate) struct OutputOptions {
     /// Per-file timing and counters.
     #[arg(short = 'v', long, action = ArgAction::SetTrue)]
     verbose: bool,
+}
+
+impl OutputOptions {
+    /// The limit for the diffs in a JSON report.
+    fn json_diff_bytes(&self) -> usize {
+        if self.quiet { 0 } else { self.max_diff_bytes }
+    }
 }
 
 /// `--at-least` / `--at-most` / `--allow-non-convergent` /
@@ -570,7 +583,8 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
         emit_apply(&cli.output, plan).context("emit apply output")?;
         let outcome = apply_changes(plan).context("apply changes")?;
         if cli.output.json {
-            println!("{}", json::from_apply(plan, &outcome).to_line()?);
+            let report = json::from_apply(plan, &outcome, cli.output.json_diff_bytes());
+            println!("{}", report.to_line()?);
         }
         return Ok(EXIT_OK);
     }
@@ -650,7 +664,7 @@ fn run_stdin(
 
 fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
     if out.json {
-        println!("{}", json::from_plan(plan).to_line()?);
+        println!("{}", json::from_plan(plan, out.json_diff_bytes()).to_line()?);
         return Ok(());
     }
 
@@ -660,9 +674,7 @@ fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
         return Ok(());
     }
     if !out.quiet {
-        for change in &plan.changes {
-            stdout.write_all(change.diff.as_bytes())?;
-        }
+        plan.write_diffs(&mut stdout)?;
     }
     writeln!(
         stdout,

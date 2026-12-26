@@ -319,8 +319,15 @@ Also supported: `elvish`, `powershell`.
 
 ```bash
 recast --json --apply 'Old' 'New' src/
-# {"kind":"apply","outcome":"changes","files_scanned":12,"files_written":3,"total_matches":7}
+# {"kind":"apply","outcome":"changes","files_scanned":12,"total_matches":2,"digest":"f8032d10...",
+#  "files_written":1,"diffs_truncated":false,"changes":[{"path":"src/a.rs","matches":2,
+#  "diff":"--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-Old Old\n+New New\n"}]}
 ```
+
+The report is one line; it is wrapped here to fit. A preview and an apply
+both list every file with its match count and its diff. The diffs share a
+limit of 32768 bytes, set with `--max-diff-bytes`; past it
+`diffs_truncated` is `true` and every file is still listed.
 
 Schema documented in [`PLAN.md §7.1`](./PLAN.md#71-json-output-schema).
 Snapshot-locked in `crates/recast-core/src/snapshots/` — every
@@ -403,6 +410,8 @@ Restart the client. Seven tools become available:
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). |
 | `recast_search`  | Find match locations (file/line/col/snippet/capture) without rewriting. |
 | `recast_recover` | Reconcile leftover `.recast.bak.*` / `.tmp.*` siblings. |
+
+A preview and an apply both answer with each file's match count and diff.
 
 Why agents reach for it instead of `write_file` loops or `sed`:
 default `--at-least 1` guard turns silent zero-match runs into
