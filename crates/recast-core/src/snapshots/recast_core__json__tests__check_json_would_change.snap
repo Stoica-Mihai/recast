@@ -1,6 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
-assertion_line: 136
+assertion_line: 139
 expression: from_check(&changes_plan()).to_line().unwrap()
 ---
-{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"66023287f077a0236cef1b5199f09a2b7afa340de41413dcf9eccfe7b0713e8f","files_would_change":2,"skipped":{"other_encoding":0,"unreadable":0,"too_large":1,"binary":1,"files_truncated":false,"files":[{"path":"src/log.txt","reason":"too_large","detail":"20 bytes, over the limit of 10"}]}}
+{"kind":"check","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"181b7a2bdf866cf4c17d9c6794d39182794090e309884a35c7e06924bd415ef2","files_would_change":2,"skipped":{"other_encoding":0,"unreadable":0,"too_large":1,"binary":1,"files_truncated":false,"files":[{"path":"src/log.txt","reason":"too_large","detail":"20 bytes, over the limit of 10"}]}}

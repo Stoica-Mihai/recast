@@ -1,6 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
-assertion_line: 117
+assertion_line: 120
 expression: "from_plan(&already_applied_plan(), DEFAULT_MAX_DIFF_BYTES).to_line().unwrap()"
 ---
-{"kind":"plan","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"66023287f077a0236cef1b5199f09a2b7afa340de41413dcf9eccfe7b0713e8f","files_changed":0,"diffs_truncated":false,"skipped":{"other_encoding":0,"unreadable":0,"too_large":0,"binary":0,"files_truncated":false,"files":[]},"changes":[]}
+{"kind":"plan","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"181b7a2bdf866cf4c17d9c6794d39182794090e309884a35c7e06924bd415ef2","files_changed":0,"diffs_truncated":false,"skipped":{"other_encoding":0,"unreadable":0,"too_large":0,"binary":0,"files_truncated":false,"files":[]},"changes":[]}
