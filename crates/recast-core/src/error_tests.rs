@@ -3,6 +3,16 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::skipped::SkippedFile;
+
+fn too_few(found: usize) -> Error {
+    Error::TooFewMatches { found, required: found + 1, skipped: Box::default() }
+}
+
+fn latin1_file(path: &str) -> SkippedFile {
+    let err = Error::OtherEncoding { path: PathBuf::from(path), encoding: "not UTF-8" };
+    SkippedFile::from_error(Path::new(path), err).unwrap()
+}
 
 /// One of every variant whose message text this crate authors.
 ///
@@ -20,13 +30,16 @@ fn authored_messages() -> Vec<Error> {
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
         Error::FileTooLarge { path: p(), size: 20_000_000, limit: 10_485_760 },
+        Error::OtherEncoding { path: p(), encoding: "UTF-16 LE" },
         Error::TooManyFiles { count: 1500, limit: 1000 },
+        Error::TooManyScanned { count: 200_000, limit: 100_000 },
         Error::NonConvergentReplacement { path: p(), extra: 3 },
         Error::NonConvergentContext { path: p(), extra: 1 },
         Error::NonConvergentScript { path: p(), extra: 2 },
         Error::InvalidRenameMap { reason: "no renames given".to_owned() },
         Error::RenameMapDiverges { key: "Foo".to_owned(), value: "Foo Bar".to_owned(), rounds: 64 },
-        Error::TooFewMatches { found: 0, required: 1 },
+        too_few(0),
+        too_few(0).with_skipped(&SkippedFiles::new(vec![latin1_file("src/b.rs")])),
         Error::TooManyMatches { found: 5, allowed: 3 },
         Error::ScriptParse("bad".to_owned()),
         Error::ScriptRuntime("bad".to_owned()),
@@ -47,11 +60,12 @@ fn authored_messages() -> Vec<Error> {
 /// used to appear; the knob belongs in `remedies()` instead.
 #[test]
 fn core_messages_never_name_a_front_end_flag() {
-    const MCP_ARGS: [&str; 9] = [
+    const MCP_ARGS: [&str; 10] = [
         "at_least",
         "at_most",
         "max_bytes",
         "max_files",
+        "max_scan",
         "allow_non_convergent",
         "allow_syntax_errors",
         "script_source",
@@ -87,8 +101,29 @@ fn the_convergence_errors_offer_the_knobs_that_actually_help() {
 
 #[test]
 fn guard_violations_point_at_their_own_bound() {
-    assert_eq!(Error::TooFewMatches { found: 0, required: 1 }.remedies(), &[Remedy::AtLeast]);
+    assert_eq!(too_few(0).remedies(), &[Remedy::AtLeast]);
     assert_eq!(Error::TooManyMatches { found: 5, allowed: 3 }.remedies(), &[Remedy::AtMost]);
+}
+
+#[test]
+fn the_two_file_limits_offer_their_own_knob() {
+    assert_eq!(Error::TooManyFiles { count: 2, limit: 1 }.remedies(), &[Remedy::MaxFiles]);
+    assert_eq!(Error::TooManyScanned { count: 2, limit: 1 }.remedies(), &[Remedy::MaxScan]);
+}
+
+#[test]
+fn too_few_matches_says_how_many_files_were_not_searched() {
+    let message = |skipped: Vec<SkippedFile>| {
+        too_few(0).with_skipped(&SkippedFiles::new(skipped)).to_string()
+    };
+    let plain = "match-count guard violated: found 0, required at least 1";
+    assert_eq!(message(vec![]), plain);
+    // A binary file is no reason to doubt the count.
+    assert_eq!(message(vec![SkippedFile::binary(Path::new("a.png"))]), plain);
+    assert_eq!(
+        message(vec![latin1_file("a.c"), SkippedFile::binary(Path::new("a.png"))]),
+        format!("{plain}; 1 file(s) that may hold matches were skipped")
+    );
 }
 
 #[test]

@@ -74,6 +74,10 @@ answer hold at most 32768 bytes together; `max_diff_bytes` changes that.
 Past the limit `diffs_truncated` is `true` and every file is still listed.
 See the [JSON schema](https://stoica-mihai.github.io/recast/json-schema.html#the-size-limit).
 
+Every answer also has `skipped`: how many files could not be searched, and
+which ones may hold matches, because they are not UTF-8, too large or
+unreadable. `strict: true` makes the call fail on one instead.
+
 Each tool accepts typed JSON args (validated against the schema the
 server advertises during MCP handshake) so the agent can't malform
 calls. Engine errors propagate as MCP errors with a stable `kind`

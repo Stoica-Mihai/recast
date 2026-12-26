@@ -614,6 +614,58 @@ fn every_mcp_write_mode_accepts_a_fresh_approval() {
     }
 }
 
+/// A tool that lacks an argument ignores it in silence, so each one is
+/// tried with both of these.
+#[test]
+fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.rs"), WRITE_MODE_SOURCE).unwrap();
+    let latin = dir.path().join("latin.rs");
+    fs::write(&latin, b"// caf\xe9 Widget\n").unwrap();
+    fs::write(dir.path().join("image.png"), b"\x89PNG\0\xff").unwrap();
+    let search = ("recast_search", json!({"pattern": "Widget", "paths": [dir.path()]}));
+    let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, dir.path())));
+
+    let mut server = Server::start();
+    for (tool, args) in calls.into_iter().chain([search]) {
+        let with = |name: &str, value: Value| {
+            let mut args = args.clone();
+            args[name] = value;
+            args
+        };
+        let reply = server.call_tool(tool, args.clone());
+        let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
+        let expected = json!({
+            "other_encoding": 1,
+            "unreadable": 0,
+            "too_large": 0,
+            "binary": 1,
+            "files_truncated": false,
+            "files": [{"path": latin, "reason": "other_encoding", "detail": "not UTF-8"}],
+        });
+        assert_eq!(report["skipped"], expected, "{tool}: {report}");
+
+        let (kind, message, remedies) =
+            error_of(&server.call_tool(tool, with("strict", json!(true))));
+        assert_eq!((kind.as_str(), remedies.len()), ("other_encoding", 0), "{tool}: {message}");
+        assert!(message.contains("latin.rs is not UTF-8"), "{tool}: {message}");
+
+        let (kind, message, remedies) =
+            error_of(&server.call_tool(tool, with("max_scan", json!(2))));
+        assert_eq!(kind, "too_many_scanned", "{tool}: {message}");
+        assert_eq!(remedies, ["max_scan"], "{tool}: {message}");
+        assert!(message.contains("3 files"), "{tool}: {message}");
+    }
+
+    // Nothing to report but the error, so the list goes with that.
+    fs::remove_file(dir.path().join("a.rs")).unwrap();
+    let reply =
+        server.call_tool("recast_search", json!({"pattern": "Widget", "paths": [dir.path()]}));
+    let data = &reply["error"]["data"];
+    assert_eq!(data["kind"], "too_few_matches", "{reply}");
+    assert_eq!(data["skipped"]["files"][0]["path"], json!(latin), "{reply}");
+}
+
 #[test]
 fn a_diverging_rename_map_is_refused_over_the_wire() {
     let dir = TempDir::new().unwrap();

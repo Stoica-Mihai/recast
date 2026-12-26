@@ -11,14 +11,11 @@ use rayon::prelude::*;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::error::{Error, Result};
-use crate::plan::{
-    Candidate, FileChange, Plan, PlanOptions, Scanned, base_digest, check_match_counts,
-    collect_scanned, digest_scope, finalize_plan, read_candidate,
-};
-use crate::search::{
-    SearchFile, SearchMatch, SearchOptions, SearchPlan, collect, scan, truncate_snippet,
-};
-use crate::walker::walk_paths;
+use crate::plan::{Plan, PlanOptions, base_digest, digest_scope};
+use crate::rewrite::RewriteOutcome;
+use crate::scan::Scan;
+use crate::search::{SearchMatch, SearchOptions, SearchPlan, search_files, truncate_snippet};
+use crate::walker::find_files;
 
 const METAVAR_PREFIX: &str = "__RECAST_VAR_";
 const ELLIPSIS_PREFIX: &str = "__RECAST_ELLIPSIS_";
@@ -556,12 +553,6 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
     opts: &PlanOptions,
     include_leading_attrs: bool,
 ) -> Result<Plan> {
-    let files = walk_paths(roots, &opts.walk_options)?;
-    if files.len() > opts.max_files {
-        return Err(Error::TooManyFiles { count: files.len(), limit: opts.max_files });
-    }
-    let files_scanned = files.len();
-
     let compiled = CompiledStructural::compile(lang, query, template, include_leading_attrs)?;
 
     let mut digest = base_digest("structural", opts);
@@ -571,48 +562,22 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
     digest.str_field("template", template);
     digest.bool_field("include_leading_attrs", include_leading_attrs);
 
-    let results: Vec<Result<Scanned>> = files
+    let scan = Scan::new(find_files(roots, &opts.walk_options)?, opts)?;
+    let results = scan
+        .files()
         .par_iter()
         .map_init(
             || (compiled.new_parser(), QueryCursor::new()),
-            |(parser, cursor), path| plan_one(&compiled, parser, cursor, path, opts),
+            |(parser, cursor), file| {
+                scan.process(file, |source| {
+                    let StructuralOutcome { text, matches } =
+                        compiled.apply(parser, cursor, source)?;
+                    Ok(RewriteOutcome { after: text, matches })
+                })
+            },
         )
         .collect();
-
-    finalize_plan(collect_scanned(results)?, files_scanned, opts, digest)
-}
-
-fn plan_one(
-    compiled: &CompiledStructural,
-    parser: &mut Parser,
-    cursor: &mut QueryCursor,
-    path: &Path,
-    opts: &PlanOptions,
-) -> Result<Scanned> {
-    let (before, permissions, content) = match read_candidate(path, opts.max_bytes)? {
-        Candidate::Text { text, permissions, content } => (text, permissions, content),
-        Candidate::Binary { content } => {
-            return Ok(Scanned { path: path.to_path_buf(), content, change: None });
-        }
-    };
-    let outcome = compiled.apply(parser, cursor, &before)?;
-    if outcome.text == before {
-        return Ok(Scanned { path: path.to_path_buf(), content, change: None });
-    }
-    if !opts.allow_syntax_errors {
-        guard_syntax(path, &before, &outcome.text)?;
-    }
-    Ok(Scanned {
-        path: path.to_path_buf(),
-        content,
-        change: Some(FileChange {
-            path: path.to_path_buf(),
-            matches: outcome.matches,
-            before,
-            after: outcome.text,
-            permissions: Some(permissions),
-        }),
-    })
+    scan.finish(results, digest)
 }
 
 /// Friendlier counterpart to [`structural_rewrite`]: `pattern_source`
@@ -661,32 +626,13 @@ pub fn plan_structural_search<P: AsRef<std::path::Path>>(
     roots: &[P],
     opts: &SearchOptions,
 ) -> Result<SearchPlan> {
-    let files = scan(roots, opts)?;
-    let files_scanned = files.len();
     let compiled = CompiledStructural::compile(lang, query_src, "", false)?;
-
-    let results: Vec<Result<Option<SearchFile>>> = files
-        .par_iter()
-        .map_init(
-            || (compiled.new_parser(), QueryCursor::new()),
-            |(parser, cursor), path| {
-                let source = match read_candidate(path, opts.max_bytes)? {
-                    Candidate::Text { text, .. } => text,
-                    Candidate::Binary { .. } => return Ok(None),
-                };
-                let matches = compiled.search(parser, cursor, &source)?;
-                if matches.is_empty() {
-                    return Ok(None);
-                }
-                Ok(Some(SearchFile { path: path.to_path_buf(), matches }))
-            },
-        )
-        .collect();
-
-    let found = collect(results)?;
-    let total_matches: usize = found.iter().map(|f| f.matches.len()).sum();
-    check_match_counts(total_matches, opts.at_least, opts.at_most)?;
-    Ok(SearchPlan { files: found, total_matches, files_scanned })
+    search_files(
+        roots,
+        opts,
+        || (compiled.new_parser(), QueryCursor::new()),
+        |(parser, cursor), source| compiled.search(parser, cursor, source),
+    )
 }
 
 /// Compile a friendly pattern (target-language source with `$NAME`

@@ -67,7 +67,7 @@ pub(crate) fn report(err: &anyhow::Error, as_json: bool) -> u8 {
     code
 }
 
-fn json_report(err: &anyhow::Error, code: u8) -> JsonReport<'static> {
+fn json_report(err: &anyhow::Error, code: u8) -> JsonReport<'_> {
     if let Some(engine) = err.downcast_ref::<CoreError>() {
         return json::from_error(engine, code);
     }
@@ -79,7 +79,7 @@ fn json_report(err: &anyhow::Error, code: u8) -> JsonReport<'static> {
 }
 
 fn own_report(error: ErrorKind, message: String, exit_code: u8) -> JsonReport<'static> {
-    JsonReport::Error { error, message, exit_code, remedies: &[] }
+    JsonReport::Error { error, message, exit_code, remedies: &[], skipped: None }
 }
 
 fn print_line(report: &JsonReport<'_>) -> anyhow::Result<()> {

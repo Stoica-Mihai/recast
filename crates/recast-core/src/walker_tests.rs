@@ -171,11 +171,11 @@ fn paths_are_resolved_once_per_root_not_once_per_file() {
     ] {
         let resolved = Cell::new(0);
         let opts = WalkOptions { follow_symlinks, ..Default::default() };
-        let files = distinct_files(&build_walker(&roots, &opts).unwrap(), follow_symlinks, |p| {
+        let found = distinct_files(&Walk::filtered(&roots, &opts).unwrap(), |p| {
             resolved.set(resolved.get() + 1);
             fs::canonicalize(p)
-        })
-        .unwrap();
+        });
+        let files = found.unwrap().files;
         assert_eq!((files.len(), resolved.get()), (100, expected), "{roots:?} {follow_symlinks}");
     }
 }
@@ -230,7 +230,16 @@ fn walker_handles_broken_symlink_without_panic() {
     fs::write(root.join("real.txt"), b"x").unwrap();
     symlink(root.join("does_not_exist"), root.join("dangling")).unwrap();
     let opts = WalkOptions { follow_symlinks: true, ..Default::default() };
-    let _ = walk_paths(&[root], &opts);
+    // Two roots reach the link, and it is reported once beside the file.
+    let found = find_files(&[root.to_path_buf(), root.join("../").join(root)], &opts).unwrap();
+    let names = |paths: Vec<&Path>| -> Vec<String> {
+        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names(found.files.iter().map(|f| f.path.as_path()).collect()), ["real.txt"]);
+    let unreadable = found.unreadable.values().map(|entry| entry.path.as_path()).collect();
+    assert_eq!(names(unreadable), ["dangling"]);
+    let message = walk_paths(&[root], &opts).unwrap_err().to_string();
+    assert!(message.contains("dangling: No such file or directory"), "{message}");
     // Default (no-follow) walk must succeed and skip the dangling link.
     let files = walk_paths(&[root], &WalkOptions::default()).unwrap();
     assert!(files.iter().any(|p| p.ends_with("real.txt")));

@@ -11,6 +11,11 @@ instead of "looks like it worked".
 
 Override with `--at-least 0` if you really do want to allow no-op runs.
 
+A match that was not looked for is not passed over in silence either. A file
+that is not UTF-8, too large or unreadable is skipped, and every report names
+it with the reason. `--strict` stops the run instead. See
+[Skipped files](cli-reference.md#skipped-files).
+
 The replacement is checked as well. One that names a group the pattern does
 not have, such as `$1_new` for `(\w+)_old`, is refused with `unknown_group`
 before any write instead of deleting the matched text. There is no

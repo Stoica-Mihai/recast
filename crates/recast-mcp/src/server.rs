@@ -18,11 +18,11 @@
 use std::path::PathBuf;
 
 use recast_core::{
-    Batch, BatchRule, Language, PatternOptions, Plan, PlanOptions, RecoverySummary, Remedy,
-    RenameMap, ScriptRewriter, SearchOptions, WalkOptions, acquire_workspace_lock_for_paths,
-    apply_changes, compile_friendly_query, json, plan_batch, plan_rename, plan_rewrite,
-    plan_rewrite_scripted, plan_search, plan_structural_rewrite, plan_structural_search,
-    recover_sweep,
+    Batch, BatchRule, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Language, PatternOptions, Plan,
+    PlanOptions, RecoverySummary, Remedy, RenameMap, ScriptRewriter, SearchOptions, WalkOptions,
+    acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json, plan_batch,
+    plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
+    plan_structural_search, recover_sweep,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -34,7 +34,6 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024;
-const DEFAULT_MAX_FILES: usize = 1000;
 
 /// Server handle. Stateless — every tool call constructs its own plan
 /// from the supplied arguments. `tool_router` is consumed by the
@@ -61,11 +60,15 @@ impl RecastServer {
                        this before `recast_apply` for any non-trivial change.\n\
                        \n\
                        RESPONSE: `{kind: \"plan\", outcome, files_scanned, total_matches, digest, \
-                       files_changed, diffs_truncated, changes: [{path, matches, diff}]}`. The \
-                       diffs together hold at most `max_diff_bytes` (default 32768). Past that \
+                       files_changed, diffs_truncated, skipped, changes: [{path, matches, diff}]}`. \
+                       The diffs together hold at most `max_diff_bytes` (default 32768). Past that \
                        `diffs_truncated` is true: the first diff that does not fit is cut at a \
                        line end and marked `diff_truncated: true`, and the files after it have no \
                        `diff`. Every file is always listed with its match count.\n\
+                       `skipped` is `{other_encoding, unreadable, too_large, binary, \
+                       files_truncated, files: [{path, reason, detail}]}`. Its `files` were not \
+                       searched and may hold matches, so read it before you call a change \
+                       complete.\n\
                        \n\
                        WHEN TO USE:\n\
                        - Same simple text change in 5+ files (rename, version bump, import \
@@ -118,9 +121,9 @@ impl RecastServer {
                        the diff, then call this to land it.\n\
                        \n\
                        RESPONSE: `{kind: \"apply\", outcome, files_scanned, total_matches, digest, \
-                       files_written, diffs_truncated, changes: [{path, matches, diff}]}`. The \
-                       diffs show what was written, under the same `max_diff_bytes` limit as in \
-                       `recast_preview`.\n\
+                       files_written, diffs_truncated, skipped, changes: [{path, matches, diff}]}`. \
+                       The diffs show what was written, under the same `max_diff_bytes` limit as \
+                       in `recast_preview`, and `skipped` is the same as there.\n\
                        \n\
                        WHEN TO USE:\n\
                        - Same simple text change in 5+ files (rename, version bump, import \
@@ -395,8 +398,9 @@ impl RecastServer {
                        - Match-count guard: zero matches exits with an error (silent misses \
                        are impossible).\n\
                        \n\
-                       OUTPUT: `{kind: \"search\", files_scanned, total_matches, files: \
-                       [{path, matches: [{line, column, snippet, capture?}]}]}`\n\
+                       OUTPUT: `{kind: \"search\", files_scanned, total_matches, skipped, files: \
+                       [{path, matches: [{line, column, snippet, capture?}]}]}`. `skipped` names \
+                       the files that were not searched, as in `recast_preview`.\n\
                        \n\
                        EXAMPLES:\n\
                        Find all uses of `TokenExpiry` across src/:\n\
@@ -582,12 +586,22 @@ pub struct RewriteArgs {
     /// cut or left out. 0 leaves out all of them.
     #[serde(default = "default_max_diff_bytes")]
     pub max_diff_bytes: usize,
-    /// Refuse files larger than this many bytes. Defaults to 10 MiB.
+    /// Skip files larger than this many bytes. Defaults to 10 MiB.
     #[serde(default = "default_max_bytes")]
     pub max_bytes: u64,
-    /// Refuse runs touching more than this many files. Defaults to 1000.
+    /// Refuse runs that would change more than this many files. Defaults
+    /// to 1000.
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Refuse runs that would read more than this many files. Defaults to
+    /// 100000.
+    #[serde(default = "default_max_scan")]
+    pub max_scan: usize,
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and listed in `skipped`. Binary
+    /// files never stop a run.
+    #[serde(default)]
+    pub strict: bool,
 }
 
 /// Arguments for `recast_structural`.
@@ -652,6 +666,15 @@ pub struct StructuralArgs {
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Refuse runs that would read more than this many files. Defaults to
+    /// 100000.
+    #[serde(default = "default_max_scan")]
+    pub max_scan: usize,
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and listed in `skipped`. Binary
+    /// files never stop a run.
+    #[serde(default)]
+    pub strict: bool,
 }
 
 /// Arguments for `recast_recover`.
@@ -709,6 +732,15 @@ pub struct SearchArgs {
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Refuse runs that would read more than this many files. Defaults to
+    /// 100000.
+    #[serde(default = "default_max_scan")]
+    pub max_scan: usize,
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and listed in `skipped`. Binary
+    /// files never stop a run.
+    #[serde(default)]
+    pub strict: bool,
 }
 
 impl SearchArgs {
@@ -732,6 +764,8 @@ impl SearchArgs {
             at_most: self.at_most,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
+            max_scan: self.max_scan,
+            strict: self.strict,
         }
     }
 
@@ -777,6 +811,10 @@ fn default_max_files() -> usize {
     DEFAULT_MAX_FILES
 }
 
+fn default_max_scan() -> usize {
+    DEFAULT_MAX_SCAN
+}
+
 fn default_max_diff_bytes() -> usize {
     json::DEFAULT_MAX_DIFF_BYTES
 }
@@ -808,6 +846,8 @@ impl RewriteArgs {
             allow_syntax_errors: self.allow_syntax_errors,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
+            max_scan: self.max_scan,
+            strict: self.strict,
         })
     }
 }
@@ -857,6 +897,15 @@ pub struct BatchArgs {
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Refuse runs that would read more than this many files. Defaults to
+    /// 100000.
+    #[serde(default = "default_max_scan")]
+    pub max_scan: usize,
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and listed in `skipped`. Binary
+    /// files never stop a run.
+    #[serde(default)]
+    pub strict: bool,
 }
 
 impl BatchArgs {
@@ -878,6 +927,8 @@ impl BatchArgs {
             allow_syntax_errors: self.allow_syntax_errors,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
+            max_scan: self.max_scan,
+            strict: self.strict,
         }
     }
 }
@@ -927,6 +978,15 @@ pub struct RenameArgs {
     pub max_bytes: u64,
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Refuse runs that would read more than this many files. Defaults to
+    /// 100000.
+    #[serde(default = "default_max_scan")]
+    pub max_scan: usize,
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and listed in `skipped`. Binary
+    /// files never stop a run.
+    #[serde(default)]
+    pub strict: bool,
 }
 
 impl RenameArgs {
@@ -954,6 +1014,8 @@ impl RenameArgs {
             allow_syntax_errors: self.allow_syntax_errors,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
+            max_scan: self.max_scan,
+            strict: self.strict,
         }
     }
 }
@@ -980,6 +1042,8 @@ impl StructuralArgs {
             allow_syntax_errors: self.allow_syntax_errors,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
+            max_scan: self.max_scan,
+            strict: self.strict,
         })
     }
 }
@@ -1045,6 +1109,7 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::AtMost => Some("at_most"),
         Remedy::MaxBytes => Some("max_bytes"),
         Remedy::MaxFiles => Some("max_files"),
+        Remedy::MaxScan => Some("max_scan"),
         Remedy::Word => Some("word"),
         Remedy::AllowNonConvergent => Some("allow_non_convergent"),
         Remedy::AllowSyntaxErrors => Some("allow_syntax_errors"),
@@ -1098,8 +1163,9 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
     } else {
         format!("; set {}", remedies.join(" or "))
     };
-    McpError::invalid_params(
-        format!("recast: {err}{hint}"),
-        Some(serde_json::json!({ "kind": kind_str, "remedies": remedies })),
-    )
+    let mut data = serde_json::json!({ "kind": kind_str, "remedies": remedies });
+    if let Some(skipped) = err.skipped() {
+        data["skipped"] = serde_json::json!(json::JsonSkipped::from(skipped));
+    }
+    McpError::invalid_params(format!("recast: {err}{hint}"), Some(data))
 }

@@ -243,7 +243,7 @@ fn plan_structural_zero_matches_violates_default_guard() {
         false,
     )
     .unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1 }), "{err:?}");
+    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1, .. }), "{err:?}");
 }
 
 #[test]

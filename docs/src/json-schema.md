@@ -12,12 +12,39 @@ to parse.
 Every report carries a `kind` discriminator:
 
 ```text
-kind ∈ "plan" | "apply" | "check" | "error"
+kind: "plan" | "apply" | "check" | "search" | "error"
 ```
 
-Non-error reports share `outcome`, `files_scanned`, and `total_matches`
-as a header that appears in that order; the mode-specific count
-(`files_changed` / `files_written` / `files_would_change`) follows.
+The reports of a rewrite share `outcome`, `files_scanned`, and
+`total_matches` as a header that appears in that order; the mode-specific
+count (`files_changed` / `files_written` / `files_would_change`) follows.
+`files_scanned` counts every file that was found, also the skipped ones.
+
+### `skipped`
+
+Every report but an error says what was not searched:
+
+```jsonc
+"skipped": {
+  "other_encoding": 1,       // text that is not UTF-8
+  "unreadable": 0,           // files and folders that could not be opened
+  "too_large": 1,            // over --max-bytes
+  "binary": 212,
+  "files_truncated": false,
+  "files": [
+    { "path": "src/names.c", "reason": "other_encoding", "detail": "not UTF-8" },
+    { "path": "src/dump.sql", "reason": "too_large",
+      "detail": "20971520 bytes, over the limit of 10485760" }
+  ]
+}
+```
+
+The four counts are always complete. `files` lists what may hold matches, by
+reason and then by path, and at most 50 of them; `files_truncated` is `true`
+when there are more. Binary files are never in it. For text in another
+encoding `detail` names it when recast can tell, such as `UTF-16 LE`.
+
+An error `too_few_matches` has the same `skipped` when some file was skipped.
 
 ## `plan` (default mode)
 
@@ -30,6 +57,7 @@ as a header that appears in that order; the mode-specific count
   "total_matches": 3,
   "files_changed": 2,
   "diffs_truncated": false,
+  "skipped": { /* see above */ },
   "changes": [
     {
       "path": "src/a.rs",
@@ -86,6 +114,7 @@ Diffs are included in file order. When they pass the limit:
   "total_matches": 3,
   "files_written": 2,
   "diffs_truncated": false,
+  "skipped": { /* see above */ },
   "changes": [
     {
       "path": "src/a.rs",
@@ -109,7 +138,28 @@ Diffs are included in file order. When they pass the limit:
   "digest": "<64 hex characters>",
   "files_scanned": 5,
   "total_matches": 3,
-  "files_would_change": 2
+  "files_would_change": 2,
+  "skipped": { /* see above */ }
+}
+```
+
+## `search`
+
+```jsonc
+{
+  "kind": "search",
+  "files_scanned": 10,
+  "total_matches": 1,
+  "skipped": { /* see above */ },
+  "files": [
+    {
+      "path": "src/auth.rs",
+      "matches": [
+        // "capture" only with --lang
+        { "line": 84, "column": 5, "snippet": "struct TokenExpiry" }
+      ]
+    }
+  ]
 }
 ```
 
@@ -131,7 +181,9 @@ Diffs are included in file order. When they pass the limit:
     | "invalid_rename_map"
     | "rename_map_diverges"
     | "too_many_files"
+    | "too_many_scanned"
     | "file_too_large"
+    | "other_encoding"
     | "invalid_regex"
     | "unknown_group"
     | "invalid_glob"
@@ -149,7 +201,7 @@ Diffs are included in file order. When they pass the limit:
   "message": "human-readable description",
   "exit_code": 2 | 3,
   "remedies": [
-      "at_least" | "at_most" | "max_bytes" | "max_files"
+      "at_least" | "at_most" | "max_bytes" | "max_files" | "max_scan"
     | "word" | "allow_non_convergent" | "allow_syntax_errors"
     | "force_lock" | "threads"
   ]

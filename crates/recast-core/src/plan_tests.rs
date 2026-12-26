@@ -43,6 +43,7 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
             total_matches: count,
             files_scanned: count,
             outcome: PlanOutcome::Changes,
+            skipped: SkippedFiles::default(),
             digest: DigestBuilder::new().finish(),
         };
         let mut shown = Vec::new();
@@ -72,14 +73,14 @@ fn a_literal_replacement_that_repeats_a_dollar_pattern_is_non_convergent() {
 fn plan_zero_matches_violates_default_guard() {
     let dir = fixture(&[("a.txt", "unrelated\n")]);
     let err = plan_rewrite("Zzz", "Q", &[dir.path()], &PlanOptions::default()).unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1 }), "{err:?}");
+    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1, .. }), "{err:?}");
 }
 
 #[test]
 fn plan_rerun_on_converted_tree_violates_default_guard() {
     let dir = fixture(&[("a.txt", "New name\n")]);
     let err = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1 }), "{err:?}");
+    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1, .. }), "{err:?}");
 }
 
 #[test]
@@ -87,7 +88,7 @@ fn plan_zero_matches_honors_explicit_at_least() {
     let dir = fixture(&[("a.txt", "unrelated\n")]);
     let opts = PlanOptions { at_least: Some(2), ..Default::default() };
     let err = plan_rewrite("Zzz", "Q", &[dir.path()], &opts).unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 2 }), "{err:?}");
+    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 2, .. }), "{err:?}");
 }
 
 #[test]
@@ -114,7 +115,7 @@ fn scripted_plan_zero_matches_violates_default_guard() {
     let script = crate::script::ScriptRewriter::from_source(r#""Q""#).unwrap();
     let err =
         plan_rewrite_scripted("Zzz", &script, &[dir.path()], &PlanOptions::default()).unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1 }), "{err:?}");
+    assert!(matches!(err, Error::TooFewMatches { found: 0, required: 1, .. }), "{err:?}");
 }
 
 fn literal_opts() -> PlanOptions {
@@ -195,7 +196,7 @@ fn plan_match_guard_too_few() {
     let mut opts = PlanOptions::default();
     opts.at_least = Some(2);
     let err = plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap_err();
-    assert!(matches!(err, Error::TooFewMatches { found: 1, required: 2 }));
+    assert!(matches!(err, Error::TooFewMatches { found: 1, required: 2, .. }));
 }
 
 #[test]
@@ -232,12 +233,28 @@ fn plan_skips_non_utf8_binary_files() {
 }
 
 #[test]
-fn plan_rejects_files_over_max_bytes() {
+fn a_strict_plan_rejects_files_over_max_bytes() {
     let dir = fixture(&[("big.txt", "Old".repeat(2000).as_str())]);
-    let mut opts = PlanOptions::default();
-    opts.max_bytes = 64;
+    let mut opts = PlanOptions { strict: true, ..Default::default() };
+    opts.max_bytes = 5999;
     let err = plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap_err();
-    assert!(matches!(err, Error::FileTooLarge { size: 6000, limit: 64, .. }));
+    assert!(matches!(err, Error::FileTooLarge { size: 6000, limit: 5999, .. }));
+    opts.max_bytes = 6000;
+    assert_eq!(plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap().total_matches, 2000);
+}
+
+/// Reading a file over the limit to hash it would cost what the limit saves.
+#[test]
+fn an_approval_knows_an_oversized_file_by_its_size_alone() {
+    let dir = fixture(&[("a.txt", "Old\n")]);
+    let opts = PlanOptions { max_bytes: 4, ..Default::default() };
+    let digest_with = |large: &str| {
+        fs::write(dir.path().join("large.txt"), large).unwrap();
+        plan_rewrite("Old", "New", &[dir.path()], &opts).unwrap().digest
+    };
+    let before = digest_with("large");
+    assert_eq!(before, digest_with("LARGE"));
+    assert_ne!(before, digest_with("larger"));
 }
 
 #[cfg(feature = "lang-rust")]
@@ -289,10 +306,11 @@ fn plan_syntax_guard_skips_non_grammar_extension() {
 
 #[test]
 fn plan_too_many_files() {
-    let dir = fixture(&[("a.txt", "x"), ("b.txt", "x"), ("c.txt", "x")]);
+    let dir = fixture(&[("a.txt", "x"), ("b.txt", "x"), ("c.txt", "x"), ("d.txt", "y")]);
     let mut opts = PlanOptions::default();
     opts.max_files = 2;
-    opts.at_least = Some(0);
-    let err = plan_rewrite("Z", "Q", &[dir.path()], &opts).unwrap_err();
-    assert!(matches!(err, Error::TooManyFiles { count: 3, limit: 2 }));
+    let err = plan_rewrite("x", "Q", &[dir.path()], &opts).unwrap_err();
+    assert!(matches!(err, Error::TooManyFiles { count: 3, limit: 2 }), "{err}");
+    opts.max_files = 3;
+    assert_eq!(plan_rewrite("x", "Q", &[dir.path()], &opts).unwrap().changes.len(), 3);
 }

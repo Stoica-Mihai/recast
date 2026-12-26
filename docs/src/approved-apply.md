@@ -77,9 +77,16 @@ Exit code 3, zero writes.
 
 That last point is the one that matters. A file with no match is still
 part of the approval, because it is exactly the file that can quietly
-join the change set. The same goes for a file recast will never rewrite:
-a non-UTF-8 candidate is scanned and skipped, so its bytes are hashed
-too, and editing one invalidates the approval.
+join the change set. The same goes for a file that was
+[skipped](cli-reference.md#skipped-files), which may be one that can be
+rewritten by the time of the apply. The reason is always part of the digest,
+and so is what recast knows of the file:
+
+- Text in another encoding, or a binary file: a hash of its bytes.
+- A file over `--max-bytes`: its size. Its content is not hashed, because
+  that would mean reading all of it. An edit that keeps the size goes
+  unnoticed, and changes nothing, since the file is still not rewritten.
+- A file or a folder that could not be opened: only that it could not.
 
 Scope is hashed separately from the file list because two invocations
 can enumerate the same files today and diverge tomorrow. Approving

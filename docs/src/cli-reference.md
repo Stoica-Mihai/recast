@@ -17,7 +17,7 @@ as two files.
 | (default)           | Diff preview to stdout                                     |
 | `--diff`            | Show the unified diff per file; the default when `--apply` is absent |
 | `--apply`           | Two-phase commit with rollback                             |
-| `--check`           | Exit 1 if any file would change; no output, no writes      |
+| `--check`           | Exit 1 if any file would change. Writes nothing, and prints only the [skipped files](#skipped-files) |
 | `--search`          | Report match locations (`file:line:col:snippet`) without rewriting |
 | `--stdin`           | Read one buffer from stdin → stdout                         |
 | `--recover`         | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings |
@@ -41,9 +41,40 @@ as two files.
 | `-g PAT`, `--glob PAT`        | Include / exclude glob (`!pat` to exclude), matched relative to each path argument, not to the working directory |
 | `--hidden`            | Include dot-files                                      |
 | `--no-ignore`         | Bypass `.gitignore` filtering                          |
-| `--max-bytes N`       | Refuse files larger than N bytes (default 10 MiB)      |
-| `--max-files N`       | Refuse runs touching more than N files (default 1000)  |
+| `--max-bytes N`       | Skip files larger than N bytes (default 10 MiB)        |
+| `--max-files N`       | Refuse runs that would change more than N files (default 1000). With `--search`, runs that find matches in more than N files |
+| `--max-scan N`        | Refuse runs that would read more than N files (default 100000) |
+| `--strict`            | Stop on a file that would be [skipped](#skipped-files), unless it is binary |
 | `--expect DIGEST`     | Only proceed if the plan matches the reviewed one. See [Approving a preview](./approved-apply.md) |
+
+An include glob wins over the ignore rules, as in ripgrep: `-g '*.log'` also
+takes in log files that are hidden or that `.gitignore` names, though not
+those in a hidden or ignored folder.
+
+## Skipped files
+
+A file that cannot be searched does not stop a run. It is skipped, and the
+report says so:
+
+| Reason           | What it is                                                  |
+|------------------|-------------------------------------------------------------|
+| `other_encoding` | Text that is not UTF-8, such as Latin-1 or UTF-16           |
+| `unreadable`     | A file or a folder that could not be opened, or a link without a target when links are followed |
+| `too_large`      | Larger than `--max-bytes`                                   |
+| `binary`         | Not text: images, archives, compiled files                  |
+
+The first three may hold matches that were not seen, so they are listed on
+stderr with the reason, at most 50 of them. `--quiet` leaves the number and
+drops the list. Binary files are counted and never listed, and a run that
+skipped nothing else prints nothing about them. With `--json` the counts and
+the list are in [`skipped`](json-schema.md#skipped).
+
+A path that you name yourself has to exist and be readable. If it is not,
+that is an error, not a skip.
+
+recast tells binary from text by looking for NUL bytes and other control
+characters. UTF-16 without a byte order mark is recognized when most of it is
+ASCII. Otherwise it counts as binary.
 
 ## Regex options
 

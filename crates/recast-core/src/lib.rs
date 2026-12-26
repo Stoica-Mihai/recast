@@ -6,8 +6,10 @@
 //! applying any change. The binary crate wires this engine to a CLI.
 
 mod batch;
+mod candidate;
 mod commit;
 mod digest;
+mod encoding;
 mod error;
 #[cfg(feature = "serde")]
 pub mod json;
@@ -20,9 +22,11 @@ mod proptests;
 mod rename;
 mod replacement;
 mod rewrite;
+mod scan;
 #[cfg(feature = "script")]
 mod script;
 mod search;
+mod skipped;
 #[cfg(any(
     feature = "lang-rust",
     feature = "lang-ts",
@@ -46,8 +50,8 @@ pub use pattern::{CompiledPattern, PatternOptions};
 #[cfg(feature = "script")]
 pub use plan::plan_rewrite_scripted;
 pub use plan::{
-    FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts, plan_batch, plan_rename,
-    plan_rewrite,
+    DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, FileChange, Plan, PlanOptions, PlanOutcome,
+    check_match_counts, plan_batch, plan_rename, plan_rewrite,
 };
 pub use rename::RenameMap;
 #[cfg(feature = "script")]
@@ -56,6 +60,7 @@ pub use rewrite::{RewriteOutcome, label_for_path, rewrite_text, unified_diff};
 #[cfg(feature = "script")]
 pub use script::ScriptRewriter;
 pub use search::{SearchFile, SearchMatch, SearchOptions, SearchPlan, plan_search};
+pub use skipped::{SkipReason, SkippedFile, SkippedFiles};
 #[cfg(any(
     feature = "lang-rust",
     feature = "lang-ts",

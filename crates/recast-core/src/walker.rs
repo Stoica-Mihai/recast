@@ -15,12 +15,12 @@
 //! `follow_symlinks=true`: the walker resolves links and visits their
 //! targets (including targets outside the walker root), but still
 //! honors `.gitignore` along the way and breaks cycles via the
-//! `ignore` crate's built-in loop detection. Dangling links surface
-//! as walk errors rather than panicking; cycles abort the walk with a
+//! `ignore` crate's built-in loop detection. A dangling link is reported
+//! like a folder that cannot be opened; cycles abort the walk with a
 //! typed error instead of looping forever.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -30,6 +30,7 @@ use ignore::types::TypesBuilder;
 use ignore::{DirEntry, WalkBuilder, WalkState};
 
 use crate::error::{Error, IoCtx, Result};
+use crate::skipped::SkippedFile;
 
 /// Filters applied while walking `roots`.
 ///
@@ -55,7 +56,8 @@ pub struct WalkOptions {
 /// A file that several roots reach is listed once: as a real path rather
 /// than a link, then by its shortest spelling. Two hard links are two files.
 pub fn walk_paths<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<Vec<PathBuf>> {
-    Ok(find_files(roots, opts)?.into_iter().map(|file| file.path).collect())
+    let files = find_files(roots, opts)?.all_readable()?;
+    Ok(files.into_iter().map(|file| file.path).collect())
 }
 
 /// A file as the caller spelled it, and what tells it from other files.
@@ -64,6 +66,8 @@ pub(crate) struct FoundFile {
     pub path: PathBuf,
     /// The path with every link and `..` resolved. Two hard links differ.
     pub identity: PathBuf,
+    /// The caller gave the path of this file, not only a folder above it.
+    pub is_named: bool,
     is_link: bool,
 }
 
@@ -72,48 +76,84 @@ impl FoundFile {
     /// show and write: a real path before a link, then the shorter one, then
     /// the first in sort order. The order of the roots plays no part.
     pub(crate) fn prefer(&mut self, other: Self) {
+        let is_named = self.is_named || other.is_named;
         let rank = |file: &Self| (file.is_link, file.path.as_os_str().len());
         if (rank(&other), &other.path) < (rank(self), &self.path) {
             *self = other;
         }
+        self.is_named = is_named;
     }
 }
 
-/// [`walk_paths`], keeping the identity of each file.
-pub(crate) fn find_files<P: AsRef<Path>>(
-    roots: &[P],
-    opts: &WalkOptions,
-) -> Result<Vec<FoundFile>> {
-    distinct_files(&build_walker(roots, opts)?, opts.follow_symlinks, |path| {
-        std::fs::canonicalize(path)
-    })
+/// A folder or a link below a root that the walk could not open.
+#[derive(Debug)]
+pub(crate) struct Unreadable {
+    pub path: PathBuf,
+    pub error: ignore::Error,
+}
+
+/// The result of a walk.
+#[derive(Debug)]
+pub(crate) struct Found<F = FoundFile> {
+    pub files: Vec<F>,
+    /// By identity, so that each is listed once.
+    pub unreadable: BTreeMap<PathBuf, Unreadable>,
+}
+
+impl<F> Found<F> {
+    /// The files, or an error if the walk could not open everything.
+    pub(crate) fn all_readable(self) -> Result<Vec<F>> {
+        match self.unreadable.into_values().next() {
+            Some(entry) => Err(Error::Walk(entry.error)),
+            None => Ok(self.files),
+        }
+    }
+
+    /// What the walk could not open, as entries of the report.
+    pub(crate) fn skipped(self) -> Result<Vec<SkippedFile>> {
+        let entries = self.unreadable.into_values();
+        entries.map(|entry| SkippedFile::from_error(&entry.path, entry.error.into())).collect()
+    }
+}
+
+/// [`walk_paths`], keeping the identity of each file and going on past a
+/// folder that cannot be opened. A root has to be readable.
+pub(crate) fn find_files<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<Found> {
+    distinct_files(&Walk::filtered(roots, opts)?, |path| std::fs::canonicalize(path))
 }
 
 /// Run the walk and list each file once, sorted by path.
 ///
 /// `resolve` is called once per root. Below a root no link is followed, so
-/// the rest of the path is already resolved. With `follows_links` it is
-/// called once per file instead.
+/// the rest of the path is already resolved. A walk that follows links
+/// calls it once per file instead.
 pub(crate) fn distinct_files(
-    builder: &WalkBuilder,
-    follows_links: bool,
+    walk: &Walk,
     resolve: impl Fn(&Path) -> io::Result<PathBuf>,
-) -> Result<Vec<FoundFile>> {
+) -> Result<Found> {
+    let follows_links = walk.follows_links;
     let mut roots: HashMap<PathBuf, PathBuf> = HashMap::new();
     let mut found: HashMap<PathBuf, FoundFile> = HashMap::new();
-    for entry in walk(builder)? {
+    let (entries, errors) = walk.run()?;
+    for entry in entries {
         let depth = if follows_links { 0 } else { entry.depth() };
+        let is_named = entry.depth() == 0;
         let path = entry.path();
         // `depth` names lie below the root, so neither default is ever taken.
         let root = path.ancestors().nth(depth).unwrap_or(path);
         let below = path.strip_prefix(root).unwrap_or(path);
         if !roots.contains_key(root) {
-            roots.insert(root.to_path_buf(), resolve(root).io_ctx(root)?);
+            let resolved = match resolve(root) {
+                // Reading this file is going to fail and report why.
+                Err(_) if !is_named && follows_links => root.to_path_buf(),
+                resolved => resolved.io_ctx(root)?,
+            };
+            roots.insert(root.to_path_buf(), resolved);
         }
         let identity = roots[root].join(below);
         // The walker does not report a link that is itself a root.
-        let is_link = entry.path_is_symlink() || (entry.depth() == 0 && path.is_symlink());
-        let file = FoundFile { identity, is_link, path: entry.into_path() };
+        let is_link = entry.path_is_symlink() || (is_named && path.is_symlink());
+        let file = FoundFile { identity, is_named, is_link, path: entry.into_path() };
         match found.entry(file.identity.clone()) {
             Entry::Occupied(mut known) => known.get_mut().prefer(file),
             Entry::Vacant(slot) => {
@@ -123,90 +163,142 @@ pub(crate) fn distinct_files(
     }
     let mut files: Vec<FoundFile> = found.into_values().collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+
+    let mut unreadable = BTreeMap::new();
+    for error in errors {
+        // Only errors with a path are collected.
+        let Some(path) = path_of(&error).map(Path::to_path_buf) else { continue };
+        // A link without a target has no other path than its own.
+        let identity = resolve(&path).unwrap_or_else(|_| path.clone());
+        unreadable.entry(identity).or_insert(Unreadable { path, error });
+    }
+    Ok(Found { files, unreadable })
 }
 
-/// Every regular file the walk turns up, in no order.
-///
-/// Uses [`ignore::WalkParallel`] so the walk honors the surrounding
-/// rayon pool's thread count instead of running single-threaded
-/// regardless of `--threads N`.
-fn walk(builder: &WalkBuilder) -> Result<Vec<DirEntry>> {
-    let collected: Mutex<Vec<DirEntry>> = Mutex::new(Vec::new());
-    let first_error: Mutex<Option<ignore::Error>> = Mutex::new(None);
-
-    builder.build_parallel().run(|| {
-        Box::new(|result| match result {
-            Ok(entry) => {
-                if matches!(entry.file_type(), Some(ft) if ft.is_file())
-                    && let Ok(mut sink) = collected.lock()
-                {
-                    sink.push(entry);
-                }
-                WalkState::Continue
-            }
-            Err(e) => {
-                if let Ok(mut slot) = first_error.lock()
-                    && slot.is_none()
-                {
-                    *slot = Some(e);
-                }
-                WalkState::Quit
-            }
-        })
-    });
-
-    if let Some(e) = first_error.into_inner().ok().flatten() {
-        return Err(Error::Walk(e));
+/// The path that an error of the walk is about.
+fn path_of(error: &ignore::Error) -> Option<&Path> {
+    match error {
+        ignore::Error::WithPath { path, .. } => Some(path),
+        ignore::Error::WithDepth { err, .. } => path_of(err),
+        _ => None,
     }
-    Ok(collected.into_inner().unwrap_or_default())
 }
 
-/// Build the [`WalkBuilder`] for `roots` with `opts` applied.
-fn build_walker<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<WalkBuilder> {
-    let mut builder = if let Some(first) = roots.first() {
-        WalkBuilder::new(first.as_ref())
-    } else {
-        WalkBuilder::new(".")
-    };
-    for extra in roots.iter().skip(1) {
-        builder.add(extra.as_ref());
-    }
-    builder
-        .hidden(!opts.hidden)
-        .ignore(!opts.no_ignore)
-        .git_ignore(!opts.no_ignore)
-        .git_global(!opts.no_ignore)
-        .git_exclude(!opts.no_ignore)
-        .require_git(false)
-        .parents(!opts.no_ignore)
-        .follow_links(opts.follow_symlinks)
-        // Honor the surrounding rayon pool's thread count. Falls back
-        // to ignore's own default (num_cpus) outside a rayon scope.
-        .threads(rayon::current_num_threads().max(1));
+/// A walk that is set up and has not run yet.
+pub(crate) struct Walk {
+    builder: WalkBuilder,
+    roots: HashSet<PathBuf>,
+    follows_links: bool,
+}
 
-    if !opts.types.is_empty() || !opts.types_not.is_empty() {
-        let mut tb = TypesBuilder::new();
-        tb.add_defaults();
-        for t in &opts.types {
-            tb.select(t);
+impl Walk {
+    /// Walk everything below `roots`, or below the current folder if there
+    /// are none, without following links.
+    pub(crate) fn unfiltered<P: AsRef<Path>>(roots: &[P]) -> Self {
+        let first = roots.first().map_or(Path::new("."), AsRef::as_ref);
+        let mut builder = WalkBuilder::new(first);
+        for extra in roots.iter().skip(1) {
+            builder.add(extra);
         }
-        for t in &opts.types_not {
-            tb.negate(t);
-        }
-        builder.types(tb.build()?);
+        builder
+            .standard_filters(false)
+            // Honor the surrounding rayon pool's thread count. Falls back
+            // to ignore's own default (num_cpus) outside a rayon scope.
+            .threads(rayon::current_num_threads().max(1));
+        let roots = roots.iter().map(|root| root.as_ref().to_path_buf()).collect();
+        Self { builder, roots, follows_links: false }
     }
 
-    if !opts.globs.is_empty() {
-        let glob_root = roots.first().map(|p| p.as_ref()).unwrap_or_else(|| Path::new("."));
-        let mut ob = OverrideBuilder::new(glob_root);
-        for g in &opts.globs {
-            ob.add(g)?;
-        }
-        builder.overrides(ob.build()?);
+    /// Whether the walk goes on past `error`: something below a root could
+    /// not be opened. A root itself has to be readable.
+    fn goes_on_past(&self, error: &ignore::Error) -> bool {
+        error.is_io() && path_of(error).is_some_and(|path| !self.roots.contains(path))
     }
 
-    Ok(builder)
+    /// Every regular file the walk turns up and every entry below a root
+    /// that it could not open, both in no order.
+    ///
+    /// Uses [`ignore::WalkParallel`] so the walk honors the surrounding
+    /// rayon pool's thread count instead of running single-threaded
+    /// regardless of `--threads N`.
+    fn run(&self) -> Result<(Vec<DirEntry>, Vec<ignore::Error>)> {
+        let collected: Mutex<Vec<DirEntry>> = Mutex::new(Vec::new());
+        let unreadable: Mutex<Vec<ignore::Error>> = Mutex::new(Vec::new());
+        let first_error: Mutex<Option<ignore::Error>> = Mutex::new(None);
+
+        self.builder.build_parallel().run(|| {
+            Box::new(|result| match result {
+                Ok(entry) => {
+                    if matches!(entry.file_type(), Some(ft) if ft.is_file())
+                        && let Ok(mut sink) = collected.lock()
+                    {
+                        sink.push(entry);
+                    }
+                    WalkState::Continue
+                }
+                Err(e) if self.goes_on_past(&e) => {
+                    if let Ok(mut sink) = unreadable.lock() {
+                        sink.push(e);
+                    }
+                    WalkState::Continue
+                }
+                Err(e) => {
+                    if let Ok(mut slot) = first_error.lock()
+                        && slot.is_none()
+                    {
+                        *slot = Some(e);
+                    }
+                    WalkState::Quit
+                }
+            })
+        });
+
+        if let Some(e) = first_error.into_inner().ok().flatten() {
+            return Err(Error::Walk(e));
+        }
+        Ok((
+            collected.into_inner().unwrap_or_default(),
+            unreadable.into_inner().unwrap_or_default(),
+        ))
+    }
+
+    /// Walk `roots` with `opts` applied.
+    fn filtered<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<Self> {
+        let mut walk = Self::unfiltered(roots);
+        walk.follows_links = opts.follow_symlinks;
+        let builder = &mut walk.builder;
+        builder
+            .hidden(!opts.hidden)
+            .ignore(!opts.no_ignore)
+            .git_ignore(!opts.no_ignore)
+            .git_global(!opts.no_ignore)
+            .git_exclude(!opts.no_ignore)
+            .require_git(false)
+            .parents(!opts.no_ignore)
+            .follow_links(opts.follow_symlinks);
+
+        if !opts.types.is_empty() || !opts.types_not.is_empty() {
+            let mut tb = TypesBuilder::new();
+            tb.add_defaults();
+            for t in &opts.types {
+                tb.select(t);
+            }
+            for t in &opts.types_not {
+                tb.negate(t);
+            }
+            builder.types(tb.build()?);
+        }
+
+        if !opts.globs.is_empty() {
+            let glob_root = roots.first().map(|p| p.as_ref()).unwrap_or_else(|| Path::new("."));
+            let mut ob = OverrideBuilder::new(glob_root);
+            for g in &opts.globs {
+                ob.add(g)?;
+            }
+            builder.overrides(ob.build()?);
+        }
+        Ok(walk)
+    }
 }
 
 #[cfg(test)]

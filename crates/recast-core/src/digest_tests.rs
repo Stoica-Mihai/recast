@@ -98,7 +98,7 @@ fn naming_a_directory_and_naming_its_files_are_different_approvals() {
 /// belongs to the approval. Hashing the decoded string instead of the
 /// bytes used to leave it out entirely.
 #[test]
-fn a_binary_candidate_contributes_its_real_content() {
+fn a_skipped_candidate_contributes_its_real_content() {
     use crate::{PlanOptions, plan_rewrite};
     use std::fs;
 
@@ -107,15 +107,16 @@ fn a_binary_candidate_contributes_its_real_content() {
     fs::write(dir.path().join("a.txt"), "Widget\n").unwrap();
     let blob = dir.path().join("blob.bin");
 
-    let opts = PlanOptions::default();
-    fs::write(&blob, [0xffu8, 0xfe, 0x00, b'o', b'n', b'e']).unwrap();
-    let before = plan_rewrite("Widget", "Gadget", &[dir.path()], &opts).unwrap();
-
-    fs::write(&blob, [0xffu8, 0xfe, 0x00, b't', b'w', b'o']).unwrap();
-    let after = plan_rewrite("Widget", "Gadget", &[dir.path()], &opts).unwrap();
-
-    assert_eq!(before.total_matches, after.total_matches, "the text file is unchanged");
-    assert_ne!(before.digest, after.digest, "editing a scanned binary must invalidate");
+    // The first is binary, the second is Latin-1.
+    for start in [&b"\xff\0"[..], b"\xe9"] {
+        let plan_with = |end: &[u8]| {
+            fs::write(&blob, [start, end].concat()).unwrap();
+            plan_rewrite("Widget", "Gadget", &[dir.path()], &PlanOptions::default()).unwrap()
+        };
+        let (before, after) = (plan_with(b"one"), plan_with(b"two"));
+        assert_eq!(before.total_matches, after.total_matches, "the text file is unchanged");
+        assert_ne!(before.digest, after.digest, "editing {start:x?} must invalidate");
+    }
 }
 
 #[test]

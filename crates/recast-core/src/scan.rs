@@ -1,0 +1,134 @@
+//! Run one rewrite over every file a walk found, and fold the results into
+//! a [`Plan`].
+
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+
+use tracing::{debug, trace};
+
+use crate::candidate::{Candidate, ReadLimits, ResultLimit};
+use crate::digest::DigestBuilder;
+use crate::error::Result;
+use crate::plan::{FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts};
+use crate::rewrite::RewriteOutcome;
+use crate::skipped::{SkippedFile, SkippedFiles};
+use crate::walker::{Found, FoundFile};
+
+/// One file or folder the walk turned up. `content` stands for exactly the
+/// bytes the planner read, and `change` comes from that same read:
+/// validating one read and writing from another would leave the gap the
+/// digest exists to close.
+pub(crate) struct Scanned {
+    path: PathBuf,
+    content: Vec<u8>,
+    skipped: Option<SkippedFile>,
+    change: Option<FileChange>,
+}
+
+/// The files of one run, shared by every way of rewriting.
+pub(crate) struct Scan<'a, F> {
+    found: Found<F>,
+    opts: &'a PlanOptions,
+    limits: ReadLimits,
+    changed: ResultLimit,
+}
+
+impl<'a, F> Scan<'a, F> {
+    pub(crate) fn new(found: Found<F>, opts: &'a PlanOptions) -> Result<Self> {
+        debug!(files_scanned = found.files.len(), "walk completed");
+        let limits = opts.read_limits();
+        let changed = ResultLimit::new(opts.max_files);
+        Ok(Self { found: limits.check(found)?, opts, limits, changed })
+    }
+
+    pub(crate) fn files(&self) -> &[F] {
+        &self.found.files
+    }
+
+    /// Read `file` and rewrite its text. A result that is no different, or
+    /// that breaks the syntax, is not a change.
+    pub(crate) fn process(
+        &self,
+        file: &FoundFile,
+        rewrite: impl FnOnce(&str) -> Result<RewriteOutcome>,
+    ) -> Result<Scanned> {
+        let path = file.path.clone();
+        let (before, permissions, content) = match self.limits.read(file)? {
+            Candidate::Text { text, permissions, content } => (text, permissions, content),
+            Candidate::Skipped { file, content } => {
+                return Ok(Scanned { path, content, skipped: Some(file), change: None });
+            }
+        };
+        let RewriteOutcome { after, matches } = rewrite(&before)?;
+        if matches == 0 || after == before {
+            return Ok(Scanned { path, content, skipped: None, change: None });
+        }
+        trace!(path = %path.display(), matches, "file would change");
+
+        #[cfg(any(
+            feature = "lang-rust",
+            feature = "lang-ts",
+            feature = "lang-js",
+            feature = "lang-python",
+        ))]
+        if !self.opts.allow_syntax_errors {
+            crate::structural::guard_syntax(&path, &before, &after)?;
+        }
+
+        let permissions = Some(permissions);
+        let change = FileChange { path: path.clone(), matches, before, after, permissions };
+        Ok(Scanned { path, content, skipped: None, change: self.changed.admit(change) })
+    }
+
+    /// Fold the results into a [`Plan`]. The match-count guard runs before
+    /// the zero-match classification, so a pattern that matched nothing is
+    /// a [`TooFewMatches`](crate::Error::TooFewMatches) violation unless the
+    /// caller opted in with `at_least = Some(0)` or disabled the guard with
+    /// `None`.
+    pub(crate) fn finish(
+        self,
+        results: Vec<Result<Scanned>>,
+        mut digest: DigestBuilder,
+    ) -> Result<Plan> {
+        let files_scanned = results.len();
+        let mut scanned = results.into_iter().collect::<Result<Vec<Scanned>>>()?;
+        self.changed.check()?;
+        for folder in self.found.skipped()? {
+            let path = folder.path.clone();
+            scanned.push(Scanned { path, content: vec![], skipped: Some(folder), change: None });
+        }
+
+        // Every candidate goes in, matched or not, in a stable order. A
+        // file that matched nothing at preview time and gains a match later
+        // is the case that a changed-files-only digest would wave through,
+        // and it is the one that never appeared in the reviewed diff. A
+        // skipped file goes in with its reason, so that one which can be
+        // read by the time of the apply does not pass unseen.
+        scanned.sort_by(|a, b| a.path.cmp(&b.path));
+        digest.field("candidates", &(scanned.len() as u64).to_le_bytes());
+        for candidate in &scanned {
+            digest.field("path", candidate.path.as_os_str().as_bytes());
+            if let Some(file) = &candidate.skipped {
+                digest.field("skipped", &[file.reason as u8]);
+            }
+            digest.field("content", &candidate.content);
+        }
+        let digest = digest.finish();
+
+        let mut changes = Vec::new();
+        let mut skipped = Vec::new();
+        for candidate in scanned {
+            changes.extend(candidate.change);
+            skipped.extend(candidate.skipped);
+        }
+        let skipped = SkippedFiles::new(skipped);
+        let total_matches: usize = changes.iter().map(|change: &FileChange| change.matches).sum();
+        debug!(files_changed = changes.len(), total_matches, %digest, "rewrite plan ready");
+
+        check_match_counts(total_matches, self.opts.at_least, self.opts.at_most)
+            .map_err(|err| err.with_skipped(&skipped))?;
+        let outcome =
+            if total_matches == 0 { PlanOutcome::AlreadyApplied } else { PlanOutcome::Changes };
+        Ok(Plan { changes, total_matches, files_scanned, outcome, skipped, digest })
+    }
+}

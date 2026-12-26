@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{BatchConflict, Error, Result};
 use crate::rename::{Edit, RenameMap, splice};
 use crate::rewrite::RewriteOutcome;
-use crate::walker::{self, FoundFile, WalkOptions};
+use crate::walker::{self, Found, FoundFile, WalkOptions};
 
 /// One scope and the renames that apply inside it.
 #[derive(Debug, Clone)]
@@ -61,10 +61,13 @@ impl Batch {
     /// Walk every rule's scope and list each file once, with the rules
     /// that cover it. A rule covers the files its own walk turns up, as a
     /// lone rename over the same paths would.
-    pub(crate) fn find_files(&self, opts: &WalkOptions) -> Result<Vec<CoveredFile>> {
+    pub(crate) fn find_files(&self, opts: &WalkOptions) -> Result<Found<CoveredFile>> {
         let mut covered: BTreeMap<PathBuf, (FoundFile, Vec<usize>)> = BTreeMap::new();
+        let mut unreadable = BTreeMap::new();
         for (index, rule) in self.rules.iter().enumerate() {
-            for file in walker::find_files(&rule.paths, opts)? {
+            let found = walker::find_files(&rule.paths, opts)?;
+            unreadable.extend(found.unreadable);
+            for file in found.files {
                 match covered.entry(file.identity.clone()) {
                     Entry::Occupied(mut known) => {
                         let (shown, rules) = known.get_mut();
@@ -77,27 +80,30 @@ impl Batch {
                 }
             }
         }
-        let mut files: Vec<CoveredFile> = covered
-            .into_values()
-            .map(|(file, rules)| CoveredFile { path: file.path, rules })
-            .collect();
-        files.sort_by(|a, b| a.path.cmp(&b.path));
-        Ok(files)
+        let mut files: Vec<CoveredFile> =
+            covered.into_values().map(|(file, rules)| CoveredFile { file, rules }).collect();
+        files.sort_by(|a, b| a.file.path.cmp(&b.file.path));
+        Ok(Found { files, unreadable })
     }
 
-    /// Merge the edits of every rule that covers `file`, against the
-    /// single snapshot in `before`.
-    pub(crate) fn rewrite_file(&self, file: &CoveredFile, before: &str) -> Result<RewriteOutcome> {
+    /// Merge the edits of the `rules` that cover `path`, against the single
+    /// snapshot in `before`.
+    pub(crate) fn rewrite_file(
+        &self,
+        path: &Path,
+        rules: &[usize],
+        before: &str,
+    ) -> Result<RewriteOutcome> {
         // (start, end) keyed so identical edits from overlapping scopes
         // collapse instead of colliding — asking for the same rename
         // twice is not a conflict.
         let mut merged: BTreeMap<(usize, usize), RuleEdit> = BTreeMap::new();
-        for &rule in &file.rules {
+        for &rule in rules {
             for edit in self.rules[rule].map.edits(before) {
                 let claim = RuleEdit { rule, edit };
                 match merged.get(&(claim.edit.start, claim.edit.end)) {
                     Some(first) if first.edit.replacement != claim.edit.replacement => {
-                        return Err(conflict(&file.path, before, first, &claim));
+                        return Err(conflict(path, before, first, &claim));
                     }
                     // Identical replacement from another scope: keep one.
                     Some(_) => {}
@@ -113,7 +119,7 @@ impl Batch {
         let claims: Vec<RuleEdit> = merged.into_values().collect();
         for pair in claims.windows(2) {
             if pair[1].edit.start < pair[0].edit.end {
-                return Err(conflict(&file.path, before, &pair[0], &pair[1]));
+                return Err(conflict(path, before, &pair[0], &pair[1]));
             }
         }
 
@@ -125,7 +131,7 @@ impl Batch {
 /// A file of the batch and the indices of the rules that cover it.
 #[derive(Debug, Clone)]
 pub(crate) struct CoveredFile {
-    pub path: PathBuf,
+    pub file: FoundFile,
     pub rules: Vec<usize>,
 }
 

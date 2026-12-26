@@ -11,12 +11,13 @@ use clap_complete::Shell;
 use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
-    Batch, BatchRule, CompiledPattern, Error as CoreError, Language, PatternOptions, Plan,
-    PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap, ScriptRewriter, SearchOptions,
-    SearchPlan, WalkOptions, WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes,
-    build_pool, check_match_counts, json, plan_batch, plan_rename, plan_rewrite,
-    plan_rewrite_scripted, plan_search, plan_structural_rewrite, plan_structural_search,
-    recover_sweep, rewrite_text, rewrite_text_scripted, structural_rewrite,
+    Batch, BatchRule, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
+    Language, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
+    ScriptRewriter, SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions,
+    WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
+    json, plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
+    plan_structural_rewrite, plan_structural_search, recover_sweep, rewrite_text,
+    rewrite_text_scripted, structural_rewrite,
 };
 
 const EXIT_OK: u8 = 0;
@@ -58,9 +59,7 @@ impl OutputOptions {
     }
 }
 
-/// `--at-least` / `--at-most` / `--allow-non-convergent` /
-/// `--max-bytes` / `--max-files`. Knobs that shape the planner's
-/// safety bounds.
+/// The limits of a run and the guards that stop it.
 #[derive(Debug, Args)]
 pub(crate) struct GuardOptions {
     /// Require at least N matches across all files (default 1). 0 disables
@@ -82,13 +81,24 @@ pub(crate) struct GuardOptions {
     #[arg(long, action = ArgAction::SetTrue)]
     allow_syntax_errors: bool,
 
-    /// Refuse files larger than N bytes (default 10485760).
+    /// Skip files larger than N bytes (default 10485760).
     #[arg(long, value_name = "N", default_value_t = 10 * 1024 * 1024)]
     max_bytes: u64,
 
-    /// Refuse runs touching more than N files (default 1000).
-    #[arg(long, value_name = "N", default_value_t = 1000)]
+    /// Refuse runs that would change more than N files (default 1000). With
+    /// --search, refuse runs that find matches in more than N files.
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_MAX_FILES)]
     max_files: usize,
+
+    /// Refuse runs that would read more than N files (default 100000).
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_MAX_SCAN)]
+    max_scan: usize,
+
+    /// Stop on a file that is not UTF-8 text, too large or unreadable. By
+    /// default such a file is skipped and reported. Binary files never stop
+    /// a run.
+    #[arg(long, action = ArgAction::SetTrue)]
+    strict: bool,
 
     /// Only proceed if the plan's digest equals DIGEST. Preview prints
     /// one; passing it back on `--apply` refuses if anything in scope
@@ -157,7 +167,8 @@ pub(crate) struct Cli {
     #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["check"])]
     apply: bool,
 
-    /// Exit non-zero if any file would change. No output, no writes.
+    /// Exit non-zero if any file would change. Writes nothing, and prints
+    /// only the files that were skipped.
     #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["apply"])]
     check: bool,
 
@@ -313,6 +324,8 @@ impl Cli {
             allow_syntax_errors: self.guard.allow_syntax_errors,
             max_bytes: self.guard.max_bytes,
             max_files: self.guard.max_files,
+            max_scan: self.guard.max_scan,
+            strict: self.guard.strict,
         }
     }
 
@@ -330,6 +343,8 @@ impl Cli {
             at_most: self.guard.at_most,
             max_bytes: self.guard.max_bytes,
             max_files: self.guard.max_files,
+            max_scan: self.guard.max_scan,
+            strict: self.guard.strict,
         }
     }
 
@@ -411,7 +426,7 @@ fn run(cli: Cli) -> Result<u8> {
 
     let _lock_guard = match acquire_workspace_lock_for(&cli) {
         Ok(g) => g,
-        Err(err) => return handle_plan_error(err, cli.output.json),
+        Err(err) => return handle_plan_error(err, &cli.output),
     };
 
     if cli.recover {
@@ -471,7 +486,7 @@ fn run(cli: Cli) -> Result<u8> {
         };
         let plan = match result {
             Ok(plan) => plan,
-            Err(err) => return handle_plan_error(err, cli.output.json),
+            Err(err) => return handle_plan_error(err, &cli.output),
         };
         dispatch_plan(&cli, &plan)
     })
@@ -519,7 +534,7 @@ fn run_search_mode(cli: Cli) -> Result<u8> {
         if let Some((lang, query)) = structural {
             let plan = match plan_structural_search(lang, &query, &paths, &opts) {
                 Ok(p) => p,
-                Err(e) => return handle_plan_error(e, cli.output.json),
+                Err(e) => return handle_plan_error(e, &cli.output),
             };
             emit_search_results(&cli.output, &plan)?;
             return Ok(EXIT_OK);
@@ -530,7 +545,7 @@ fn run_search_mode(cli: Cli) -> Result<u8> {
             .ok_or_else(|| missing_argument("PATTERN is required for regex search mode"))?;
         let plan = match plan_search(pattern, &paths, &opts) {
             Ok(p) => p,
-            Err(e) => return handle_plan_error(e, cli.output.json),
+            Err(e) => return handle_plan_error(e, &cli.output),
         };
         emit_search_results(&cli.output, &plan)?;
         Ok(EXIT_OK)
@@ -542,6 +557,7 @@ fn emit_search_results(out: &OutputOptions, plan: &SearchPlan) -> Result<()> {
         println!("{}", json::from_search(plan).to_line()?);
         return Ok(());
     }
+    emit_skipped(out, &plan.skipped)?;
 
     let mut stdout = io::stdout().lock();
 
@@ -582,8 +598,9 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
     if let Some(expected) = cli.guard.expect.as_deref()
         && let Err(err) = verify_digest(expected, plan)
     {
-        return handle_plan_error(err, cli.output.json);
+        return handle_plan_error(err, &cli.output);
     }
+    emit_skipped(&cli.output, &plan.skipped)?;
 
     if cli.apply {
         emit_apply(&cli.output, plan).context("emit apply output")?;
@@ -616,10 +633,10 @@ fn run_structural(cli: &Cli, lang: Language, query: &str, template: &str) -> Res
         io::stdin().lock().read_to_string(&mut buf).context("read stdin")?;
         let outcome = match structural_rewrite(lang, &buf, query, template) {
             Ok(o) => o,
-            Err(e) => return handle_plan_error(e, cli.output.json),
+            Err(e) => return handle_plan_error(e, &cli.output),
         };
         if let Err(e) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most) {
-            return handle_plan_error(e, cli.output.json);
+            return handle_plan_error(e, &cli.output);
         }
         io::stdout().lock().write_all(outcome.text.as_bytes()).context("write stdout")?;
         return Ok(EXIT_OK);
@@ -636,7 +653,7 @@ fn run_structural(cli: &Cli, lang: Language, query: &str, template: &str) -> Res
         cli.structural.include_leading_attrs,
     ) {
         Ok(p) => p,
-        Err(e) => return handle_plan_error(e, cli.output.json),
+        Err(e) => return handle_plan_error(e, &cli.output),
     };
 
     dispatch_plan(cli, &plan)
@@ -661,11 +678,35 @@ fn run_stdin(
     };
 
     if let Err(e) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most) {
-        return handle_plan_error(e, cli.output.json);
+        return handle_plan_error(e, &cli.output);
     }
 
     io::stdout().lock().write_all(outcome.after.as_bytes()).context("write stdout")?;
     Ok(EXIT_OK)
+}
+
+/// Name the files that were not searched, on stderr. Binary files alone are
+/// not worth a line: most projects hold some.
+fn emit_skipped(out: &OutputOptions, skipped: &SkippedFiles) -> Result<()> {
+    if out.json || skipped.may_hold_matches() == 0 {
+        return Ok(());
+    }
+    let mut stderr = io::stderr().lock();
+    write!(stderr, "recast: skipped {} file(s) that may hold matches", skipped.may_hold_matches())?;
+    match skipped.count(SkipReason::Binary) {
+        0 => writeln!(stderr)?,
+        binaries => writeln!(stderr, ", and {binaries} binary file(s)")?,
+    }
+    if out.quiet {
+        return Ok(());
+    }
+    for file in skipped.listed() {
+        writeln!(stderr, "  {}: {}", file.path.display(), file.detail)?;
+    }
+    if skipped.unlisted() > 0 {
+        writeln!(stderr, "  and {} more", skipped.unlisted())?;
+    }
+    Ok(())
 }
 
 fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
@@ -726,11 +767,14 @@ fn emit_apply(out: &OutputOptions, plan: &Plan) -> Result<()> {
 
 /// Print an engine error with the flags that could clear it. With `--json`
 /// the error goes on to [`failure::report`], which prints every JSON error.
-fn handle_plan_error(err: CoreError, as_json: bool) -> Result<u8> {
-    if as_json {
+fn handle_plan_error(err: CoreError, out: &OutputOptions) -> Result<u8> {
+    if out.json {
         return Err(err.into());
     }
     eprintln!("recast: {err}{}", remedy_hint(err.remedies()));
+    if let Some(skipped) = err.skipped() {
+        emit_skipped(out, skipped)?;
+    }
     Ok(failure::exit_code(&err))
 }
 
@@ -743,6 +787,7 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
         Remedy::AtMost => "--at-most",
         Remedy::MaxBytes => "--max-bytes",
         Remedy::MaxFiles => "--max-files",
+        Remedy::MaxScan => "--max-scan",
         Remedy::Word => "--word",
         Remedy::AllowNonConvergent => "--allow-non-convergent",
         Remedy::AllowSyntaxErrors => "--allow-syntax-errors",
@@ -806,7 +851,7 @@ fn run_batch(cli: &Cli) -> Result<u8> {
     let _lock = if cli.apply && !cli.force {
         match acquire_workspace_lock_for_paths(&scopes) {
             Ok(lock) => Some(lock),
-            Err(err) => return handle_plan_error(err, cli.output.json),
+            Err(err) => return handle_plan_error(err, &cli.output),
         }
     } else {
         None
@@ -817,7 +862,7 @@ fn run_batch(cli: &Cli) -> Result<u8> {
         let opts = cli.plan_options();
         let plan = match plan_batch(&batch, &opts) {
             Ok(plan) => plan,
-            Err(err) => return handle_plan_error(err, cli.output.json),
+            Err(err) => return handle_plan_error(err, &cli.output),
         };
         dispatch_plan(cli, &plan)
     })
@@ -840,7 +885,7 @@ fn verify_digest(expected: &str, plan: &Plan) -> std::result::Result<(), CoreErr
 fn run_rename(cli: &Cli) -> Result<u8> {
     let map = match RenameMap::new(cli.rename_pairs()?) {
         Ok(map) => map,
-        Err(err) => return handle_plan_error(err, cli.output.json),
+        Err(err) => return handle_plan_error(err, &cli.output),
     };
     if !map.rerunnable() && !cli.output.json && !cli.output.quiet {
         eprintln!(
@@ -855,7 +900,7 @@ fn run_rename(cli: &Cli) -> Result<u8> {
         let outcome = map.rewrite(&buf);
         if let Err(err) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most)
         {
-            return handle_plan_error(err, cli.output.json);
+            return handle_plan_error(err, &cli.output);
         }
         io::stdout().lock().write_all(outcome.after.as_bytes()).context("write stdout")?;
         return Ok(EXIT_OK);
@@ -867,7 +912,7 @@ fn run_rename(cli: &Cli) -> Result<u8> {
         let opts = cli.plan_options();
         let plan = match plan_rename(&map, &paths, &opts) {
             Ok(plan) => plan,
-            Err(err) => return handle_plan_error(err, cli.output.json),
+            Err(err) => return handle_plan_error(err, &cli.output),
         };
         dispatch_plan(cli, &plan)
     })

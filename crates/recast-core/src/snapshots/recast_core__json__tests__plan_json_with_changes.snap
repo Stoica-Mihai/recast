@@ -1,6 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
-assertion_line: 102
+assertion_line: 112
 expression: "from_plan(&changes_plan(), DEFAULT_MAX_DIFF_BYTES).to_line().unwrap()"
 ---
-{"kind":"plan","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"6482722f7170b874a6952e53df40ed770c791e7f917ef25605566adb5b6bb400","files_changed":2,"diffs_truncated":false,"changes":[{"path":"src/a.rs","matches":2,"diff":"--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-old old\n+new new\n"},{"path":"src/b.rs","matches":1,"diff":"--- a/src/b.rs\n+++ b/src/b.rs\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n"}]}
+{"kind":"plan","outcome":"changes","files_scanned":5,"total_matches":3,"digest":"66023287f077a0236cef1b5199f09a2b7afa340de41413dcf9eccfe7b0713e8f","files_changed":2,"diffs_truncated":false,"skipped":{"other_encoding":0,"unreadable":0,"too_large":1,"binary":1,"files_truncated":false,"files":[{"path":"src/log.txt","reason":"too_large","detail":"20 bytes, over the limit of 10"}]},"changes":[{"path":"src/a.rs","matches":2,"diff":"--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-old old\n+new new\n"},{"path":"src/b.rs","matches":1,"diff":"--- a/src/b.rs\n+++ b/src/b.rs\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n"}]}

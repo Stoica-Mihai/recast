@@ -1,6 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
-assertion_line: 181
+assertion_line: 306
 expression: from_search(&plan).to_line().unwrap()
 ---
-{"kind":"search","files_scanned":5,"total_matches":0,"files":[]}
+{"kind":"search","files_scanned":5,"total_matches":0,"skipped":{"other_encoding":0,"unreadable":0,"too_large":0,"binary":0,"files_truncated":false,"files":[]},"files":[]}

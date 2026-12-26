@@ -1,11 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use crate::error::{Error, Result};
+use crate::candidate::{Candidate, ReadLimits, ResultLimit};
+use crate::error::Result;
 use crate::pattern::{CompiledPattern, PatternOptions};
-use crate::plan::{Candidate, check_match_counts, read_candidate};
-use crate::walker::{WalkOptions, walk_paths};
+use crate::plan::{DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, check_match_counts};
+use crate::skipped::{SkippedFile, SkippedFiles};
+use crate::walker::{WalkOptions, find_files};
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -30,6 +32,8 @@ pub struct SearchPlan {
     pub files: Vec<SearchFile>,
     pub total_matches: usize,
     pub files_scanned: usize,
+    /// The files that were found and could not be searched.
+    pub skipped: SkippedFiles,
 }
 
 // PatternOptions and WalkOptions are not Serialize; serde omitted for SearchOptions
@@ -39,8 +43,14 @@ pub struct SearchOptions {
     pub walk_options: WalkOptions,
     pub at_least: Option<usize>,
     pub at_most: Option<usize>,
+    /// Skip any file larger than this many bytes.
     pub max_bytes: u64,
+    /// Refuse a search that finds matches in more files than this.
     pub max_files: usize,
+    /// Refuse to read more files than this in one run.
+    pub max_scan: usize,
+    /// Refuse if a file is skipped that is not binary.
+    pub strict: bool,
 }
 
 impl Default for SearchOptions {
@@ -51,7 +61,9 @@ impl Default for SearchOptions {
             at_least: Some(1),
             at_most: None,
             max_bytes: 10 * 1024 * 1024,
-            max_files: 1000,
+            max_files: DEFAULT_MAX_FILES,
+            max_scan: DEFAULT_MAX_SCAN,
+            strict: false,
         }
     }
 }
@@ -73,69 +85,70 @@ pub(crate) fn truncate_snippet(s: &str) -> String {
     first_line.chars().take(200).collect()
 }
 
-pub fn plan_search<P: AsRef<std::path::Path>>(
+pub fn plan_search<P: AsRef<Path>>(
     pattern: &str,
     roots: &[P],
     opts: &SearchOptions,
 ) -> Result<SearchPlan> {
     let compiled = CompiledPattern::compile(pattern, "", &opts.pattern_options)?;
-    let files = scan(roots, opts)?;
-    let files_scanned = files.len();
-
-    let results: Vec<Result<Option<SearchFile>>> =
-        files.par_iter().map(|path| search_one(&compiled, path, opts)).collect();
-
-    let found = collect(results)?;
-    let total_matches: usize = found.iter().map(|f| f.matches.len()).sum();
-    check_match_counts(total_matches, opts.at_least, opts.at_most)?;
-
-    Ok(SearchPlan { files: found, total_matches, files_scanned })
+    let to_match = |source: &str, found: regex::Match<'_>| {
+        let (line, column) = line_col(source, found.start());
+        SearchMatch { line, column, snippet: truncate_snippet(found.as_str()), capture: None }
+    };
+    search_files(
+        roots,
+        opts,
+        || (),
+        |(), source| {
+            Ok(compiled.regex().find_iter(source).map(|found| to_match(source, found)).collect())
+        },
+    )
 }
 
-pub(crate) fn scan<P: AsRef<std::path::Path>>(
+/// Run `search` over the text of every file under `roots`. Each worker
+/// thread gets its own `init` value.
+pub(crate) fn search_files<P: AsRef<Path>, W>(
     roots: &[P],
     opts: &SearchOptions,
-) -> Result<Vec<PathBuf>> {
-    let files = walk_paths(roots, &opts.walk_options)?;
-    if files.len() > opts.max_files {
-        return Err(Error::TooManyFiles { count: files.len(), limit: opts.max_files });
-    }
-    Ok(files)
-}
+    init: impl Fn() -> W + Sync + Send,
+    search: impl Fn(&mut W, &str) -> Result<Vec<SearchMatch>> + Sync + Send,
+) -> Result<SearchPlan> {
+    let limits =
+        ReadLimits { max_bytes: opts.max_bytes, max_scan: opts.max_scan, strict: opts.strict };
+    let found = limits.check(find_files(roots, &opts.walk_options)?)?;
+    let matching = ResultLimit::new(opts.max_files);
 
-pub(crate) fn collect(results: Vec<Result<Option<SearchFile>>>) -> Result<Vec<SearchFile>> {
-    let mut out = Vec::new();
-    for r in results {
-        if let Some(f) = r? {
-            out.push(f);
-        }
-    }
-    Ok(out)
-}
-
-fn search_one(
-    compiled: &CompiledPattern,
-    path: &std::path::Path,
-    opts: &SearchOptions,
-) -> Result<Option<SearchFile>> {
-    let source = match read_candidate(path, opts.max_bytes)? {
-        Candidate::Text { text, .. } => text,
-        Candidate::Binary { .. } => return Ok(None),
-    };
-
-    let matches: Vec<SearchMatch> = compiled
-        .regex()
-        .find_iter(&source)
-        .map(|m| {
-            let (line, column) = line_col(&source, m.start());
-            SearchMatch { line, column, snippet: truncate_snippet(m.as_str()), capture: None }
+    let results: Vec<Result<(Vec<SearchMatch>, Option<SkippedFile>)>> = found
+        .files
+        .par_iter()
+        .map_init(init, |worker, file| match limits.read(file)? {
+            Candidate::Skipped { file, .. } => Ok((Vec::new(), Some(file))),
+            Candidate::Text { text, .. } => {
+                let matches = search(worker, &text)?;
+                let kept = if matches.is_empty() { None } else { matching.admit(matches) };
+                Ok((kept.unwrap_or_default(), None))
+            }
         })
         .collect();
 
-    if matches.is_empty() {
-        return Ok(None);
+    let mut files = Vec::new();
+    let mut skipped = Vec::new();
+    for (result, file) in results.into_iter().zip(&found.files) {
+        let (matches, skipped_file) = result?;
+        skipped.extend(skipped_file);
+        if !matches.is_empty() {
+            files.push(SearchFile { path: file.path.clone(), matches });
+        }
     }
-    Ok(Some(SearchFile { path: path.to_path_buf(), matches }))
+    matching.check()?;
+    let files_scanned = found.files.len();
+    skipped.extend(found.skipped()?);
+    let skipped = SkippedFiles::new(skipped);
+
+    let total_matches: usize = files.iter().map(|file| file.matches.len()).sum();
+    check_match_counts(total_matches, opts.at_least, opts.at_most)
+        .map_err(|err| err.with_skipped(&skipped))?;
+    Ok(SearchPlan { files, total_matches, files_scanned, skipped })
 }
 
 #[cfg(test)]

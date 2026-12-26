@@ -320,14 +320,17 @@ Also supported: `elvish`, `powershell`.
 ```bash
 recast --json --apply 'Old' 'New' src/
 # {"kind":"apply","outcome":"changes","files_scanned":12,"total_matches":2,"digest":"f8032d10...",
-#  "files_written":1,"diffs_truncated":false,"changes":[{"path":"src/a.rs","matches":2,
-#  "diff":"--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-Old Old\n+New New\n"}]}
+#  "files_written":1,"diffs_truncated":false,"skipped":{"other_encoding":0,"unreadable":0,
+#  "too_large":0,"binary":0,"files_truncated":false,"files":[]},"changes":[{"path":"src/a.rs",
+#  "matches":2,"diff":"--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-Old Old\n+New New\n"}]}
 ```
 
 The report is one line; it is wrapped here to fit. A preview and an apply
 both list every file with its match count and its diff. The diffs share a
 limit of 32768 bytes, set with `--max-diff-bytes`; past it
-`diffs_truncated` is `true` and every file is still listed.
+`diffs_truncated` is `true` and every file is still listed. `skipped` names
+the files that could not be searched, such as text that is not UTF-8, and says
+why. `--strict` stops on one instead.
 
 Schema documented in [`PLAN.md §7.1`](./PLAN.md#71-json-output-schema).
 Snapshot-locked in `crates/recast-core/src/snapshots/` — every

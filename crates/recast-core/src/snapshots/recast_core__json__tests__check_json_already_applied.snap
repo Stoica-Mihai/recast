@@ -1,6 +1,6 @@
 ---
 source: crates/recast-core/src/json_tests.rs
-assertion_line: 82
+assertion_line: 141
 expression: from_check(&already_applied_plan()).to_line().unwrap()
 ---
-{"kind":"check","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"6482722f7170b874a6952e53df40ed770c791e7f917ef25605566adb5b6bb400","files_would_change":0}
+{"kind":"check","outcome":"already_applied","files_scanned":5,"total_matches":0,"digest":"66023287f077a0236cef1b5199f09a2b7afa340de41413dcf9eccfe7b0713e8f","files_would_change":0,"skipped":{"other_encoding":0,"unreadable":0,"too_large":0,"binary":0,"files_truncated":false,"files":[]}}

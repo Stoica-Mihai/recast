@@ -17,7 +17,7 @@ use tracing::{debug, trace};
 
 use crate::error::{Error, IoCtx, Result};
 use crate::plan::{FileChange, Plan};
-use crate::walker::{FoundFile, distinct_files};
+use crate::walker::{FoundFile, Walk, distinct_files};
 
 /// Returned by [`apply_changes`] on success: how many files were
 /// written and how many matches they covered.
@@ -298,21 +298,11 @@ pub struct RecoverySummary {
 ///   delete older backups and any temps
 /// - target missing, only temps present → leave untouched (can't decide safely)
 pub fn recover_sweep<P: AsRef<Path>>(roots: &[P]) -> Result<RecoverySummary> {
-    use ignore::WalkBuilder;
-
-    let mut iter = if let Some(first) = roots.first() {
-        WalkBuilder::new(first.as_ref())
-    } else {
-        WalkBuilder::new(".")
-    };
-    for extra in roots.iter().skip(1) {
-        iter.add(extra.as_ref());
-    }
-    iter.hidden(false).ignore(false).git_ignore(false).git_global(false).git_exclude(false);
-
     let mut groups: std::collections::HashMap<PathBuf, RecoveryGroup> =
         std::collections::HashMap::new();
-    for FoundFile { path, identity, .. } in distinct_files(&iter, false, |p| fs::canonicalize(p))? {
+    let found = distinct_files(&Walk::unfiltered(roots), |p| fs::canonicalize(p))?;
+    let found = found.all_readable()?;
+    for FoundFile { path, identity, .. } in found {
         let name = match path.file_name().and_then(|n| n.to_str()) {
             Some(s) => s.to_owned(),
             None => continue,

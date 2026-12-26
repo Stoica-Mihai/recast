@@ -132,6 +132,31 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   and nothing used the original string any more. Keep the string you pass
   to `CompiledPattern::compile` if you need it.
 
+- **Breaking: a file that cannot be searched is skipped and reported.** A
+  file that is not UTF-8 used to be skipped without a word, so a rename could
+  look complete when it was not. One file over `--max-bytes`, or one file or
+  folder that could not be opened, stopped the whole run.
+
+  Now the run goes on. stderr names each such file with the reason, and every
+  JSON report has `skipped`, with a count for each reason and a list of up to
+  50 files. Binary files are only counted. `--strict`, or `strict` over MCP,
+  stops instead, and does so for text in another encoding too. A path that
+  you name yourself still has to exist and be readable.
+
+  UTF-16 text without a byte order mark can pass for UTF-8. It is recognized
+  now, and skipped like any other encoding.
+
+- **Breaking: `--max-files` counts the files that would change,** not the
+  files that were read. A run over 1001 files with one match used to be
+  refused by default. With `--search` it counts the files with a match. How
+  many files a run may read has its own limit, `--max-scan`, 100000 by
+  default. The MCP arguments are `max_files` and `max_scan`.
+
+- **Breaking for users of `recast-core`:** `PlanOptions` and `SearchOptions`
+  have `max_scan` and `strict`, `Plan`, `SearchPlan` and
+  `Error::TooFewMatches` have `skipped`, and `json::from_error` borrows the
+  error.
+
 - **A diff is built only when it is shown.** `--check` and an apply without
   `--json` used to build all of them. On one file with 40000 changed lines
   that took about 10 seconds, and takes a few milliseconds now.

@@ -124,7 +124,8 @@ recast -g '!vendor/**' 'Old' 'New' .        # exclude vendor dir
 recast --no-ignore 'Old' 'New' .            # bypass .gitignore
 recast --hidden 'Old' 'New' .               # include dot-files
 recast --max-bytes 102400 'Old' 'New' .     # skip files > 100KiB
-recast --max-files 50 'Old' 'New' .         # cap total file count
+recast --max-files 50 'Old' 'New' .         # refuse to change more than 50 files
+recast --strict 'Old' 'New' .               # stop on a file that cannot be searched
 ```
 
 `-t` / `-T` accept the same shorthand vocabulary as ripgrep

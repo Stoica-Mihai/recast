@@ -77,12 +77,21 @@ fn a_diff_is_cut_after_its_last_whole_line() {
     assert_eq!(list(1, 3, "a line past the limit\n"), (vec![None], true, 1));
 }
 
+fn sample_skipped() -> SkippedFiles {
+    let large = Error::FileTooLarge { path: PathBuf::new(), size: 20, limit: 10 };
+    SkippedFiles::new(vec![
+        SkippedFile::from_error("src/log.txt".as_ref(), large).unwrap(),
+        SkippedFile::binary("src/logo.png".as_ref()),
+    ])
+}
+
 fn changes_plan() -> Plan {
     Plan {
         changes: sample_changes(),
         total_matches: 3,
         files_scanned: 5,
         outcome: PlanOutcome::Changes,
+        skipped: sample_skipped(),
         digest: crate::digest::DigestBuilder::new().finish(),
     }
 }
@@ -93,6 +102,7 @@ fn already_applied_plan() -> Plan {
         total_matches: 0,
         files_scanned: 5,
         outcome: PlanOutcome::AlreadyApplied,
+        skipped: SkippedFiles::default(),
         digest: crate::digest::DigestBuilder::new().finish(),
     }
 }
@@ -133,8 +143,18 @@ fn check_json_already_applied() {
 
 #[test]
 fn error_json_too_few_matches() {
-    let err = Error::TooFewMatches { found: 0, required: 1 };
+    let err = Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() };
     assert_snapshot!(from_error(&err, 2).to_line().unwrap());
+}
+
+#[test]
+fn an_error_for_too_few_matches_lists_what_was_skipped() {
+    let err = Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() }
+        .with_skipped(&sample_skipped());
+    let line = from_error(&err, 2).to_line().unwrap();
+    let report: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(report["skipped"]["too_large"], 1, "{line}");
+    assert_eq!(report["skipped"]["files"][0]["path"], "src/log.txt", "{line}");
 }
 
 #[test]
@@ -201,7 +221,15 @@ fn error_json_syntax_regression() {
 #[test]
 fn error_kind_covers_every_error_variant() {
     let cases = [
-        (Error::TooFewMatches { found: 0, required: 1 }, ErrorKind::TooFewMatches),
+        (
+            Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() },
+            ErrorKind::TooFewMatches,
+        ),
+        (
+            Error::OtherEncoding { path: PathBuf::from("x"), encoding: "UTF-16 LE" },
+            ErrorKind::OtherEncoding,
+        ),
+        (Error::TooManyScanned { count: 2, limit: 1 }, ErrorKind::TooManyScanned),
         (Error::TooManyMatches { found: 5, allowed: 3 }, ErrorKind::TooManyMatches),
         (
             Error::NonConvergentReplacement { path: PathBuf::from("x"), extra: 1 },
@@ -258,6 +286,7 @@ fn sample_search_plan() -> crate::search::SearchPlan {
         }],
         total_matches: 2,
         files_scanned: 10,
+        skipped: SkippedFiles::default(),
     }
 }
 
@@ -272,7 +301,8 @@ fn search_json_shape() {
 fn search_json_empty() {
     use crate::search::SearchPlan;
 
-    let plan = SearchPlan { files: vec![], total_matches: 0, files_scanned: 5 };
+    let skipped = SkippedFiles::default();
+    let plan = SearchPlan { files: vec![], total_matches: 0, files_scanned: 5, skipped };
     assert_snapshot!(from_search(&plan).to_line().unwrap());
 }
 
@@ -294,6 +324,7 @@ fn search_json_no_capture_field_when_none() {
         }],
         total_matches: 1,
         files_scanned: 1,
+        skipped: SkippedFiles::default(),
     };
     let json = from_search(&plan).to_line().unwrap();
     assert!(!json.contains("capture"), "capture field should be absent when None: {json}");

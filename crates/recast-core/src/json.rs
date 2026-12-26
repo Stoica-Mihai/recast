@@ -10,7 +10,8 @@
 //! - `check`: `files_would_change`
 //!
 //! `changes` lists every file as `{path, matches, diff}`. The diffs of one
-//! report share a size limit; see [`DEFAULT_MAX_DIFF_BYTES`].
+//! report share a size limit; see [`DEFAULT_MAX_DIFF_BYTES`]. `skipped`, in
+//! every non-error report, says what was not searched.
 //!
 //! Errors emit `{kind: "error", error: <snake_case kind>, message, exit_code}`.
 
@@ -23,6 +24,7 @@ use crate::error::Error;
 pub use crate::error::{ErrorKind, Remedy};
 use crate::plan::{FileChange, Plan, PlanOutcome};
 use crate::search::SearchPlan;
+use crate::skipped::{SkipReason, SkippedFile, SkippedFiles};
 
 /// How many bytes of diff one report holds unless the caller says otherwise.
 /// Claude Code moves an answer past 50000 characters out of the conversation
@@ -42,6 +44,44 @@ pub struct JsonHeader {
     pub digest: String,
 }
 
+/// The files a run could not search: a count for each reason, and the
+/// first [`SkippedFiles::MAX_LISTED`] that are not binary.
+#[derive(Debug, Serialize)]
+pub struct JsonSkipped<'a> {
+    pub other_encoding: usize,
+    pub unreadable: usize,
+    pub too_large: usize,
+    pub binary: usize,
+    /// `files` leaves some out. Binary files are never in it.
+    pub files_truncated: bool,
+    pub files: Vec<JsonSkippedFile<'a>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JsonSkippedFile<'a> {
+    pub path: Cow<'a, str>,
+    pub reason: SkipReason,
+    pub detail: &'a str,
+}
+
+impl<'a> From<&'a SkippedFiles> for JsonSkipped<'a> {
+    fn from(skipped: &'a SkippedFiles) -> Self {
+        let to_json = |file: &'a SkippedFile| JsonSkippedFile {
+            path: file.path.to_string_lossy(),
+            reason: file.reason,
+            detail: &file.detail,
+        };
+        Self {
+            other_encoding: skipped.count(SkipReason::OtherEncoding),
+            unreadable: skipped.count(SkipReason::Unreadable),
+            too_large: skipped.count(SkipReason::TooLarge),
+            binary: skipped.count(SkipReason::Binary),
+            files_truncated: skipped.unlisted() > 0,
+            files: skipped.listed().iter().map(to_json).collect(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum JsonReport<'a> {
@@ -51,6 +91,7 @@ pub enum JsonReport<'a> {
         files_changed: usize,
         /// Some diff below was cut or left out to stay within the limit.
         diffs_truncated: bool,
+        skipped: JsonSkipped<'a>,
         changes: Vec<JsonFile<'a>>,
     },
     Apply {
@@ -59,16 +100,19 @@ pub enum JsonReport<'a> {
         files_written: usize,
         /// Some diff below was cut or left out to stay within the limit.
         diffs_truncated: bool,
+        skipped: JsonSkipped<'a>,
         changes: Vec<JsonFile<'a>>,
     },
     Check {
         #[serde(flatten)]
         header: JsonHeader,
         files_would_change: usize,
+        skipped: JsonSkipped<'a>,
     },
     Search {
         files_scanned: usize,
         total_matches: usize,
+        skipped: JsonSkipped<'a>,
         files: Vec<JsonSearchFile>,
     },
     Error {
@@ -79,6 +123,9 @@ pub enum JsonReport<'a> {
         /// to change the pattern or the tree instead. Branch on these
         /// rather than reading `message`, which is prose.
         remedies: &'static [Remedy],
+        /// Absent unless a run with too few matches skipped some file.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        skipped: Option<JsonSkipped<'a>>,
     },
 }
 
@@ -175,6 +222,7 @@ pub fn from_plan(plan: &Plan, max_diff_bytes: usize) -> JsonReport<'_> {
         header: header(plan),
         files_changed: plan.changes.len(),
         diffs_truncated,
+        skipped: (&plan.skipped).into(),
         changes,
     }
 }
@@ -193,27 +241,34 @@ pub fn from_apply<'a>(
         header: header(plan),
         files_written: outcome.files_written,
         diffs_truncated,
+        skipped: (&plan.skipped).into(),
         changes,
     }
 }
 
 pub fn from_check(plan: &Plan) -> JsonReport<'_> {
-    JsonReport::Check { header: header(plan), files_would_change: plan.changes.len() }
+    JsonReport::Check {
+        header: header(plan),
+        files_would_change: plan.changes.len(),
+        skipped: (&plan.skipped).into(),
+    }
 }
 
-pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'static> {
+pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'_> {
     JsonReport::Error {
         error: err.kind(),
         message: err.to_string(),
         exit_code,
         remedies: err.remedies(),
+        skipped: err.skipped().map(JsonSkipped::from),
     }
 }
 
-pub fn from_search(plan: &SearchPlan) -> JsonReport<'static> {
+pub fn from_search(plan: &SearchPlan) -> JsonReport<'_> {
     JsonReport::Search {
         files_scanned: plan.files_scanned,
         total_matches: plan.total_matches,
+        skipped: (&plan.skipped).into(),
         files: plan
             .files
             .iter()

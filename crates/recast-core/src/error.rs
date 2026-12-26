@@ -14,6 +14,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::skipped::SkippedFiles;
+
 /// Where two batch rules claim the same site with different results.
 #[derive(Debug)]
 pub struct BatchConflict {
@@ -48,8 +50,14 @@ pub enum Error {
     #[error("file {path} is {size} bytes, over the {limit}-byte per-file limit")]
     FileTooLarge { path: PathBuf, size: u64, limit: u64 },
 
-    #[error("scan touched {count} files, over the limit of {limit}")]
+    #[error("file {path} is {encoding}, and only UTF-8 text is searched")]
+    OtherEncoding { path: PathBuf, encoding: &'static str },
+
+    #[error("found matches in {count} files, over the limit of {limit}")]
     TooManyFiles { count: usize, limit: usize },
+
+    #[error("the paths hold {count} files to read, over the limit of {limit} for one run")]
+    TooManyScanned { count: usize, limit: usize },
 
     #[error(
         "pattern is non-convergent: the replacement itself still matches the pattern, so re-applying the rewrite to {path} would produce {extra} more match(es); matching whole words usually fixes this"
@@ -93,8 +101,11 @@ pub enum Error {
     )]
     RenameMapDiverges { key: String, value: String, rounds: usize },
 
-    #[error("match-count guard violated: found {found}, required at least {required}")]
-    TooFewMatches { found: usize, required: usize },
+    #[error(
+        "match-count guard violated: found {found}, required at least {required}{}",
+        skipped_note(.skipped)
+    )]
+    TooFewMatches { found: usize, required: usize, skipped: Box<SkippedFiles> },
 
     #[error("match-count guard violated: found {found}, allowed at most {allowed}")]
     TooManyMatches { found: usize, allowed: usize },
@@ -144,7 +155,9 @@ pub enum ErrorKind {
     Walk,
     Io,
     FileTooLarge,
+    OtherEncoding,
     TooManyFiles,
+    TooManyScanned,
     NonConvergentReplacement,
     NonConvergentContext,
     NonConvergentScript,
@@ -184,6 +197,7 @@ pub enum Remedy {
     AtMost,
     MaxBytes,
     MaxFiles,
+    MaxScan,
     Word,
     AllowNonConvergent,
     AllowSyntaxErrors,
@@ -202,6 +216,7 @@ impl Error {
         match self {
             Error::FileTooLarge { .. } => &[Remedy::MaxBytes],
             Error::TooManyFiles { .. } => &[Remedy::MaxFiles],
+            Error::TooManyScanned { .. } => &[Remedy::MaxScan],
             Error::NonConvergentReplacement { .. } => &[Remedy::Word, Remedy::AllowNonConvergent],
             Error::NonConvergentContext { .. } | Error::NonConvergentScript { .. } => {
                 &[Remedy::AllowNonConvergent]
@@ -216,6 +231,7 @@ impl Error {
             | Error::InvalidGlob(_)
             | Error::Walk(_)
             | Error::Io { .. }
+            | Error::OtherEncoding { .. }
             | Error::PlanDigestMismatch { .. }
             | Error::MalformedPlanDigest { .. }
             | Error::InvalidBatch { .. }
@@ -241,7 +257,9 @@ impl Error {
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,
             Error::FileTooLarge { .. } => ErrorKind::FileTooLarge,
+            Error::OtherEncoding { .. } => ErrorKind::OtherEncoding,
             Error::TooManyFiles { .. } => ErrorKind::TooManyFiles,
+            Error::TooManyScanned { .. } => ErrorKind::TooManyScanned,
             Error::NonConvergentReplacement { .. } => ErrorKind::NonConvergentReplacement,
             Error::NonConvergentContext { .. } => ErrorKind::NonConvergentContext,
             Error::NonConvergentScript { .. } => ErrorKind::NonConvergentScript,
@@ -264,6 +282,28 @@ impl Error {
             Error::InvalidThreads => ErrorKind::InvalidThreads,
             Error::ThreadPool(_) => ErrorKind::ThreadPool,
         }
+    }
+
+    /// The files that were skipped in a run that found too few matches.
+    pub fn skipped(&self) -> Option<&SkippedFiles> {
+        match self {
+            Error::TooFewMatches { skipped, .. } if !skipped.is_empty() => Some(skipped),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn with_skipped(mut self, files: &SkippedFiles) -> Self {
+        if let Error::TooFewMatches { skipped, .. } = &mut self {
+            **skipped = files.clone();
+        }
+        self
+    }
+}
+
+fn skipped_note(skipped: &SkippedFiles) -> String {
+    match skipped.may_hold_matches() {
+        0 => String::new(),
+        count => format!("; {count} file(s) that may hold matches were skipped"),
     }
 }
 

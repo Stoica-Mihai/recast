@@ -42,6 +42,8 @@ fn rewrite_args(pattern: &str, replacement: &str, path: &std::path::Path) -> Rew
         max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
+        max_scan: DEFAULT_MAX_SCAN,
+        strict: false,
     }
 }
 
@@ -67,6 +69,8 @@ fn structural_args(path: &std::path::Path) -> StructuralArgs {
         max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
+        max_scan: DEFAULT_MAX_SCAN,
+        strict: false,
     }
 }
 
@@ -88,6 +92,8 @@ fn rename_args(pairs: &[(&str, &str)], path: &std::path::Path) -> RenameArgs {
         max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
+        max_scan: DEFAULT_MAX_SCAN,
+        strict: false,
     }
 }
 
@@ -457,6 +463,8 @@ fn search_args(pattern: &str, path: &std::path::Path) -> SearchArgs {
         at_most: None,
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
+        max_scan: DEFAULT_MAX_SCAN,
+        strict: false,
     }
 }
 
@@ -508,6 +516,8 @@ async fn search_tool_structural_surfaces_capture_name() {
         globs: vec![],
         max_bytes: DEFAULT_MAX_BYTES,
         max_files: DEFAULT_MAX_FILES,
+        max_scan: DEFAULT_MAX_SCAN,
+        strict: false,
     };
     let out = server().recast_search(Parameters(args)).await.unwrap();
     let body = extract_text(out);

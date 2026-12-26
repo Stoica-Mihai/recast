@@ -180,17 +180,21 @@ recast [OPTIONS] <pattern> <replacement> [paths]...
 Modes:
   --diff         Show unified diff per file (default when --apply absent).
   --apply        Atomically write the changes.
-  --check        Exit non-zero if any file would change. No output, no
-                 writes. Useful in CI.
+  --check        Exit non-zero if any file would change. Writes nothing,
+                 prints only the skipped files. Useful in CI.
 
 Safety knobs:
   --at-least <N>           Require at least N matches across all files
                            (default 1). 0 disables the guard.
   --at-most <N>            Require at most N matches (default unbounded).
   --allow-idempotent       Skip the idempotency check.
-  --max-bytes <N>          Refuse files larger than N bytes (default 10MiB).
-  --max-files <N>          Refuse runs touching more than N files (default
-                           1000).
+  --max-bytes <N>          Skip files larger than N bytes (default 10MiB).
+  --max-files <N>          Refuse runs that would change more than N files
+                           (default 1000).
+  --max-scan <N>           Refuse runs that would read more than N files
+                           (default 100000).
+  --strict                 Stop on a file that would be skipped, unless it is
+                           binary.
 
 Filtering:
   -t, --type <lang>        Only files of this type (Rust, JS, etc.; mirrors
@@ -243,6 +247,13 @@ the count it owns.
   "total_matches": 3,
   "files_changed": 2,
   "diffs_truncated": false,  // true when the diffs passed --max-diff-bytes
+  "skipped": {               // in every report but an error
+    "other_encoding": 1, "unreadable": 0, "too_large": 0, "binary": 12,
+    "files_truncated": false,
+    "files": [
+      { "path": "src/names.c", "reason": "other_encoding", "detail": "not UTF-8" }
+    ]
+  },
   "changes": [
     { "path": "src/a.rs", "matches": 2, "diff": "--- a/src/a.rs\n..." },
     { "path": "src/b.rs", "matches": 1, "diff": "--- a/src/b.rs\n..." }
@@ -284,7 +295,9 @@ the count it owns.
          | "invalid_rename_map"
          | "rename_map_diverges"
          | "too_many_files"
+         | "too_many_scanned"
          | "file_too_large"
+         | "other_encoding"
          | "invalid_regex"
          | "unknown_group"
          | "invalid_glob"
@@ -332,7 +345,8 @@ Data flow per invocation:
 1. `walker` enumerates candidate files honoring globs + ignore rules.
 2. `pattern` compiles the regex once; caches per-thread captures.
 3. For each file (parallel via `rayon` or `tokio::task::spawn_blocking`):
-   a. Read into memory (skip if size > `--max-bytes`).
+   a. Read into memory. Skip and report what is over `--max-bytes`, not
+      UTF-8 or unreadable.
    b. Run `regex::replace_all`; collect the new text + the match count.
    c. If the new text equals the old, mark as "no change".
 4. After all files processed, run the **idempotency check**: would

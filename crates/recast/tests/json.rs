@@ -3,31 +3,21 @@
 
 #[path = "support/mode.rs"]
 mod mode;
+#[path = "support/report.rs"]
+mod report;
 mod support;
 
 use std::fs;
-use std::path::Path;
 
 use predicates::str::contains;
 use serde_json::{Value, json};
 
 use mode::set_mode;
+use report::{one_line, report};
 use support::{fixture, recast};
 
 /// The default size limit for the diffs of one report, from json-schema.md.
 const DEFAULT_LIMIT: usize = 32 * 1024;
-
-/// Run in `dir` and parse the one line of JSON that must be on stdout.
-fn report(dir: &Path, args: &[&str]) -> Value {
-    let output = recast().current_dir(dir).arg("--json").args(args).assert().success();
-    one_line(&output.get_output().stdout)
-}
-
-fn one_line(stdout: &[u8]) -> Value {
-    let text = std::str::from_utf8(stdout).unwrap();
-    assert_eq!(text.lines().count(), 1, "stdout must hold one line: {text}");
-    serde_json::from_str(text).unwrap()
-}
 
 /// The bytes of every diff in a report.
 fn diff_bytes(report: &Value) -> usize {

@@ -75,5 +75,5 @@ fn plan_search_guard_fires_on_no_matches() {
     fs::write(dir.path().join("a.txt"), "baz\n").unwrap();
 
     let plan = plan_search("foo", &[dir.path()], &SearchOptions::default());
-    assert!(matches!(plan.unwrap_err(), Error::TooFewMatches { found: 0, required: 1 }));
+    assert!(matches!(plan.unwrap_err(), Error::TooFewMatches { found: 0, required: 1, .. }));
 }

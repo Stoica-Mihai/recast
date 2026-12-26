@@ -44,7 +44,10 @@ fn end_to_end_rename_across_nested_tree() {
     let replay_err =
         plan_rewrite(r"\bOldName\b", "NewName", &[dir.path()], &PlanOptions::default())
             .unwrap_err();
-    assert!(matches!(replay_err, Error::TooFewMatches { found: 0, required: 1 }), "{replay_err:?}");
+    assert!(
+        matches!(replay_err, Error::TooFewMatches { found: 0, required: 1, .. }),
+        "{replay_err:?}"
+    );
 
     let opts = PlanOptions { at_least: Some(0), ..Default::default() };
     let replay = plan_rewrite(r"\bOldName\b", "NewName", &[dir.path()], &opts).unwrap();
