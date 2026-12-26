@@ -21,6 +21,7 @@ mod pattern;
 mod plan;
 #[cfg(test)]
 mod proptests;
+mod recover;
 mod rename;
 mod replacement;
 mod rewrite;
@@ -29,6 +30,7 @@ mod scan;
 #[cfg(feature = "script")]
 mod script;
 mod search;
+mod sibling;
 mod skipped;
 #[cfg(any(
     feature = "lang-rust",
@@ -41,7 +43,7 @@ mod template_scan;
 mod walker;
 
 pub use batch::{Batch, BatchRule};
-pub use commit::{ApplyOutcome, RecoverySummary, apply_changes, recover_sweep};
+pub use commit::{ApplyOutcome, apply_changes};
 pub use digest::{PlanDigest, SEMANTICS_VERSION};
 pub use error::{Error, Remedy, Result};
 pub use lockfile::{
@@ -57,6 +59,7 @@ pub use plan::{
     DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, FileChange, Plan, PlanOptions, PlanOutcome,
     check_match_counts, plan_batch, plan_rename, plan_rewrite,
 };
+pub use recover::{RecoverySummary, recover_sweep};
 pub use rename::RenameMap;
 #[cfg(feature = "script")]
 pub use rewrite::rewrite_text_scripted;

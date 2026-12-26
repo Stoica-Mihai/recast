@@ -17,7 +17,7 @@ use tracing::{debug, trace};
 
 use crate::error::{Error, IoCtx, Result};
 use crate::plan::{FileChange, Plan};
-use crate::walker::{FoundFile, Walk, distinct_files};
+use crate::sibling::{NonceGen, SiblingKind, sibling_temp_name};
 
 /// Returned by [`apply_changes`] on success: how many files were
 /// written and how many matches they covered.
@@ -237,7 +237,7 @@ fn rollback_committed(committed: &[Committed]) {
 /// FUSE backends, and certain container layouts can return EXDEV even
 /// for what looks lexically like a sibling rename, so we degrade to a
 /// non-atomic copy + remove rather than aborting the apply.
-fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
     match fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
@@ -276,184 +276,6 @@ fn best_effort_fsync_parents(committed: &[Committed]) {
         {
             let _ = dir.sync_all();
         }
-    }
-}
-
-/// Summary of a [`recover_sweep`] call.
-#[derive(Debug, Clone, Copy, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub struct RecoverySummary {
-    pub backups_restored: usize,
-    pub backups_removed: usize,
-    pub temps_removed: usize,
-}
-
-/// Walk every regular file under `roots` and reconcile leftover
-/// `.recast.bak.*` / `.recast.tmp.*` siblings from a previous interrupted
-/// apply.
-///
-/// Rules per target `foo`:
-/// - target exists, only `.foo.recast.bak.*`/`.tmp.*` leftovers → delete leftovers
-/// - target missing, `.foo.recast.bak.N` present → rename newest backup → target,
-///   delete older backups and any temps
-/// - target missing, only temps present → leave untouched (can't decide safely)
-pub fn recover_sweep<P: AsRef<Path>>(roots: &[P]) -> Result<RecoverySummary> {
-    let mut groups: std::collections::HashMap<PathBuf, RecoveryGroup> =
-        std::collections::HashMap::new();
-    let found = distinct_files(&Walk::unfiltered(roots), |p| fs::canonicalize(p))?;
-    let found = found.all_readable()?;
-    for FoundFile { path, identity, .. } in found {
-        let name = match path.file_name().and_then(|n| n.to_str()) {
-            Some(s) => s.to_owned(),
-            None => continue,
-        };
-        if let Some((target_name, kind, nonce)) = parse_sibling_name(&name) {
-            // A recast sibling file lives next to its target, so its
-            // path must have a parent. If the walker handed back a
-            // parentless path (root-level entry, weird filesystem),
-            // bucketing under PathBuf::new() would silently merge
-            // unrelated targets — skip instead.
-            let Some(parent) = identity.parent() else {
-                trace!(name = %name, "recover: sibling has no parent; skipping");
-                continue;
-            };
-            let target = parent.join(&target_name);
-            let g = groups.entry(target).or_default();
-            match kind {
-                SiblingKind::Backup => g.backups.push((nonce, path.clone())),
-                SiblingKind::Temp => g.temps.push((nonce, path.clone())),
-            }
-        }
-    }
-
-    let mut summary = RecoverySummary::default();
-    // Best-effort: keep sweeping past per-group failures (the tree is
-    // already partial — that's why --recover was called) and surface the
-    // first error at the end so the exit code still reflects failure.
-    let mut first_error: Option<Error> = None;
-    for (target, mut group) in groups {
-        group.backups.sort_by_key(|(n, _)| *n);
-        group.temps.sort_by_key(|(n, _)| *n);
-        if target.exists() {
-            remove_nonced(&group.backups, &mut summary.backups_removed, &mut first_error);
-            remove_nonced(&group.temps, &mut summary.temps_removed, &mut first_error);
-            continue;
-        }
-        if let Some((_, newest)) = group.backups.pop() {
-            match rename_with_exdev_fallback(&newest, &target).io_ctx(&newest) {
-                Ok(()) => summary.backups_restored += 1,
-                Err(e) => {
-                    if first_error.is_none() {
-                        first_error = Some(e);
-                    }
-                    continue;
-                }
-            }
-            remove_nonced(&group.backups, &mut summary.backups_removed, &mut first_error);
-            remove_nonced(&group.temps, &mut summary.temps_removed, &mut first_error);
-        }
-    }
-    if let Some(e) = first_error {
-        return Err(e);
-    }
-    Ok(summary)
-}
-
-fn remove_nonced(entries: &[(u64, PathBuf)], counter: &mut usize, first_error: &mut Option<Error>) {
-    for (_, p) in entries {
-        match fs::remove_file(p).io_ctx(p) {
-            Ok(()) => *counter += 1,
-            Err(e) => {
-                if first_error.is_none() {
-                    *first_error = Some(e);
-                }
-            }
-        }
-    }
-}
-
-#[derive(Default)]
-struct RecoveryGroup {
-    backups: Vec<(u64, PathBuf)>,
-    temps: Vec<(u64, PathBuf)>,
-}
-
-#[derive(Copy, Clone)]
-enum SiblingKind {
-    Backup,
-    Temp,
-}
-
-impl SiblingKind {
-    /// Filename token used in `.{target}.recast.{token}.{nonce}` sibling
-    /// names. Single source of truth for both emission
-    /// ([`sibling_temp_name`]) and parsing ([`parse_sibling_name`]).
-    fn as_str(self) -> &'static str {
-        match self {
-            SiblingKind::Backup => "bak",
-            SiblingKind::Temp => "tmp",
-        }
-    }
-
-    fn from_token(token: &str) -> Option<Self> {
-        match token {
-            "bak" => Some(SiblingKind::Backup),
-            "tmp" => Some(SiblingKind::Temp),
-            _ => None,
-        }
-    }
-}
-
-fn parse_sibling_name(name: &str) -> Option<(String, SiblingKind, u64)> {
-    let rest = name.strip_prefix('.')?;
-    let idx_recast = rest.find(".recast.")?;
-    let (target, suffix) = rest.split_at(idx_recast);
-    if target.is_empty() {
-        return None;
-    }
-    let suffix = suffix.strip_prefix(".recast.")?;
-    let dot = suffix.find('.')?;
-    let (kind_str, nonce_str) = suffix.split_at(dot);
-    let kind = SiblingKind::from_token(kind_str)?;
-    let nonce: u64 = nonce_str.strip_prefix('.')?.parse().ok()?;
-    Some((target.to_owned(), kind, nonce))
-}
-
-fn sibling_temp_name(target: &Path, kind: SiblingKind, nonces: &NonceGen) -> String {
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let nonce = nonces.next();
-    format!(".{name}.recast.{token}.{nonce}", token = kind.as_str())
-}
-
-/// Per-apply nonce generator for `.recast.{kind}.{nonce}` sibling
-/// filenames. Samples epoch nanoseconds once at construction and mixes
-/// the constant with a monotonically-incremented counter so siblings
-/// from concurrent stage workers don't collide and a single apply can
-/// produce thousands of unique names without re-entering the kernel
-/// per file.
-///
-/// One instance per [`apply_changes`] / [`recover_sweep`] (writer) call
-/// — passed by reference into the stage + commit phases so the counter
-/// is scoped to the apply that owns it instead of living in static
-/// mutable state.
-struct NonceGen {
-    seed: u64,
-    counter: std::sync::atomic::AtomicU64,
-}
-
-impl NonceGen {
-    fn new() -> Self {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let ts =
-            SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
-        let seed = ts.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        Self { seed, counter: std::sync::atomic::AtomicU64::new(0) }
-    }
-
-    fn next(&self) -> u64 {
-        use std::sync::atomic::Ordering;
-        let n = self.counter.fetch_add(1, Ordering::Relaxed);
-        self.seed.wrapping_add(n)
     }
 }
 
