@@ -1,0 +1,8 @@
+repository_id: "8c08a1a3-ec3a-4d54-bd61-595b7296ad06"
+prefix: TASK
+default_actor: ""
+receipts:
+  retention_days: 7
+workflow:
+  start_requires_blockers_done: true
+  hold_starts_while_in_review: false
