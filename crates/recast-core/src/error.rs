@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::near_miss::NearMisses;
 use crate::skipped::SkippedFiles;
 
 /// Where two batch rules claim the same site with different results.
@@ -102,10 +103,15 @@ pub enum Error {
     RenameMapDiverges { key: String, value: String, rounds: usize },
 
     #[error(
-        "match-count guard violated: found {found}, required at least {required}{}",
-        skipped_note(.skipped)
+        "match-count guard violated: found {found}, required at least {required}{}{}",
+        .near_misses.note(), skipped_note(.skipped)
     )]
-    TooFewMatches { found: usize, required: usize, skipped: Box<SkippedFiles> },
+    TooFewMatches {
+        found: usize,
+        required: usize,
+        near_misses: Box<NearMisses>,
+        skipped: Box<SkippedFiles>,
+    },
 
     #[error("match-count guard violated: found {found}, allowed at most {allowed}")]
     TooManyMatches { found: usize, allowed: usize },
@@ -199,6 +205,11 @@ pub enum Remedy {
     MaxFiles,
     MaxScan,
     Word,
+    /// Turn `Word` off.
+    WithoutWord,
+    IgnoreCase,
+    Hidden,
+    NoIgnore,
     AllowNonConvergent,
     AllowSyntaxErrors,
     ForceLock,
@@ -212,20 +223,24 @@ impl Error {
     /// The match is exhaustive, so a new [`Error`] variant cannot be
     /// added without deciding its remedy — which is how the flag names
     /// drifted out of sync before this existed.
-    pub fn remedies(&self) -> &'static [Remedy] {
+    pub fn remedies(&self) -> Vec<Remedy> {
         match self {
-            Error::FileTooLarge { .. } => &[Remedy::MaxBytes],
-            Error::TooManyFiles { .. } => &[Remedy::MaxFiles],
-            Error::TooManyScanned { .. } => &[Remedy::MaxScan],
-            Error::NonConvergentReplacement { .. } => &[Remedy::Word, Remedy::AllowNonConvergent],
-            Error::NonConvergentContext { .. } | Error::NonConvergentScript { .. } => {
-                &[Remedy::AllowNonConvergent]
+            Error::FileTooLarge { .. } => vec![Remedy::MaxBytes],
+            Error::TooManyFiles { .. } => vec![Remedy::MaxFiles],
+            Error::TooManyScanned { .. } => vec![Remedy::MaxScan],
+            Error::NonConvergentReplacement { .. } => {
+                vec![Remedy::Word, Remedy::AllowNonConvergent]
             }
-            Error::TooFewMatches { .. } => &[Remedy::AtLeast],
-            Error::TooManyMatches { .. } => &[Remedy::AtMost],
-            Error::SyntaxRegression { .. } => &[Remedy::AllowSyntaxErrors],
-            Error::Locked { .. } => &[Remedy::ForceLock],
-            Error::InvalidThreads | Error::ThreadPool(_) => &[Remedy::Threads],
+            Error::NonConvergentContext { .. } | Error::NonConvergentScript { .. } => {
+                vec![Remedy::AllowNonConvergent]
+            }
+            // Accepting zero would hide that the pattern is wrong.
+            Error::TooFewMatches { found: 0, near_misses, .. } => near_misses.remedies(),
+            Error::TooFewMatches { .. } => vec![Remedy::AtLeast],
+            Error::TooManyMatches { .. } => vec![Remedy::AtMost],
+            Error::SyntaxRegression { .. } => vec![Remedy::AllowSyntaxErrors],
+            Error::Locked { .. } => vec![Remedy::ForceLock],
+            Error::InvalidThreads | Error::ThreadPool(_) => vec![Remedy::Threads],
             Error::InvalidRegex(_)
             | Error::UnknownGroup { .. }
             | Error::InvalidGlob(_)
@@ -243,7 +258,7 @@ impl Error {
             | Error::UnknownLanguage(_)
             | Error::StructuralQuery(_)
             | Error::StructuralTemplate(_)
-            | Error::StructuralParse => &[],
+            | Error::StructuralParse => vec![],
         }
     }
 
@@ -290,6 +305,26 @@ impl Error {
             Error::TooFewMatches { skipped, .. } if !skipped.is_empty() => Some(skipped),
             _ => None,
         }
+    }
+
+    /// What a slightly different run would have found, if this one found
+    /// nothing.
+    pub fn near_misses(&self) -> Option<&NearMisses> {
+        match self {
+            Error::TooFewMatches { near_misses, .. } if !near_misses.is_empty() => {
+                Some(near_misses)
+            }
+            _ => None,
+        }
+    }
+
+    /// Say why nothing matched. `find` searches again, so it is called only
+    /// for a run that found nothing.
+    pub fn with_near_misses(mut self, find: impl FnOnce() -> NearMisses) -> Self {
+        if let Error::TooFewMatches { found: 0, near_misses, .. } = &mut self {
+            **near_misses = find();
+        }
+        self
     }
 
     pub(crate) fn with_skipped(mut self, files: &SkippedFiles) -> Self {

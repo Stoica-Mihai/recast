@@ -19,6 +19,7 @@ use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
 
 use crate::error::{BatchConflict, Error, Result};
+use crate::near_miss::{NearPatterns, Scope};
 use crate::rename::{Edit, RenameMap, splice};
 use crate::rewrite::RewriteOutcome;
 use crate::walker::{self, Found, FoundFile, WalkOptions};
@@ -84,6 +85,20 @@ impl Batch {
             covered.into_values().map(|(file, rules)| CoveredFile { file, rules }).collect();
         files.sort_by(|a, b| a.file.path.cmp(&b.file.path));
         Ok(Found { files, unreadable })
+    }
+
+    /// What each rule looks for, and in which of `files`.
+    pub(crate) fn scopes<'a>(&self, files: &'a [CoveredFile]) -> Vec<Scope<'a>> {
+        let covered_by = |rule: usize| {
+            files.iter().filter(move |file| file.rules.contains(&rule)).map(|file| &file.file)
+        };
+        self.rules
+            .iter()
+            .enumerate()
+            .map(|(index, rule)| {
+                Scope::new(&rule.paths, covered_by(index), NearPatterns::of_rename(&rule.map))
+            })
+            .collect()
     }
 
     /// Merge the edits of the `rules` that cover `path`, against the single

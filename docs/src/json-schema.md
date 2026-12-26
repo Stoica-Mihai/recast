@@ -46,6 +46,29 @@ encoding `detail` names it when recast can tell, such as `UTF-16 LE`.
 
 An error `too_few_matches` has the same `skipped` when some file was skipped.
 
+### `near_misses`
+
+An error `too_few_matches` that found nothing at all says what a slightly
+different run would have found:
+
+```jsonc
+"near_misses": {
+  "unchanged": 1,                   // already read as the replacement does
+  "with_lf_line_ends": 2,           // fail only because the lines end in CR LF
+  "ignoring_case": 2,
+  "without_word": 1,                // inside longer words
+  "in_hidden_files": 1,
+  "in_ignored_files": 2,
+  "in_hidden_and_ignored_files": 3, // in files that are both
+  "incomplete": true                // the search of those files stopped at its limit
+}
+```
+
+A count of zero is left out, `incomplete` is there only when it is `true`, and
+without any of them the error has no `near_misses`. See
+[When nothing matches](cli-reference.md#when-nothing-matches) for what is
+counted.
+
 ## `plan` (default mode)
 
 ```jsonc
@@ -202,9 +225,12 @@ Diffs are included in file order. When they pass the limit:
   "exit_code": 2 | 3,
   "remedies": [
       "at_least" | "at_most" | "max_bytes" | "max_files" | "max_scan"
-    | "word" | "allow_non_convergent" | "allow_syntax_errors"
+    | "word" | "without_word" | "ignore_case" | "hidden" | "no_ignore"
+    | "allow_non_convergent" | "allow_syntax_errors"
     | "force_lock" | "threads"
-  ]
+  ],
+  "near_misses": { /* see above */ },  // only in too_few_matches
+  "skipped": { /* see above */ }       // only in too_few_matches
 }
 ```
 
@@ -225,6 +251,12 @@ whether it is serving the CLI or the MCP server — so the same
 `non_convergent_replacement` reports `["word", "allow_non_convergent"]`
 here, prints `see --word / --allow-non-convergent` on the CLI, and says
 `set word or allow_non_convergent` over MCP.
+
+`too_few_matches` offers `at_least` only when something matched. When nothing
+did, the pattern is probably wrong, and accepting zero would hide that. Its
+`remedies` are then the options that would bring in some of the
+[near misses](#near_misses), or empty. `without_word` means turning `word` off;
+over MCP it is spelled `word=false`.
 
 One knob is deliberately CLI-only. `force_lock` appears in this list but
 has **no MCP argument**: a crashed holder releases its `flock` on exit,

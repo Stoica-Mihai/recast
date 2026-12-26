@@ -9,7 +9,12 @@ Default `--at-least 1` makes a silent zero-match exit impossible. An
 agent that types the wrong pattern gets an immediate non-zero exit
 instead of "looks like it worked".
 
-Override with `--at-least 0` if you really do want to allow no-op runs.
+The error says what was close: matches with another case, inside longer words,
+in hidden or ignored files, or missed only because the lines end in CR LF. See
+[When nothing matches](cli-reference.md#when-nothing-matches).
+
+Override with `--at-least 0` if you really do want to allow no-op runs. The
+error does not suggest it, because it would also hide a wrong pattern.
 
 A match that was not looked for is not passed over in silence either. A file
 that is not UTF-8, too large or unreadable is skipped, and every report names

@@ -470,8 +470,10 @@ impl ServerHandler for RecastServer {
                  TWO-STEP WORKFLOW:\n\
                  1. `recast_preview` → inspect the per-file plan + diffs.\n\
                  2. If the plan looks right, call `recast_apply` with identical args.\n\
-                 If `recast_preview` returns 0 matches, the pattern is wrong — iterate the \
-                 pattern, do NOT fall back to per-file Edit.\n\
+                 If `recast_preview` finds 0 matches, its error says what was close in \
+                 `near_misses` (matches in another case, inside longer words, in hidden or \
+                 ignored files). Set what `remedies` lists or iterate the pattern, do NOT \
+                 fall back to per-file Edit.\n\
                  \n\
                  TOOL PICK:\n\
                  - `recast_apply` (regex / literal / Rhai script) for text-level rewrites \
@@ -1112,6 +1114,10 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::MaxFiles => Some("max_files"),
         Remedy::MaxScan => Some("max_scan"),
         Remedy::Word => Some("word"),
+        Remedy::WithoutWord => Some("word=false"),
+        Remedy::IgnoreCase => Some("ignore_case"),
+        Remedy::Hidden => Some("hidden"),
+        Remedy::NoIgnore => Some("no_ignore"),
         Remedy::AllowNonConvergent => Some("allow_non_convergent"),
         Remedy::AllowSyntaxErrors => Some("allow_syntax_errors"),
         Remedy::Threads => None,
@@ -1165,6 +1171,9 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
         format!("; set {}", remedies.join(" or "))
     };
     let mut data = serde_json::json!({ "kind": kind_str, "remedies": remedies });
+    if let Some(near_misses) = err.near_misses() {
+        data["near_misses"] = serde_json::json!(near_misses);
+    }
     if let Some(skipped) = err.skipped() {
         data["skipped"] = serde_json::json!(json::JsonSkipped::from(skipped));
     }

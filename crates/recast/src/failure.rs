@@ -79,7 +79,8 @@ fn json_report(err: &anyhow::Error, code: u8) -> JsonReport<'_> {
 }
 
 fn own_report(error: ErrorKind, message: String, exit_code: u8) -> JsonReport<'static> {
-    JsonReport::Error { error, message, exit_code, remedies: &[], skipped: None }
+    let remedies = Vec::new();
+    JsonReport::Error { error, message, exit_code, remedies, near_misses: None, skipped: None }
 }
 
 fn print_line(report: &JsonReport<'_>) -> anyhow::Result<()> {

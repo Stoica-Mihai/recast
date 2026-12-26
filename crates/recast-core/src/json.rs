@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::commit::ApplyOutcome;
 use crate::error::Error;
 pub use crate::error::{ErrorKind, Remedy};
+use crate::near_miss::NearMisses;
 use crate::plan::{FileChange, Plan, PlanOutcome};
 use crate::search::SearchPlan;
 use crate::skipped::{SkipReason, SkippedFile, SkippedFiles};
@@ -122,7 +123,10 @@ pub enum JsonReport<'a> {
         /// Knobs that could clear this error. Empty when the caller has
         /// to change the pattern or the tree instead. Branch on these
         /// rather than reading `message`, which is prose.
-        remedies: &'static [Remedy],
+        remedies: Vec<Remedy>,
+        /// Absent unless nothing matched and something close to it would.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        near_misses: Option<&'a NearMisses>,
         /// Absent unless a run with too few matches skipped some file.
         #[serde(skip_serializing_if = "Option::is_none")]
         skipped: Option<JsonSkipped<'a>>,
@@ -260,6 +264,7 @@ pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'_> {
         message: err.to_string(),
         exit_code,
         remedies: err.remedies(),
+        near_misses: err.near_misses(),
         skipped: err.skipped().map(JsonSkipped::from),
     }
 }

@@ -14,7 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
 use crate::error::{Error, Result};
 use crate::rewrite::RewriteOutcome;
@@ -42,6 +42,24 @@ pub fn splice(text: &str, edits: &[Edit]) -> String {
     }
     out.push_str(&text[cursor..]);
     out
+}
+
+/// One alternation of every old name.
+fn names_regex(
+    pairs: &[(String, String)],
+    whole_words: bool,
+    ignore_case: bool,
+) -> std::result::Result<Regex, regex::Error> {
+    // The regex crate's alternation is leftmost-first, so a shorter
+    // key listed before a longer one that shares its prefix would
+    // shadow it. Ordering by descending length removes the
+    // dependence on the caller's ordering.
+    let mut keys: Vec<&str> = pairs.iter().map(|(old, _)| old.as_str()).collect();
+    keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    let names = keys.iter().map(|key| regex::escape(key)).collect::<Vec<_>>().join("|");
+    let source =
+        if whole_words { format!(r"\b{{start-half}}(?:{names})\b{{end-half}}") } else { names };
+    RegexBuilder::new(&source).case_insensitive(ignore_case).build()
 }
 
 /// A validated set of whole-word renames applied in a single pass.
@@ -75,15 +93,7 @@ impl RenameMap {
             }
         }
 
-        // The regex crate's alternation is leftmost-first, so a shorter
-        // key listed before a longer one that shares its prefix would
-        // shadow it. Ordering by descending length removes the
-        // dependence on the caller's ordering.
-        let mut keys: Vec<&str> = lookup.keys().map(String::as_str).collect();
-        keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-        let alternation = keys.iter().map(|k| regex::escape(k)).collect::<Vec<_>>().join("|");
-        let regex = Regex::new(&format!(r"\b{{start-half}}(?:{alternation})\b{{end-half}}"))?;
-
+        let regex = names_regex(&pairs, true, false)?;
         let mut map = Self { pairs, lookup, regex, rerunnable: false };
         map.rerunnable = map.probe_stability()?;
         Ok(map)
@@ -130,6 +140,16 @@ impl RenameMap {
 
     pub fn pairs(&self) -> &[(String, String)] {
         &self.pairs
+    }
+
+    pub(crate) fn regex(&self) -> &Regex {
+        &self.regex
+    }
+
+    /// The names as they match in any case, or inside longer words.
+    pub(crate) fn near_regex(&self, whole_words: bool, ignore_case: bool) -> Option<Regex> {
+        // Without this pattern a failed run gives one hint less.
+        names_regex(&self.pairs, whole_words, ignore_case).ok()
     }
 
     /// Re-apply the map to each of its own replacements until the text

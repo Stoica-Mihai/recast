@@ -86,6 +86,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `malformed_plan_digest`; both carry empty `remedies`, because no
   argument makes a stale approval valid — you re-preview.
 
+- **An error for zero matches says what was close.** `found 0` did not tell a
+  wrong pattern from a wrong option. The error now counts the matches there
+  would be ignoring case, inside longer words when `--word` is on, and in
+  hidden and ignored files. It also says when a pattern such as `end$` misses
+  only because the lines end in CR LF, and when the matches already read as
+  the replacement does. With `--json` and over MCP the counts are in
+  `near_misses`, and `remedies` names the options that would help.
+
+  The second search runs only after a run that found nothing. In hidden and
+  ignored files it stops after 10000 files and folders or 64 MiB, and says so.
+
 ### Fixed
 
 - **Every error of a `--json` run is one JSON line on stdout.** A failed
@@ -160,9 +171,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   many files a run may read has its own limit, `--max-scan`, 100000 by
   default. The MCP arguments are `max_files` and `max_scan`.
 
+- **Breaking: `at_least` is no longer a remedy for zero matches.** It told an
+  agent to accept that nothing was found, which hides a wrong pattern. It is
+  still offered when some matches were found and more were required. Pass
+  `--at-least 0` when no match is what you expect.
+
 - **Breaking for users of `recast-core`:** `PlanOptions` and `SearchOptions`
-  have `max_scan` and `strict`, `Plan`, `SearchPlan` and
-  `Error::TooFewMatches` have `skipped`, and `json::from_error` borrows the
+  have `max_scan` and `strict`, `Plan` and `SearchPlan` have `skipped`,
+  `Error::TooFewMatches` has `skipped` and `near_misses`,
+  `Error::remedies` returns a `Vec`, and `json::from_error` borrows the
   error.
 
 - **A diff is built only when it is shown.** `--check` and an apply without

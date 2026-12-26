@@ -12,8 +12,8 @@ use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
     Batch, BatchRule, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
-    Language, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
-    ScriptRewriter, SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions,
+    Language, NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy,
+    RenameMap, ScriptRewriter, SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions,
     WorkspaceLock, acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts,
     json, plan_batch, plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search,
     plan_structural_rewrite, plan_structural_search, recover_sweep, rewrite_text,
@@ -679,7 +679,8 @@ fn run_stdin(
     };
 
     if let Err(e) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most) {
-        return handle_plan_error(e, &cli.output);
+        let near = || NearPatterns::of_pattern(pattern, &cli.pattern_options()).count_in(&buf);
+        return handle_plan_error(e.with_near_misses(near), &cli.output);
     }
 
     io::stdout().lock().write_all(outcome.after.as_bytes()).context("write stdout")?;
@@ -772,7 +773,7 @@ fn handle_plan_error(err: CoreError, out: &OutputOptions) -> Result<u8> {
     if out.json {
         return Err(err.into());
     }
-    eprintln!("recast: {err}{}", remedy_hint(err.remedies()));
+    eprintln!("recast: {err}{}", remedy_hint(&err.remedies()));
     if let Some(skipped) = err.skipped() {
         emit_skipped(out, skipped)?;
     }
@@ -790,6 +791,10 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
         Remedy::MaxFiles => "--max-files",
         Remedy::MaxScan => "--max-scan",
         Remedy::Word => "--word",
+        Remedy::WithoutWord => "without --word",
+        Remedy::IgnoreCase => "--ignore-case",
+        Remedy::Hidden => "--hidden",
+        Remedy::NoIgnore => "--no-ignore",
         Remedy::AllowNonConvergent => "--allow-non-convergent",
         Remedy::AllowSyntaxErrors => "--allow-syntax-errors",
         Remedy::ForceLock => "--force",
@@ -901,7 +906,8 @@ fn run_rename(cli: &Cli) -> Result<u8> {
         let outcome = map.rewrite(&buf);
         if let Err(err) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most)
         {
-            return handle_plan_error(err, &cli.output);
+            let near = || NearPatterns::of_rename(&map).count_in(&buf);
+            return handle_plan_error(err.with_near_misses(near), &cli.output);
         }
         io::stdout().lock().write_all(outcome.after.as_bytes()).context("write stdout")?;
         return Ok(EXIT_OK);

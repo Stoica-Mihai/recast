@@ -6,11 +6,13 @@
 //! outermost match node) defines the byte range that gets replaced.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use rayon::prelude::*;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::error::{Error, Result};
+use crate::near_miss::{NearPatterns, Scope};
 use crate::plan::{Plan, PlanOptions, base_digest, digest_scope};
 use crate::rewrite::RewriteOutcome;
 use crate::scan::Scan;
@@ -553,7 +555,8 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
     opts: &PlanOptions,
     include_leading_attrs: bool,
 ) -> Result<Plan> {
-    let compiled = CompiledStructural::compile(lang, query, template, include_leading_attrs)?;
+    let compiled =
+        Arc::new(CompiledStructural::compile(lang, query, template, include_leading_attrs)?);
 
     let mut digest = base_digest("structural", opts);
     digest_scope(&mut digest, roots);
@@ -577,7 +580,16 @@ pub fn plan_structural_rewrite<P: AsRef<Path>>(
             },
         )
         .collect();
-    scan.finish(results, digest)
+    scan.finish(results, digest, |files| {
+        let compiled = Arc::clone(&compiled);
+        let patterns = NearPatterns::of_query(move |source| {
+            let outcome =
+                compiled.apply(&mut compiled.new_parser(), &mut QueryCursor::new(), source);
+            // A file that cannot be parsed gives no hint.
+            outcome.map_or(0, |outcome| outcome.matches)
+        });
+        vec![Scope::new(roots, files, patterns)]
+    })
 }
 
 /// Friendlier counterpart to [`structural_rewrite`]: `pattern_source`
@@ -626,12 +638,21 @@ pub fn plan_structural_search<P: AsRef<std::path::Path>>(
     roots: &[P],
     opts: &SearchOptions,
 ) -> Result<SearchPlan> {
-    let compiled = CompiledStructural::compile(lang, query_src, "", false)?;
+    let compiled = Arc::new(CompiledStructural::compile(lang, query_src, "", false)?);
     search_files(
         roots,
         opts,
         || (compiled.new_parser(), QueryCursor::new()),
         |(parser, cursor), source| compiled.search(parser, cursor, source),
+        || {
+            let compiled = Arc::clone(&compiled);
+            NearPatterns::of_query(move |source| {
+                let matches =
+                    compiled.search(&mut compiled.new_parser(), &mut QueryCursor::new(), source);
+                // A file that cannot be parsed gives no hint.
+                matches.map_or(0, |matches| matches.len())
+            })
+        },
     )
 }
 

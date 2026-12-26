@@ -666,6 +666,43 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
     assert_eq!(data["skipped"]["files"][0]["path"], json!(latin), "{reply}");
 }
 
+/// `remedies` held only `at_least`, so an agent accepted zero matches
+/// instead of correcting its pattern.
+#[test]
+fn every_mcp_tool_that_reads_files_says_why_nothing_matched() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join("out")).unwrap();
+    fs::write(dir.path().join(".gitignore"), "out\n").unwrap();
+    fs::write(dir.path().join(".hidden.rs"), WRITE_MODE_SOURCE).unwrap();
+    fs::write(dir.path().join("out/a.rs"), WRITE_MODE_SOURCE).unwrap();
+    let search = ("recast_search", json!({"pattern": "Widget", "paths": [dir.path()]}));
+    let calls = WRITE_MODES.map(|(tool, _)| (tool, write_mode_args(tool, dir.path())));
+
+    let mut server = Server::start();
+    for (tool, args) in calls.into_iter().chain([search]) {
+        let reply = server.call_tool(tool, args);
+        let (kind, message, remedies) = error_of(&reply);
+        assert_eq!(kind, "too_few_matches", "{tool}: {message}");
+        assert_eq!(remedies, ["hidden", "no_ignore"], "{tool}: {message}");
+        assert_eq!(
+            reply["error"]["data"]["near_misses"],
+            json!({"in_hidden_files": 1, "in_ignored_files": 1}),
+            "{tool}: {reply}"
+        );
+        assert!(message.ends_with("; set hidden or no_ignore"), "{tool}: {message}");
+    }
+
+    fs::write(dir.path().join("b.rs"), "widget Widgets\n").unwrap();
+    let mut args = write_mode_args("recast_preview", &dir.path().join("b.rs"));
+    args["word"] = json!(true);
+    let (_, message, remedies) = error_of(&server.call_tool("recast_preview", args));
+    assert_eq!(remedies, ["ignore_case", "word=false"], "{message}");
+
+    let args = json!({"pattern": "nowhere", "paths": [dir.path()]});
+    let reply = server.call_tool("recast_search", args);
+    assert_eq!(reply["error"]["data"], json!({"kind": "too_few_matches", "remedies": []}));
+}
+
 #[test]
 fn a_diverging_rename_map_is_refused_over_the_wire() {
     let dir = TempDir::new().unwrap();

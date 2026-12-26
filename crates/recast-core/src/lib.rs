@@ -13,7 +13,9 @@ mod encoding;
 mod error;
 #[cfg(feature = "serde")]
 pub mod json;
+mod left_out;
 mod lockfile;
+mod near_miss;
 mod parallel;
 mod pattern;
 mod plan;
@@ -45,6 +47,7 @@ pub use lockfile::{
     WorkspaceLock, acquire_workspace_lock, acquire_workspace_lock_for_paths, lock_dir,
     workspace_lock_path, workspace_root,
 };
+pub use near_miss::{NearMisses, NearPatterns};
 pub use parallel::build_pool;
 pub use pattern::{CompiledPattern, PatternOptions};
 #[cfg(feature = "script")]

@@ -79,11 +79,12 @@ recast -i 'todo' 'TODO' .
 ## Match-count guard
 
 `--at-least N` (default `1`) and `--at-most N` (default unbounded) bracket
-the total matches across all files. Violations exit `2`.
+the total matches across all files. Violations exit `2`. When nothing matched
+at all, the error says [what was close](cli-reference.md#when-nothing-matches).
 
 ```bash
 recast --at-least 5 'foo' 'bar' src/       # require ≥5 matches
-recast --at-most 0 'TODO' 'FIXME' src/     # CI gate: there must be zero TODOs
+recast --at-least 0 --at-most 0 'TODO' 'FIXME' src/  # CI gate: there must be zero TODOs
 recast --at-least 0 'maybe' 'def' src/     # allow zero matches (no guard)
 ```
 

@@ -9,6 +9,7 @@ use tracing::{debug, trace};
 use crate::candidate::{Candidate, ReadLimits, ResultLimit};
 use crate::digest::DigestBuilder;
 use crate::error::Result;
+use crate::near_miss::{Scope, find_near_misses};
 use crate::plan::{FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts};
 use crate::rewrite::RewriteOutcome;
 use crate::skipped::{SkippedFile, SkippedFiles};
@@ -84,16 +85,17 @@ impl<'a, F> Scan<'a, F> {
     /// the zero-match classification, so a pattern that matched nothing is
     /// a [`TooFewMatches`](crate::Error::TooFewMatches) violation unless the
     /// caller opted in with `at_least = Some(0)` or disabled the guard with
-    /// `None`.
+    /// `None`. `scopes` says what to look for again if nothing matched.
     pub(crate) fn finish(
-        self,
+        mut self,
         results: Vec<Result<Scanned>>,
         mut digest: DigestBuilder,
+        scopes: impl FnOnce(&[F]) -> Vec<Scope<'_>>,
     ) -> Result<Plan> {
         let files_scanned = results.len();
         let mut scanned = results.into_iter().collect::<Result<Vec<Scanned>>>()?;
         self.changed.check()?;
-        for folder in self.found.skipped()? {
+        for folder in self.found.take_skipped()? {
             let path = folder.path.clone();
             scanned.push(Scanned { path, content: vec![], skipped: Some(folder), change: None });
         }
@@ -125,8 +127,13 @@ impl<'a, F> Scan<'a, F> {
         let total_matches: usize = changes.iter().map(|change: &FileChange| change.matches).sum();
         debug!(files_changed = changes.len(), total_matches, %digest, "rewrite plan ready");
 
-        check_match_counts(total_matches, self.opts.at_least, self.opts.at_most)
-            .map_err(|err| err.with_skipped(&skipped))?;
+        check_match_counts(total_matches, self.opts.at_least, self.opts.at_most).map_err(
+            |err| {
+                err.with_skipped(&skipped).with_near_misses(|| {
+                    find_near_misses(scopes(self.files()), &self.opts.walk_options, self.limits)
+                })
+            },
+        )?;
         let outcome =
             if total_matches == 0 { PlanOutcome::AlreadyApplied } else { PlanOutcome::Changes };
         Ok(Plan { changes, total_matches, files_scanned, outcome, skipped, digest })

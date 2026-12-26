@@ -87,6 +87,9 @@ the last two columns plus a rollback-capable apply.
      and a clear error if fewer than `N` matches are found.
    - Default: `--at-least 1`. Silent zero-match is impossible by default;
      an agent must explicitly pass `--at-least 0` to allow no-op runs.
+   - The error for zero matches says what was close (another case, longer
+     words, hidden and ignored files, CR LF) and never suggests accepting
+     zero.
 5. **Idempotency check.**
    - Before applying, `recast` re-applies the rewrite to its own
      post-image. If any file would change again, the run aborts as
@@ -313,6 +316,7 @@ the count it owns.
          | "invalid_threads"
          | "thread_pool",
   "remedies": ["word" | "allow_non_convergent" | "at_least" | ...],
+  "near_misses": { "ignoring_case": 2, "in_hidden_files": 1, ... },
   "message": "human-readable description",
   "exit_code": 2 | 3
 }

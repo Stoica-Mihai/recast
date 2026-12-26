@@ -6,7 +6,21 @@ use super::*;
 use crate::skipped::SkippedFile;
 
 fn too_few(found: usize) -> Error {
-    Error::TooFewMatches { found, required: found + 1, skipped: Box::default() }
+    crate::check_match_counts(found, Some(found + 1), None).unwrap_err()
+}
+
+fn all_near_misses() -> NearMisses {
+    NearMisses {
+        unchanged: 1,
+        with_lf_line_ends: 2,
+        ignoring_case: 3,
+        without_word: 4,
+        in_hidden_files: 5,
+        in_ignored_files: 6,
+        in_hidden_and_ignored_files: 7,
+        incomplete: true,
+        is_rename: false,
+    }
 }
 
 fn latin1_file(path: &str) -> SkippedFile {
@@ -40,6 +54,7 @@ fn authored_messages() -> Vec<Error> {
         Error::RenameMapDiverges { key: "Foo".to_owned(), value: "Foo Bar".to_owned(), rounds: 64 },
         too_few(0),
         too_few(0).with_skipped(&SkippedFiles::new(vec![latin1_file("src/b.rs")])),
+        too_few(0).with_near_misses(all_near_misses),
         Error::TooManyMatches { found: 5, allowed: 3 },
         Error::ScriptParse("bad".to_owned()),
         Error::ScriptRuntime("bad".to_owned()),
@@ -60,7 +75,9 @@ fn authored_messages() -> Vec<Error> {
 /// used to appear; the knob belongs in `remedies()` instead.
 #[test]
 fn core_messages_never_name_a_front_end_flag() {
-    const MCP_ARGS: [&str; 10] = [
+    const MCP_ARGS: [&str; 12] = [
+        "ignore_case",
+        "no_ignore",
         "at_least",
         "at_most",
         "max_bytes",
@@ -101,8 +118,37 @@ fn the_convergence_errors_offer_the_knobs_that_actually_help() {
 
 #[test]
 fn guard_violations_point_at_their_own_bound() {
-    assert_eq!(too_few(0).remedies(), &[Remedy::AtLeast]);
+    assert_eq!(too_few(1).remedies(), &[Remedy::AtLeast]);
     assert_eq!(Error::TooManyMatches { found: 5, allowed: 3 }.remedies(), &[Remedy::AtMost]);
+}
+
+#[test]
+fn a_run_without_matches_offers_what_would_find_some_and_never_to_accept_zero() {
+    assert_eq!(too_few(0).remedies(), &[]);
+    assert_eq!(
+        too_few(0).with_near_misses(all_near_misses).remedies(),
+        &[Remedy::IgnoreCase, Remedy::WithoutWord, Remedy::Hidden, Remedy::NoIgnore]
+    );
+    // Files that are both hidden and ignored need both options.
+    let both = || NearMisses { in_hidden_and_ignored_files: 1, ..NearMisses::default() };
+    assert_eq!(too_few(0).with_near_misses(both).remedies(), &[Remedy::Hidden, Remedy::NoIgnore]);
+    let rename = || NearMisses { is_rename: true, ..all_near_misses() };
+    assert_eq!(too_few(0).with_near_misses(rename).remedies(), &[Remedy::Hidden, Remedy::NoIgnore]);
+}
+
+#[test]
+fn only_a_run_without_matches_searches_for_near_misses() {
+    let refuse = || -> NearMisses { panic!("searched again") };
+    assert_eq!(too_few(1).with_near_misses(refuse).near_misses(), None);
+    let many = Error::TooManyMatches { found: 5, allowed: 3 };
+    assert_eq!(many.with_near_misses(refuse).near_misses(), None);
+
+    let mut searches = 0;
+    let err = too_few(0).with_near_misses(|| {
+        searches += 1;
+        all_near_misses()
+    });
+    assert_eq!((searches, err.near_misses()), (1, Some(&all_near_misses())));
 }
 
 #[test]

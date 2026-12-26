@@ -19,6 +19,7 @@ use crate::batch::{Batch, CoveredFile};
 use crate::candidate::ReadLimits;
 use crate::digest::{DigestBuilder, PlanDigest};
 use crate::error::{Error, Result};
+use crate::near_miss::{NearPatterns, Scope};
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::rename::RenameMap;
 #[cfg(feature = "script")]
@@ -202,7 +203,9 @@ pub fn plan_rewrite<P: AsRef<Path>>(
             })
         })
         .collect();
-    scan.finish(results, digest)
+    scan.finish(results, digest, |files| {
+        vec![Scope::new(roots, files, NearPatterns::of_pattern(pattern, &opts.pattern_options))]
+    })
 }
 
 /// Which of the two ways a rewrite can fail to converge, so the error
@@ -275,7 +278,9 @@ pub fn plan_rewrite_scripted<P: AsRef<Path>>(
             },
         )
         .collect();
-    scan.finish(results, digest)
+    scan.finish(results, digest, |files| {
+        vec![Scope::new(roots, files, NearPatterns::of_pattern(pattern, &opts.pattern_options))]
+    })
 }
 
 /// Apply a [`RenameMap`] in a single traversal.
@@ -304,7 +309,9 @@ pub fn plan_rename<P: AsRef<Path>>(
         .par_iter()
         .map(|file| scan.process(file, |text| Ok(map.rewrite(text))))
         .collect();
-    scan.finish(results, digest)
+    scan.finish(results, digest, |files| {
+        vec![Scope::new(roots, files, NearPatterns::of_rename(map))]
+    })
 }
 
 /// Plan a scoped rename batch: one traversal of the union of every
@@ -336,7 +343,7 @@ pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
             scan.process(file, |text| batch.rewrite_file(&file.path, rules, text))
         })
         .collect();
-    scan.finish(results, digest)
+    scan.finish(results, digest, |files| batch.scopes(files))
 }
 
 /// Fold the scope into a digest: the root arguments as given, and the
@@ -405,7 +412,12 @@ pub fn check_match_counts(
     if let Some(min) = at_least
         && found < min
     {
-        return Err(Error::TooFewMatches { found, required: min, skipped: Box::default() });
+        return Err(Error::TooFewMatches {
+            found,
+            required: min,
+            near_misses: Box::default(),
+            skipped: Box::default(),
+        });
     }
     if let Some(max) = at_most
         && found > max

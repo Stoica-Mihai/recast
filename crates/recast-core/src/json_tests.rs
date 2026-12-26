@@ -143,14 +143,28 @@ fn check_json_already_applied() {
 
 #[test]
 fn error_json_too_few_matches() {
-    let err = Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() };
+    let err = crate::check_match_counts(0, Some(1), None).unwrap_err();
     assert_snapshot!(from_error(&err, 2).to_line().unwrap());
 }
 
 #[test]
+fn an_error_without_matches_holds_the_near_misses_that_are_not_zero() {
+    let err = crate::check_match_counts(0, Some(1), None).unwrap_err().with_near_misses(|| {
+        NearMisses { ignoring_case: 2, in_ignored_files: 1, incomplete: true, ..Default::default() }
+    });
+    let report: serde_json::Value =
+        serde_json::from_str(&from_error(&err, 2).to_line().unwrap()).unwrap();
+    assert_eq!(
+        report["near_misses"],
+        serde_json::json!({"ignoring_case": 2, "in_ignored_files": 1, "incomplete": true})
+    );
+    assert_eq!(report["remedies"], serde_json::json!(["ignore_case", "no_ignore"]));
+}
+
+#[test]
 fn an_error_for_too_few_matches_lists_what_was_skipped() {
-    let err = Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() }
-        .with_skipped(&sample_skipped());
+    let err =
+        crate::check_match_counts(0, Some(1), None).unwrap_err().with_skipped(&sample_skipped());
     let line = from_error(&err, 2).to_line().unwrap();
     let report: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!(report["skipped"]["too_large"], 1, "{line}");
@@ -221,10 +235,7 @@ fn error_json_syntax_regression() {
 #[test]
 fn error_kind_covers_every_error_variant() {
     let cases = [
-        (
-            Error::TooFewMatches { found: 0, required: 1, skipped: Box::default() },
-            ErrorKind::TooFewMatches,
-        ),
+        (crate::check_match_counts(0, Some(1), None).unwrap_err(), ErrorKind::TooFewMatches),
         (
             Error::OtherEncoding { path: PathBuf::from("x"), encoding: "UTF-16 LE" },
             ErrorKind::OtherEncoding,

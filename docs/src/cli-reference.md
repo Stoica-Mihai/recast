@@ -83,6 +83,46 @@ recast tells binary from text by looking for NUL bytes and other control
 characters. UTF-16 without a byte order mark is recognized when most of it is
 ASCII. Otherwise it counts as binary.
 
+## When nothing matches
+
+A run that finds nothing exits with 2, and the error says what was close:
+
+```text
+$ recast --word 'foo' 'bar' .
+recast: match-count guard violated: found 0, required at least 1; there would
+be 2 match(es) ignoring case, 1 inside longer words, 2 in ignored files; see
+--ignore-case / without --word / --no-ignore
+```
+
+After such a run recast reads the files again and counts:
+
+- matches with another case, and matches inside longer words when `--word` is on
+- matches that fail only because the lines end in CR LF, as `end$` does
+- matches that already read as the replacement does, so nothing would change
+- matches of the same pattern in the hidden and ignored files of the same
+  paths, with the same `--glob` and `--type`
+
+Each count changes one thing. A match that needs two changes, such as another
+case in a hidden file, is not counted. The only exception is a file that is
+both hidden and ignored, which needs both `--hidden` and `--no-ignore`.
+
+The search of hidden and ignored files stops after 10000 files and folders or
+64 MiB, nearest to the given paths first, and the error says when it did. It
+follows no link and never enters `.git` and the like.
+
+What is counted depends on the mode:
+
+- `--rename` and `--batch` count another case and longer words too, but name no
+  flag, because they have none for it. A file that several rules of a batch
+  cover is counted for each.
+- `--lang` counts no case, words or line ends.
+- `--stdin` looks only at the text it was given. With `--lang` it counts
+  nothing.
+- `--script` runs the pattern again, not the script.
+
+When no match is what you expect, such as in a script that may run twice, say
+so with `--at-least 0`. That run exits with 0 and searches nothing again.
+
 ## Regex options
 
 | Flag                  | Effect                                              |

@@ -84,6 +84,11 @@ calls. Engine errors propagate as MCP errors with a stable `kind`
 discriminator (`too_few_matches`, `non_convergent_replacement`, `io`, …) — agents
 branch on `kind` instead of string-matching messages.
 
+When nothing matched, the error also has `near_misses`: how many matches there
+would be ignoring case, without `word`, or in hidden and ignored files.
+`remedies` names the arguments that would bring them in. See the
+[JSON schema](https://stoica-mihai.github.io/recast/json-schema.html#near_misses).
+
 ## Make the agent actually use it
 
 Installing the server is half the job — the LLM still has to *pick*

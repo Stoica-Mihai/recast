@@ -4,6 +4,7 @@ use rayon::prelude::*;
 
 use crate::candidate::{Candidate, ReadLimits, ResultLimit};
 use crate::error::Result;
+use crate::near_miss::{NearPatterns, Scope, find_near_misses};
 use crate::pattern::{CompiledPattern, PatternOptions};
 use crate::plan::{DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, check_match_counts};
 use crate::skipped::{SkippedFile, SkippedFiles};
@@ -102,20 +103,23 @@ pub fn plan_search<P: AsRef<Path>>(
         |(), source| {
             Ok(compiled.regex().find_iter(source).map(|found| to_match(source, found)).collect())
         },
+        || NearPatterns::of_pattern(pattern, &opts.pattern_options),
     )
 }
 
 /// Run `search` over the text of every file under `roots`. Each worker
-/// thread gets its own `init` value.
+/// thread gets its own `init` value. `near_patterns` says what to look for
+/// again if nothing matched.
 pub(crate) fn search_files<P: AsRef<Path>, W>(
     roots: &[P],
     opts: &SearchOptions,
     init: impl Fn() -> W + Sync + Send,
     search: impl Fn(&mut W, &str) -> Result<Vec<SearchMatch>> + Sync + Send,
+    near_patterns: impl FnOnce() -> NearPatterns,
 ) -> Result<SearchPlan> {
     let limits =
         ReadLimits { max_bytes: opts.max_bytes, max_scan: opts.max_scan, strict: opts.strict };
-    let found = limits.check(find_files(roots, &opts.walk_options)?)?;
+    let mut found = limits.check(find_files(roots, &opts.walk_options)?)?;
     let matching = ResultLimit::new(opts.max_files);
 
     let results: Vec<Result<(Vec<SearchMatch>, Option<SkippedFile>)>> = found
@@ -142,12 +146,16 @@ pub(crate) fn search_files<P: AsRef<Path>, W>(
     }
     matching.check()?;
     let files_scanned = found.files.len();
-    skipped.extend(found.skipped()?);
+    skipped.extend(found.take_skipped()?);
     let skipped = SkippedFiles::new(skipped);
 
     let total_matches: usize = files.iter().map(|file| file.matches.len()).sum();
-    check_match_counts(total_matches, opts.at_least, opts.at_most)
-        .map_err(|err| err.with_skipped(&skipped))?;
+    check_match_counts(total_matches, opts.at_least, opts.at_most).map_err(|err| {
+        err.with_skipped(&skipped).with_near_misses(|| {
+            let scope = Scope::new(roots, &found.files, near_patterns());
+            find_near_misses(vec![scope], &opts.walk_options, limits)
+        })
+    })?;
     Ok(SearchPlan { files, total_matches, files_scanned, skipped })
 }
 

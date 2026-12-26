@@ -242,8 +242,8 @@ async fn a_guard_violation_points_at_its_own_argument() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("a.txt"), "old\n").unwrap();
 
-    let mut args = rewrite_args("nope", "x", dir.path());
-    args.at_least = Some(1);
+    let mut args = rewrite_args("old", "x", dir.path());
+    args.at_least = Some(2);
     let err = server().recast_preview(Parameters(args)).await.unwrap_err();
     let data = err.data.as_ref().unwrap_or(&serde_json::Value::Null);
     assert_eq!(data["remedies"], serde_json::json!(["at_least"]), "{data}");

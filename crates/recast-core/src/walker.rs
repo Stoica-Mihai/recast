@@ -26,11 +26,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use ignore::overrides::OverrideBuilder;
-use ignore::types::TypesBuilder;
-use ignore::{DirEntry, WalkBuilder, WalkState};
+use ignore::overrides::{Override, OverrideBuilder};
+use ignore::types::{Types, TypesBuilder};
+use ignore::{DirEntry, Match, WalkBuilder, WalkState};
 
 use crate::error::{Error, IoCtx, Result};
+use crate::left_out::with_folders_above;
 use crate::lockfile::is_version_control;
 use crate::skipped::SkippedFile;
 
@@ -74,6 +75,10 @@ pub(crate) struct FoundFile {
 }
 
 impl FoundFile {
+    pub(crate) fn below_root(path: PathBuf, identity: PathBuf) -> Self {
+        Self { path, identity, is_named: false, is_link: false }
+    }
+
     /// Take the path of `other`, the same file, if it is the better one to
     /// show and write: a real path before a link, then the shorter one, then
     /// the first in sort order. The order of the roots plays no part.
@@ -111,9 +116,9 @@ impl<F> Found<F> {
         }
     }
 
-    /// What the walk could not open, as entries of the report.
-    pub(crate) fn skipped(self) -> Result<Vec<SkippedFile>> {
-        let entries = self.unreadable.into_values();
+    /// Take out what the walk could not open, as entries of the report.
+    pub(crate) fn take_skipped(&mut self) -> Result<Vec<SkippedFile>> {
+        let entries = std::mem::take(&mut self.unreadable).into_values();
         entries.map(|entry| SkippedFile::from_error(&entry.path, entry.error.into())).collect()
     }
 }
@@ -122,6 +127,22 @@ impl<F> Found<F> {
 /// folder that cannot be opened. A root has to be readable.
 pub(crate) fn find_files<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<Found> {
     distinct_files(&Walk::filtered(roots, opts)?, |path| std::fs::canonicalize(path))
+}
+
+/// Those of `files` that a walk over `roots` with `opts` finds. It enters no
+/// other folder than the ones above them.
+pub(crate) fn find_among(
+    roots: &[PathBuf],
+    opts: &WalkOptions,
+    files: &[&FoundFile],
+) -> Result<Found> {
+    let mut walk = Walk::filtered(roots, opts)?;
+    let wanted: HashSet<PathBuf> = with_folders_above(files.iter().map(|file| file.path.as_path()))
+        .into_iter()
+        .map(Path::to_path_buf)
+        .collect();
+    walk.builder.filter_entry(move |entry| entry.depth() == 0 || wanted.contains(entry.path()));
+    distinct_files(&walk, |path| std::fs::canonicalize(path))
 }
 
 /// Run the walk and list each file once, sorted by path.
@@ -301,27 +322,44 @@ impl Walk {
             .parents(!opts.no_ignore)
             .follow_links(opts.follow_symlinks);
 
-        if !opts.types.is_empty() || !opts.types_not.is_empty() {
-            let mut tb = TypesBuilder::new();
-            tb.add_defaults();
-            for t in &opts.types {
-                tb.select(t);
-            }
-            for t in &opts.types_not {
-                tb.negate(t);
-            }
-            builder.types(tb.build()?);
-        }
-
-        if !opts.globs.is_empty() {
-            let glob_root = roots.first().map(|p| p.as_ref()).unwrap_or_else(|| Path::new("."));
-            let mut ob = OverrideBuilder::new(glob_root);
-            for g in &opts.globs {
-                ob.add(g)?;
-            }
-            builder.overrides(ob.build()?);
-        }
+        let NameFilter { globs, types } = NameFilter::new(roots, opts)?;
+        builder.overrides(globs).types(types);
         Ok(walk)
+    }
+}
+
+/// The globs and file types of [`WalkOptions`], which look at a name alone.
+pub(crate) struct NameFilter {
+    globs: Override,
+    types: Types,
+}
+
+impl NameFilter {
+    pub(crate) fn new<P: AsRef<Path>>(roots: &[P], opts: &WalkOptions) -> Result<Self> {
+        let mut types = TypesBuilder::new();
+        types.add_defaults();
+        for name in &opts.types {
+            types.select(name);
+        }
+        for name in &opts.types_not {
+            types.negate(name);
+        }
+        let mut globs = OverrideBuilder::new(roots.first().map_or(Path::new("."), AsRef::as_ref));
+        for glob in &opts.globs {
+            globs.add(glob)?;
+        }
+        Ok(Self { globs: globs.build()?, types: types.build()? })
+    }
+
+    /// Whether a walk leaves out `path` for its name. The order is that of
+    /// `Ignore::matched` in the `ignore` crate: a glob decides before a type.
+    pub(crate) fn excludes(&self, path: &Path, is_dir: bool) -> bool {
+        let path = path.strip_prefix(".").unwrap_or(path);
+        match self.globs.matched(path, is_dir) {
+            Match::Ignore(_) => true,
+            Match::Whitelist(_) => false,
+            Match::None => self.types.matched(path, is_dir).is_ignore(),
+        }
     }
 }
 

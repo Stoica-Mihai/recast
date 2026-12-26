@@ -55,7 +55,8 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    and `Bar`→`Baz`, or a swap) → `recast_rename` with every entry in
    ONE call. Two separate calls turn the original `Foo` and the
    original `Bar` into the same `Baz`, and both calls exit 0.
-4. Preview returned 0 matches → **iterate the pattern**, do NOT fall
+4. Preview returned 0 matches → read `near_misses` in the error, set
+   what `remedies` lists or **iterate the pattern**, do NOT fall
    back to per-file `Edit`.
 5. Preview looks right → `recast_apply` with identical args.
 6. A prior apply was killed mid-run → `recast_recover`.
