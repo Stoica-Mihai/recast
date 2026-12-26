@@ -119,16 +119,21 @@ someone wrote to after the apply replaced it is left as it is and named in the
 same way. Copy the originals back yourself: `--recover` deletes a backup when
 the file it belongs to exists.
 
-**A temp file is never easier to read than its original.** It is created for its
-owner only, and gets the mode of the original once the text is in it. It also
+**A temp file is never easier to read than its original**, apart from the access
+lists of macOS, see below. It is created for its owner only, and gets the mode of the original once the text is in it. It also
 gets the owner and the group where the system allows that. Without its group, the
 new group and everyone else get only the rights that both had: `640` becomes
 `600`.
 
 **What belongs to a file stays with it.** The new file gets the extended
-attributes and the access list of the original. An attribute that cannot be set
-ends the apply, and the error names it. A few that the system writes itself, such
-as `security.ima`, are left to the system.
+attributes of the original and, on Linux, its access list. An attribute that
+cannot be set ends the apply, and the error names it. A few that the system
+writes itself, such as `security.ima`, are left to the system.
+
+**On macOS an access list is not kept.** It is not an extended attribute there, so
+the new file does not get the list of the original. A folder can also have a
+list that every new file in it inherits. The new file then has that list, and may
+be easier to read than its original.
 
 **A symlink stays a symlink.** A link that you name as a path, or that is followed
 over MCP with `follow_symlinks`, leads to the file that is rewritten, also when

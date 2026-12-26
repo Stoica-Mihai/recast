@@ -164,9 +164,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   its place and left the target as it was. Now the target is rewritten. The same
   goes for links that are followed over MCP with `follow_symlinks`.
 
-- **Extended attributes and access lists survive an apply.** They were lost. In a
-  folder that gives an access list to every new file, the rewritten file got
-  that list, so that others could read a file they could not read before.
+- **Extended attributes survive an apply, and on Linux access lists do too.** They
+  were lost. In a folder that gives an access list to every new file, the
+  rewritten file got that list, so that others could read a file they could not
+  read before. On macOS access lists are still not kept.
 
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
