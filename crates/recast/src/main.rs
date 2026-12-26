@@ -1,12 +1,15 @@
 mod completion;
+mod failure;
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use clap::{ArgAction, Args, Parser};
 use clap_complete::Shell;
+use failure::CliError;
+use recast_core::json::ErrorKind;
 use recast_core::{
     Batch, BatchRule, CompiledPattern, Error as CoreError, Language, PatternOptions, Plan,
     PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap, ScriptRewriter, SearchOptions,
@@ -348,9 +351,11 @@ impl Cli {
         self.rename
             .iter()
             .map(|spec| {
-                spec.split_once('=')
-                    .map(|(old, new)| (old.to_owned(), new.to_owned()))
-                    .ok_or_else(|| anyhow!("--rename expects OLD=NEW, got `{spec}`"))
+                let (old, new) = spec.split_once('=').ok_or_else(|| {
+                    let message = format!("--rename expects OLD=NEW, got `{spec}`");
+                    CliError::new(ErrorKind::InvalidRenameMap, message)
+                })?;
+                Ok((old.to_owned(), new.to_owned()))
             })
             .collect()
     }
@@ -373,17 +378,19 @@ impl Cli {
 
 fn main() -> ExitCode {
     init_tracing();
-    let cli = Cli::parse();
-    match run(cli) {
-        Ok(code) => ExitCode::from(code),
-        Err(err) => {
-            eprintln!("recast: {err}");
-            for cause in err.chain().skip(1) {
-                eprintln!("  caused by: {cause}");
-            }
-            ExitCode::from(EXIT_INTERNAL)
+    let code = match Cli::try_parse() {
+        Ok(cli) => {
+            let as_json = cli.output.json;
+            run(cli).unwrap_or_else(|err| failure::report(&err, as_json))
         }
-    }
+        Err(err) => failure::report_usage(&err, std::env::args_os().skip(1)),
+    };
+    ExitCode::from(code)
+}
+
+/// The error for a call that lacks an argument its mode needs.
+fn missing_argument(message: &str) -> CliError {
+    CliError::new(ErrorKind::InvalidArguments, message)
 }
 
 fn init_tracing() {
@@ -444,8 +451,8 @@ fn run(cli: Cli) -> Result<u8> {
 
     // Stdin path is single-buffer; no worker pool needed.
     if cli.stdin && structural.is_none() {
-        let pattern = pattern.ok_or_else(|| anyhow!("pattern required"))?;
-        let replacement = replacement.ok_or_else(|| anyhow!("replacement required"))?;
+        let pattern = pattern.ok_or_else(|| missing_argument("pattern required"))?;
+        let replacement = replacement.ok_or_else(|| missing_argument("replacement required"))?;
         return run_stdin(&cli, pattern, replacement, script.as_ref());
     }
 
@@ -454,8 +461,8 @@ fn run(cli: Cli) -> Result<u8> {
         if let Some((lang, query, template)) = structural.as_ref() {
             return run_structural(&cli, *lang, query, template.as_str());
         }
-        let pattern = pattern.ok_or_else(|| anyhow!("pattern required"))?;
-        let replacement = replacement.ok_or_else(|| anyhow!("replacement required"))?;
+        let pattern = pattern.ok_or_else(|| missing_argument("pattern required"))?;
+        let replacement = replacement.ok_or_else(|| missing_argument("replacement required"))?;
         let paths = cli.paths_as_pathbufs();
         let opts = cli.plan_options();
         let result = match &script {
@@ -476,7 +483,7 @@ fn compile_structural_query(cli: &Cli, lang: Language) -> Result<String> {
     } else if let Some(pat) = cli.structural.ast_pattern.as_deref() {
         recast_core::compile_friendly_query(lang, pat).map_err(anyhow::Error::from)
     } else {
-        Err(anyhow!("--query or --ast required with --lang"))
+        Err(missing_argument("--query or --ast required with --lang").into())
     }
 }
 
@@ -493,10 +500,9 @@ fn resolve_structural(cli: &Cli) -> Result<Option<(Language, String, String)>> {
     let Some((lang, query)) = resolve_structural_for_search(cli)? else {
         return Ok(None);
     };
-    let template = cli
-        .replacement
-        .clone()
-        .ok_or_else(|| anyhow!("REPLACEMENT positional is the template in structural mode"))?;
+    let template = cli.replacement.clone().ok_or_else(|| {
+        missing_argument("REPLACEMENT positional is the template in structural mode")
+    })?;
     Ok(Some((lang, query, template)))
 }
 
@@ -521,7 +527,7 @@ fn run_search_mode(cli: Cli) -> Result<u8> {
         let pattern = cli
             .pattern
             .as_deref()
-            .ok_or_else(|| anyhow!("PATTERN is required for regex search mode"))?;
+            .ok_or_else(|| missing_argument("PATTERN is required for regex search mode"))?;
         let plan = match plan_search(pattern, &paths, &opts) {
             Ok(p) => p,
             Err(e) => return handle_plan_error(e, cli.output.json),
@@ -718,18 +724,14 @@ fn emit_apply(out: &OutputOptions, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
+/// Print an engine error with the flags that could clear it. With `--json`
+/// the error goes on to [`failure::report`], which prints every JSON error.
 fn handle_plan_error(err: CoreError, as_json: bool) -> Result<u8> {
-    let code = match &err {
-        CoreError::TooFewMatches { .. } | CoreError::TooManyMatches { .. } => EXIT_GUARD_VIOLATED,
-        _ => EXIT_INTERNAL,
-    };
     if as_json {
-        let line = json::from_error(&err, code).to_line().context("serialize json error")?;
-        println!("{line}");
-    } else {
-        eprintln!("recast: {err}{}", remedy_hint(err.remedies()));
+        return Err(err.into());
     }
-    Ok(code)
+    eprintln!("recast: {err}{}", remedy_hint(err.remedies()));
+    Ok(failure::exit_code(&err))
 }
 
 /// This binary's spelling of a [`Remedy`]. `recast-core` names the knob,
@@ -773,16 +775,20 @@ struct BatchFileRule {
 }
 
 fn load_batch(path: &std::path::Path) -> Result<Batch> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("read batch file {}", path.display()))?;
-    let parsed: BatchFile = serde_json::from_str(&text)
-        .with_context(|| format!("parse batch file {}", path.display()))?;
+    let text = std::fs::read_to_string(path).map_err(|err| {
+        CliError::new(ErrorKind::Io, format!("read batch file {}", path.display())).caused_by(err)
+    })?;
+    let parsed: BatchFile = serde_json::from_str(&text).map_err(|err| {
+        CliError::new(ErrorKind::InvalidBatch, format!("parse batch file {}", path.display()))
+            .caused_by(err)
+    })?;
 
     let mut rules = Vec::with_capacity(parsed.rewrites.len());
     for (index, rule) in parsed.rewrites.into_iter().enumerate() {
         let pairs: Vec<(String, String)> = rule.rename.into_iter().collect();
-        let map = RenameMap::new(pairs)
-            .map_err(|e| anyhow!("rule {} of {}: {e}", index + 1, path.display()))?;
+        let map = RenameMap::new(pairs).map_err(|err| {
+            CliError::new(err.kind(), format!("rule {} of {}: {err}", index + 1, path.display()))
+        })?;
         rules.push(BatchRule { paths: rule.paths, map });
     }
     Batch::new(rules).map_err(anyhow::Error::from)
@@ -790,7 +796,7 @@ fn load_batch(path: &std::path::Path) -> Result<Batch> {
 
 fn run_batch(cli: &Cli) -> Result<u8> {
     let Some(file) = cli.batch.as_deref() else {
-        return Err(anyhow!("--batch requires a file"));
+        return Err(missing_argument("--batch requires a file").into());
     };
     let batch = load_batch(file)?;
 

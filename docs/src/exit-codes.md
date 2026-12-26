@@ -4,13 +4,13 @@
 |-----:|-------------------------------------------------------------------------|
 | `0`  | Success, or "no changes needed"                                         |
 | `1`  | `--check` set and at least one file would change                        |
-| `2`  | Match-count guard violated (`--at-least` / `--at-most`)                  |
+| `2`  | Match-count guard violated (`--at-least` / `--at-most`), or a flag that is unknown, incomplete or in conflict with another |
 | `3`  | Internal error (regex / glob parse, unknown group in the replacement, I/O, non-convergent pattern, syntax regression, script error, structural query error, workspace lock held, …) |
 
 Agents can branch on these without parsing stdout. Combined with `--json`,
-exit-code 2 always pairs with `kind: "error"` + `error: "too_few_matches"`
-or `"too_many_matches"`, and exit-code 3 with one of the remaining
-`error` discriminants.
+exit-code 2 always pairs with `kind: "error"` + `error: "too_few_matches"`,
+`"too_many_matches"` or `"invalid_arguments"`, and exit-code 3 with any
+`error` but the first two.
 
 ## Examples
 

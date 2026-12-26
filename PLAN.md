@@ -218,7 +218,8 @@ Exit codes:
 
 - `0` — success (apply mode) or "no changes needed" (check mode).
 - `1` — at least one file would change but `--check` was set.
-- `2` — match-count guard violated (no matches when `--at-least 1`, etc).
+- `2`: match-count guard violated (no matches when `--at-least 1`, etc), or
+  wrong flags.
 - `3` — internal error (parse, I/O, atomic rollback).
 
 ### 7.1 JSON output schema
@@ -278,6 +279,8 @@ the count it owns.
          | "non_convergent_script"
          | "plan_digest_mismatch"
          | "malformed_plan_digest"
+         | "invalid_arguments"
+         | "invalid_batch"
          | "invalid_rename_map"
          | "rename_map_diverges"
          | "too_many_files"
@@ -307,8 +310,8 @@ for the non-error variants and appear in that order; the mode-specific
 count (`files_changed` / `files_written` / `files_would_change`) follows.
 
 `error` carries the process exit code so the agent can act without
-re-reading `$?`. `too_few_matches` and `too_many_matches` map to exit 2;
-the rest map to exit 3.
+re-reading `$?`. `too_few_matches` and `too_many_matches` map to exit 2, and
+so does `invalid_arguments` from the argument parser; the rest map to exit 3.
 
 ## 8. Architecture sketch
 

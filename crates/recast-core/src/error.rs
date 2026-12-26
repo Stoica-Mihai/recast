@@ -132,6 +132,8 @@ pub enum Error {
 
 /// Machine-readable tag for an [`Error`] variant. Stable across releases;
 /// every variant in [`Error`] has exactly one [`ErrorKind`] counterpart.
+/// `InvalidArguments` has no variant: a front end reports it for a call it
+/// refuses before the engine runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -164,6 +166,7 @@ pub enum ErrorKind {
     Locked,
     InvalidThreads,
     ThreadPool,
+    InvalidArguments,
 }
 
 /// A knob that could clear an [`Error`], named by what it *is* rather

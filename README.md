@@ -339,7 +339,7 @@ field-name / shape change is a visible PR diff.
 |-----:|---------|
 | `0`  | Success, or "no changes needed" |
 | `1`  | `--check` set and at least one file would change |
-| `2`  | Match-count guard violated (`--at-least` / `--at-most`) |
+| `2`  | Match-count guard violated (`--at-least` / `--at-most`), or wrong flags |
 | `3`  | Internal error (regex parse, I/O, non-convergent pattern, script error, …) |
 
 ## Cargo features

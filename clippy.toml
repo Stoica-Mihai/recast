@@ -1,0 +1,6 @@
+# An untyped error has no `error` type for --json to report.
+disallowed-macros = [
+    { path = "anyhow::anyhow", reason = "return a CliError, so that --json can name the error" },
+    { path = "anyhow::bail", reason = "return a CliError, so that --json can name the error" },
+    { path = "anyhow::ensure", reason = "return a CliError, so that --json can name the error" },
+]

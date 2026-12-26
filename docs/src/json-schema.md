@@ -126,6 +126,8 @@ Diffs are included in file order. When they pass the limit:
     | "non_convergent_script"
     | "plan_digest_mismatch"
     | "malformed_plan_digest"
+    | "invalid_arguments"
+    | "invalid_batch"
     | "invalid_rename_map"
     | "rename_map_diverges"
     | "too_many_files"
@@ -156,6 +158,12 @@ Diffs are included in file order. When they pass the limit:
 
 The `exit_code` field mirrors the process exit code so agents can branch
 on `kind: "error"` without re-reading `$?`.
+
+Every error of a `--json` run is printed this way, also one that comes
+before the scan, such as an unreadable batch file or an unknown flag. A
+call that recast refuses for its flags is `invalid_arguments`. It exits
+with 2 when the argument parser finds the mistake, and with 3 when recast
+finds it afterwards.
 
 `remedies` lists the knobs that could clear this error, most useful
 first, and is empty when the fix is to change the pattern or the tree

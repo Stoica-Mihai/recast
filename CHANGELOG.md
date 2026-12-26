@@ -84,6 +84,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Fixed
 
+- **Every error of a `--json` run is one JSON line on stdout.** A failed
+  write, a missing or broken script, a malformed `--rename`, an unknown
+  language, a `--threads 0` and any wrong flag printed plain text on stderr
+  and left stdout empty. Exit codes are unchanged. A refused flag is the
+  `invalid_arguments` error.
+
 - **`--literal` keeps dollar signs in the replacement.** The replacement
   was still read as a template, so `$100` or `${panel.id}-icon` lost text
   and the run exited 0. It is now written exactly as given, through the

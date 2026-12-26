@@ -4,8 +4,10 @@
 mod support;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use predicates::str::contains;
 use serde_json::{Value, json};
 
 use support::{fixture, recast};
@@ -136,6 +138,83 @@ fn the_default_limit_holds_for_one_large_file_and_for_many_files() {
             }
         }
     }
+}
+
+/// An apply into a read-only folder failed with nothing on stdout, and so did
+/// any error that did not come from building the plan.
+#[test]
+fn every_error_is_one_json_line_with_json_and_plain_text_without() {
+    let dir = fixture(&[
+        ("a.txt", "Foo\n"),
+        ("locked/a.txt", "Foo\n"),
+        ("bad.json", "not json"),
+        ("ok.json", r#"{"rewrites":[{"paths":["a.txt"],"rename":{"Foo":"B"}}]}"#),
+        ("no_rules.json", r#"{"rewrites":[]}"#),
+        ("no_name.json", r#"{"rewrites":[{"paths":["a.txt"],"rename":{"":"B"}}]}"#),
+        ("grows.json", r#"{"rewrites":[{"paths":["a.txt"],"rename":{"Foo":"Foo B"}}]}"#),
+        ("bad.rhai", "let x = ;"),
+    ]);
+    let locked = dir.path().join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let cases: [(&[&str], &str, i32, &str); 24] = [
+        // The four of the report: batch file, read-only folder, script, rename.
+        (&["--batch", "bad.json"], "invalid_batch", 3, "parse batch file bad.json: expected"),
+        (&["--apply", "Foo", "Bar", "locked"], "io", 3, "Permission denied"),
+        (&["--script", "none.rhai", "Foo", "x", "a.txt"], "io", 3, "i/o error at none.rhai"),
+        (&["--rename", "Foo", "a.txt"], "invalid_rename_map", 3, "OLD=NEW, got `Foo`"),
+        // Every other way out of the program.
+        (&["--batch", "none.json"], "io", 3, "read batch file none.json: No such file"),
+        (&["--batch", "no_rules.json"], "invalid_batch", 3, "no rewrite rules"),
+        (&["--batch", "no_name.json"], "invalid_rename_map", 3, "rule 1 of no_name.json: "),
+        (&["--batch", "grows.json"], "rename_map_diverges", 3, "rule 1 of grows.json: "),
+        (&["--batch", "ok.json", "--threads", "0"], "invalid_threads", 3, "at least 1"),
+        (&["--script", "bad.rhai", "Foo", "x", "a.txt"], "script_parse", 3, "Unexpected ';'"),
+        (&["--rename", "Foo=B", "--threads", "0"], "invalid_threads", 3, "at least 1"),
+        (&["--threads", "0", "Foo", "Bar"], "invalid_threads", 3, "at least 1"),
+        (&["--threads", "0", "--search", "Foo"], "invalid_threads", 3, "at least 1"),
+        (&["--lang", "nope", "--query", "(x)", "t", "t"], "unknown_language", 3, "`nope`"),
+        (&["--lang", "rust", "--ast", "fn (", "t", "t"], "structural_query", 3, "`fn (`"),
+        (&["--lang", "nope", "--query", "(x)", "--search"], "unknown_language", 3, "`nope`"),
+        (&["--search"], "invalid_arguments", 3, "PATTERN is required"),
+        (&["--recover", "missing"], "walk", 3, "walk failed: missing"),
+        (&["Foo", "Bar", "missing"], "walk", 3, "walk failed: missing"),
+        (&["--at-least", "9", "Foo", "Bar"], "too_few_matches", 2, "required at least 9"),
+        // The argument parser stops before the program starts.
+        (&["Foo"], "invalid_arguments", 2, "<REPLACEMENT>"),
+        (&["--at-leas", "1", "Foo", "Bar"], "invalid_arguments", 2, "'--at-least'"),
+        (&["--at-least", "x", "Foo", "Bar"], "invalid_arguments", 2, "invalid value 'x'"),
+        (&["--check", "--apply", "Foo", "Bar"], "invalid_arguments", 2, "cannot be used"),
+    ];
+    for (args, error, exit_code, message) in cases {
+        let json = recast().current_dir(dir.path()).arg("--json").args(args).assert();
+        let json = json.code(exit_code).stderr("");
+        let report = one_line(&json.get_output().stdout);
+        assert_eq!(report["kind"], "error", "{args:?}: {report}");
+        assert_eq!(report["error"], error, "{args:?}: {report}");
+        assert_eq!(report["exit_code"], exit_code, "{args:?}: {report}");
+        assert!(report["remedies"].is_array(), "{args:?}: {report}");
+        let shown = report["message"].as_str().unwrap();
+        assert!(shown.contains(message), "{args:?}: {shown}");
+        assert!(!shown.contains("Usage:"), "{args:?}: {shown}");
+
+        let plain = recast().current_dir(dir.path()).args(args).assert();
+        let plain = plain.code(exit_code).stdout("");
+        assert!(!plain.get_output().stderr.is_empty(), "{args:?} said nothing");
+    }
+
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(fs::read_to_string(locked.join("a.txt")).unwrap(), "Foo\n");
+}
+
+#[test]
+fn help_stays_plain_text_with_json() {
+    recast().args(["--json", "--help"]).assert().success().stdout(contains("Usage: recast"));
+}
+
+#[test]
+fn a_json_word_that_is_not_the_flag_leaves_errors_on_stderr() {
+    recast().args(["--nope", "--", "--json"]).assert().code(2).stdout("");
 }
 
 #[test]
