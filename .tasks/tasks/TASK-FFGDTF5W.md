@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-FFGDTF5W
 story: STORY-TRZS02RT
 sprint: null
-status: review
+status: done
 priority: P3
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "NMMAZH56E7ME"
+revision: "YJ743JFPXK7T"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T20:55:33Z"
-fingerprint: "sha256:358d13633ecd818caf930b025c2ba6f6df2820df63214f27d842cc259e48f0bd"
+updated: "2026-12-26T20:56:00Z"
+fingerprint: "sha256:e3defd954f8fb6c0b27f453374f102e4b5c996fe77eba293c2593d9dea16898d"
 ---
 
 # Silence lints with expect and a reason
@@ -41,6 +41,7 @@ Commit 4631494. No allow attribute is left: 20 of 21 are an expect with a reason
 
 ## History
 
+- YJ743JFPXK7T 2026-12-26T20:56:00Z claude: Moved review -> done: Accepted: read the whole change, tried structural mode and the MCP errors on a release build, and the recorded full check passed on the last code commit
 - NMMAZH56E7ME 2026-12-26T20:55:33Z recast-build: Moved in_progress -> review
 - N26RTTBZ6V1W 2026-12-26T20:55:33Z recast-build: Checked AC-1
 - BWS3CCBKM9TX 2026-12-26T20:55:33Z recast-build: Moved todo -> in_progress

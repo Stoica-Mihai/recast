@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-MY4Y1HVM
 story: STORY-DJEMH89J
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "QCYYWFGB2QA0"
+revision: "EBR5CAA5YHA5"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T20:55:30Z"
-fingerprint: "sha256:d1c106f553ba9bab9c5de375b5b04e1cb0bb6a54d7e891351c01bc55847d52ce"
+updated: "2026-12-26T20:56:00Z"
+fingerprint: "sha256:703dbd8c019300f0cd1f28ad26fff2ceaea6c608c3710d76e3fd327ed9fd86bc"
 ---
 
 # Check growth and file type in structural mode
@@ -51,6 +51,7 @@ Commit 66e25d3. core_messages_never_name_a_front_end_flag now takes the real err
 
 ## History
 
+- EBR5CAA5YHA5 2026-12-26T20:56:00Z claude: Moved review -> done: Accepted: read the whole change, tried structural mode and the MCP errors on a release build, and the recorded full check passed on the last code commit
 - QCYYWFGB2QA0 2026-12-26T20:55:30Z recast-build: Moved in_progress -> review
 - RE6QMEZPGXTG 2026-12-26T20:55:30Z recast-build: Checked AC-3
 - YSF857X8A3HE 2026-12-26T20:55:29Z recast-build: Checked AC-2

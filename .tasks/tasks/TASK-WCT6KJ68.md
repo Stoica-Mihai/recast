@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-WCT6KJ68
 story: STORY-TRZS02RT
 sprint: null
-status: review
+status: done
 priority: P3
 assignee: recast-build
 blocked_by: [TASK-5REN2DVQ]
 tags: []
 waiting_on: null
 commits: []
-revision: "H1JT6K0158FV"
+revision: "N4CRY55EK1TR"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T20:55:33Z"
-fingerprint: "sha256:94405aa904496e5156b248006d1c24f2dea448958265bdd8c08038cb6270a46b"
+updated: "2026-12-26T20:56:00Z"
+fingerprint: "sha256:d8b9193201f065b711f1d922280b104e7897f12a4092bdc9606980e030dab08d"
 ---
 
 # Keep code to ASCII
@@ -41,6 +41,7 @@ Commit b604108. just text, a step of just check and a job in CI, runs scripts/te
 
 ## History
 
+- N4CRY55EK1TR 2026-12-26T20:56:00Z claude: Moved review -> done: Accepted: read the whole change, tried structural mode and the MCP errors on a release build, and the recorded full check passed on the last code commit
 - H1JT6K0158FV 2026-12-26T20:55:33Z recast-build: Moved in_progress -> review
 - 0Q5C6PF60XX5 2026-12-26T20:55:33Z recast-build: Checked AC-1
 - ECTDQYRQKK3Z 2026-12-26T20:55:33Z recast-build: Moved todo -> in_progress

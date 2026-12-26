@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-9DVN9RQJ
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "E8PGXWH4VV53"
+revision: "AGYEG9069ZY9"
 created: "2026-12-26T20:37:24Z"
-updated: "2026-12-26T20:55:29Z"
-fingerprint: "sha256:a010bc1142f21a5acfd7480369dac3c1b7b433b3f757d820b97c5c0fe88a9a0a"
+updated: "2026-12-26T20:56:00Z"
+fingerprint: "sha256:2d25dc688af49d37a9730b766a0093f4769b5324144d10440a29508c91009524"
 ---
 
 # Show an agent the type of an error
@@ -46,6 +46,7 @@ Commit 56a0364. the_instructions_name_only_what_a_message_shows_and_take_at_most
 
 ## History
 
+- AGYEG9069ZY9 2026-12-26T20:56:00Z claude: Moved review -> done: Accepted: read the whole change, tried structural mode and the MCP errors on a release build, and the recorded full check passed on the last code commit
 - E8PGXWH4VV53 2026-12-26T20:55:29Z recast-build: Moved in_progress -> review
 - 8SRC6NGPMJVE 2026-12-26T20:55:28Z recast-build: Checked AC-2
 - 9PJ6C24S1PKE 2026-12-26T20:55:28Z recast-build: Checked AC-1
