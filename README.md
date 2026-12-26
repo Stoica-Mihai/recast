@@ -35,7 +35,7 @@ humans for mechanical refactors.
    yields that same plan, so a file that changed between the two runs
    cannot join the change set unreviewed.
 
-Status: alpha (v0.2.0). All phases of [`PLAN.md`](./PLAN.md) landed.
+Status: alpha (v0.3.0). All phases of [`PLAN.md`](./PLAN.md) landed.
 
 - 📦 Install: `cargo install recast-cli` ([crates.io/recast-cli](https://crates.io/crates/recast-cli))
 - 🤖 MCP server: `cargo install recast-mcp` ([crates.io/recast-mcp](https://crates.io/crates/recast-mcp))

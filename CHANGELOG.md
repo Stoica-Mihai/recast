@@ -7,6 +7,34 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Several edits fit in one call, a report shows its diffs, and many runs that
+used to lose text or skip files without a word now stop or say so.
+
+**Update from 0.2.0 if you use `--literal`, the MCP server, or `--hidden` in a
+git repository.** There, 0.2.0 can lose text from a replacement with `$`,
+delete every match when `replacement` is missing or misspelled, and write
+inside `.git`.
+
+What can break a caller, each under "Removed" or "Changed" below:
+
+- `--recover` and `recast_recover` are gone.
+- A replacement that names an unknown group is refused, such as `$1_new`.
+- The MCP server refuses missing and unknown arguments.
+- No scan enters `.git`, `.hg`, `.jj` or `.svn`, unless you name a path inside.
+- A file with a NUL byte is skipped as binary.
+- A run that would change a file with other hard links stops, unless you pass
+  `--split-hard-links`.
+- A file that cannot be searched is skipped and reported. `--strict` stops
+  instead.
+- `--max-files` counts the files that would change, and `--max-scan` the files
+  that are read.
+- `--include-leading-attrs` leaves `//!` and `/*! */` comments alone.
+- Some values in the JSON reports changed: `outcome` can be `nothing_searched`,
+  and `at_least` is no longer among the `remedies` for zero matches.
+- The API of `recast-core` changed in several places.
+
 ### Added
 
 - **Previews and applies return the diff of each file**, with `--json` and
