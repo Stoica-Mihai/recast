@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "a failed unwrap fails the test")]
 
 use super::*;
 
@@ -21,6 +21,5 @@ fn the_text_holds_what_every_match_gets() {
     let regex = Regex::new(r"(?P<name>\w)_old").unwrap();
     let parsed = Replacement::parse("a$name$$1${1}b$", &regex).unwrap();
     assert_eq!(parsed.text(), "a$1b$");
-    assert_eq!(parsed.source(), "a$name$$1${1}b$");
     assert_eq!(Replacement::literal("a$name$$").text(), "a$name$$");
 }

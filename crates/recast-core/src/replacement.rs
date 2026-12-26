@@ -11,8 +11,8 @@ use crate::template_scan::scan_braced_name;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Replacement {
-    source: String,
-    /// `source` with every `$$` unescaped and every group reference taken out.
+    /// The replacement with every `$$` unescaped and every group reference
+    /// taken out.
     text: String,
     /// The references taken out of `text`, in order.
     references: Vec<GroupReference>,
@@ -28,7 +28,7 @@ struct GroupReference {
 impl Replacement {
     /// A replacement that is written as it stands.
     pub(crate) fn literal(source: &str) -> Self {
-        Self { source: source.to_owned(), text: source.to_owned(), references: Vec::new() }
+        Self { text: source.to_owned(), references: Vec::new() }
     }
 
     /// Parse `source` as a template over the groups of `regex`. Returns
@@ -56,12 +56,7 @@ impl Replacement {
             }
         }
         text.push_str(rest);
-        Ok(Self { source: source.to_owned(), text, references })
-    }
-
-    /// The replacement as the caller wrote it.
-    pub(crate) fn source(&self) -> &str {
-        &self.source
+        Ok(Self { text, references })
     }
 
     /// The text every match gets, whatever its groups hold.

@@ -72,11 +72,6 @@ impl CompiledPattern {
         &self.regex
     }
 
-    /// The replacement as it was passed to [`CompiledPattern::compile`].
-    pub fn replacement(&self) -> &str {
-        self.replacement.source()
-    }
-
     /// Append the replacement text for one match to `dst`: as written in
     /// literal mode, with capture references filled in otherwise.
     pub(crate) fn expand(&self, caps: &Captures<'_>, dst: &mut String) {
