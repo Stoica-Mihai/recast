@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-F9N16KQE
 story: STORY-5P1FX6K7
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "5CBGXYR7HSM1"
+revision: "4ZXJ7EZSVWDR"
 created: "2026-12-26T18:53:49Z"
-updated: "2026-12-26T18:59:10Z"
-fingerprint: "sha256:f78b6183a5efdef8c760c3202bbfbc99867d59054837bab0ff9e90adcac97c86"
+updated: "2026-12-26T19:00:53Z"
+fingerprint: "sha256:2ad4eaaa4f9c956ec2ba5cd8875c45c99e04e19d1b96a4aed46afa2ce2665b54"
 ---
 
 # Refuse an MCP call with a missing or misspelled argument
@@ -51,6 +51,7 @@ Commit 11f3f63. every_call_with_arguments_that_do_not_fit_together_is_invalid_ar
 
 ## History
 
+- 4ZXJ7EZSVWDR 2026-12-26T19:00:53Z claude: Moved review -> done: Accepted: read the whole change, and nine calls to the real server over stdio were refused or run as the criteria say, with the file unchanged after each refusal
 - 5CBGXYR7HSM1 2026-12-26T18:59:10Z recast-build: Moved in_progress -> review
 - FHS1C3AZH0QP 2026-12-26T18:59:10Z recast-build: Checked AC-3
 - 9PNPY00CS278 2026-12-26T18:59:09Z recast-build: Checked AC-2
