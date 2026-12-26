@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-R4GZGNXV
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: [TASK-75R9AM0A, TASK-NJQSAN2M]
 tags: []
 waiting_on: null
 commits: []
-revision: "0853TQC1VF5V"
+revision: "D7DHY6Z3A0A2"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T18:30:46Z"
-fingerprint: "sha256:ef89044ba3067d0304ff4b95510653879664d267d36289ce675214b13a555ebd"
+updated: "2026-12-26T18:31:51Z"
+fingerprint: "sha256:407669c39ed2bf3e60d94f7e627efed6517af27aba789f431e24fd09de30393f"
 ---
 
 # Support lookahead and lookbehind
@@ -58,6 +58,7 @@ Commit 6c96c93. only_a_pattern_with_lookaround_leaves_the_regex_crate failed whe
 
 ## History
 
+- D7DHY6Z3A0A2 2026-12-26T18:31:51Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence. Tried with the release build of bec01ed: rewrite, second run, search, a named group and a costly pattern, and ordinary patterns took about the same time as before.
 - 0853TQC1VF5V 2026-12-26T18:30:46Z recast-build: Moved in_progress -> review
 - VFG6N9K7BQKA 2026-12-26T18:30:46Z recast-build: Checked AC-4
 - N6Q93T67DNGK 2026-12-26T18:30:46Z recast-build: Checked AC-3
