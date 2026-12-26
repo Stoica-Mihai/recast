@@ -131,6 +131,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `recast --rename Foo=Bar a b .` scanned only `a` and `b`. `--search` and
   `--recover` did the same.
 
+- **The MCP server gives its own name and version.** It introduced itself to
+  clients as `rmcp`, with the version of that library.
+
 ### Changed
 
 - **Breaking: a replacement that names a group the pattern does not have

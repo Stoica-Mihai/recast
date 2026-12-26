@@ -64,7 +64,11 @@ impl Server {
                 "clientInfo": {"name": "stdio-test", "version": "0"}
             }),
         );
-        assert!(init.get("result").is_some(), "initialize failed: {init}");
+        let result = init.get("result").unwrap_or_else(|| panic!("initialize failed: {init}"));
+        let expected = json!({"name": "recast-mcp", "version": env!("CARGO_PKG_VERSION")});
+        assert_eq!(result["serverInfo"], expected, "{init}");
+        let instructions = result["instructions"].as_str().unwrap_or_default();
+        assert!(instructions.contains("recast_preview"), "no instructions: {init}");
         server.notify("notifications/initialized", json!({}));
         server
     }

@@ -454,7 +454,8 @@ impl RecastServer {
 impl ServerHandler for RecastServer {
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::from_build_env())
+            // `from_build_env` is compiled in rmcp, so it names rmcp 1.7.0.
+            .with_server_info(Implementation::new("recast-mcp", env!("CARGO_PKG_VERSION")))
             .with_protocol_version(ProtocolVersion::V_2025_03_26)
             .with_instructions(
                 "Safe, rollback-capable, multi-file rewrites. Read this in full — the tool \
