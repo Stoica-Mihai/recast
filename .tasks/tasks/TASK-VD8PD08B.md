@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-VD8PD08B
 story: STORY-ATQG10EF
 sprint: null
-status: in_progress
+status: review
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "876MSM6D6DTG"
+revision: "PHSF2T67Z8ER"
 created: "2026-12-26T18:01:37Z"
-updated: "2026-12-26T18:03:53Z"
-fingerprint: "sha256:175c836ca438d8e9749b25af57a874708b991442adfb95d7dee80fcdc389700c"
+updated: "2026-12-26T18:12:51Z"
+fingerprint: "sha256:a7d5d6314ee9726bdf5c9230fa708aed2693115bb1cf42d1209236ec8fb887b7"
 ---
 
 # Remove --recover
@@ -29,8 +29,16 @@ The owner decided on 2026-12-26: recovery goes, in the CLI, the MCP server and t
 
 ## Acceptance criteria
 
-- [ ] AC-1: --recover, recast_recover and recover_sweep are gone from the code, the help, the docs and the MCP instructions, and the changelog marks it as breaking.
-- [ ] AC-2: safety.md says in a few lines what a killed apply leaves and how to put a file back by hand. The messages that pointed to recovery say that instead.
+- [x] AC-1: --recover, recast_recover and recover_sweep are gone from the code, the help, the docs and the MCP instructions, and the changelog marks it as breaking.
+  - Evidence: recast-build 2026-12-26T18:12:50Z
+<!-- task:evidence:start -->
+Commit bd12024. Removed: the flag, the tool, recover_sweep, RecoverySummary, Remedy::Recover and their tests. The changelog has it under Removed as breaking. Seen failing before the change: every_error_is_one_json_line_with_json_and_plain_text_without (--recover is an unexpected argument, exit 2) and handshake_succeeds_and_every_tool_is_advertised (six tools). A search of the crates, docs/src, README and PLAN for recover finds only that test and one comment about agents. just check on 880aef1, clean tree: exit 0, 3005 passed and 0 failed over all its test runs.
+<!-- task:evidence:end -->
+- [x] AC-2: safety.md says in a few lines what a killed apply leaves and how to put a file back by hand. The messages that pointed to recovery say that instead.
+  - Evidence: recast-build 2026-12-26T18:12:50Z
+<!-- task:evidence:start -->
+Commit bd12024, safety.md section 5. apply_leftover has no remedy and says for a backup: to put the original back, move it to a.txt; for a temp file: it can be deleted once no apply is running. Seen failing before the change: a_leftover_that_is_named_is_refused_and_says_what_to_do_with_it, a_name_that_only_looks_like_a_leftover_is_an_ordinary_file, every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply. The find command on the page was run on a folder with a backup and a temp file and named both. Not run: an apply that is really killed. just check on 880aef1, clean tree: exit 0, 3005 passed and 0 failed over all its test runs.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -38,5 +46,8 @@ The owner decided on 2026-12-26: recovery goes, in the CLI, the MCP server and t
 
 ## History
 
+- PHSF2T67Z8ER 2026-12-26T18:12:51Z recast-build: Moved in_progress -> review
+- 9A5H31MMD793 2026-12-26T18:12:50Z recast-build: Checked AC-2
+- R6T5CV7FFZ3D 2026-12-26T18:12:50Z recast-build: Checked AC-1
 - 876MSM6D6DTG 2026-12-26T18:03:53Z recast-build: Moved todo -> in_progress
 - N326TNSNP2SX 2026-12-26T18:01:37Z claude: Created

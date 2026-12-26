@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-7E7XTEYB
 story: STORY-DJEMH89J
 sprint: null
-status: in_progress
+status: review
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "17S4NXYTX2FY"
+revision: "XTRZZFB2AB7E"
 created: "2026-12-26T15:50:14Z"
-updated: "2026-12-26T18:07:17Z"
-fingerprint: "sha256:e2f30f19283a0505d3c9d13619ece51c88610a40de3dd95f25e3dd732a12aba9"
+updated: "2026-12-26T18:12:51Z"
+fingerprint: "sha256:80d288b61f2da6511f73b5a5ee1090d9568f73dc842d0e002d5c5f1d589e99c1"
 ---
 
 # Keep doc comments that a blank line sets apart
@@ -29,8 +29,16 @@ fingerprint: "sha256:e2f30f19283a0505d3c9d13619ece51c88610a40de3dd95f25e3dd732a1
 
 ## Acceptance criteria
 
-- [ ] AC-1: A ///, //!, /** */ or attribute before a blank line stays, with one blank line and with two, and with CR LF line ends. The same without a blank line goes with the item, apart from //! and /*! */, which always stay.
-- [ ] AC-2: structural-mode.md, the help and the MCP description say what is taken, and the changelog names the lost text.
+- [x] AC-1: A ///, //!, /** */ or attribute before a blank line stays, with one blank line and with two, and with CR LF line ends. The same without a blank line goes with the item, apart from //! and /*! */, which always stay.
+  - Evidence: recast-build 2026-12-26T18:12:51Z
+<!-- task:evidence:start -->
+Commit 91b8e76. a_doc_comment_or_an_attribute_goes_with_the_item_unless_a_blank_line_is_between: ///, /** */ on one line and on three, and an attribute, with none, one and two blank lines, empty or with spaces, with LF and CR LF. a_comment_that_is_no_doc_comment_of_the_item_stays: //!, /*! */, //, /* */, //// and /***. Both failed with the old behaviour put back and pass with the fix. e3418b2 raises the version in the digest, so an approval from an older build is refused. just check on 880aef1, clean tree: exit 0, 3005 passed and 0 failed over all its test runs.
+<!-- task:evidence:end -->
+- [x] AC-2: structural-mode.md, the help and the MCP description say what is taken, and the changelog names the lost text.
+  - Evidence: recast-build 2026-12-26T18:12:51Z
+<!-- task:evidence:start -->
+Commit 91b8e76: structural-mode.md, cli-reference.md, the help of --include-leading-attrs, the description of recast_structural and its argument. The changelog names the lost comments under Fixed, and //! and /*! */ as breaking under Changed. just check on 880aef1, clean tree: exit 0, 3005 passed and 0 failed over all its test runs.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -41,6 +49,9 @@ fingerprint: "sha256:e2f30f19283a0505d3c9d13619ece51c88610a40de3dd95f25e3dd732a1
 
 ## History
 
+- XTRZZFB2AB7E 2026-12-26T18:12:51Z recast-build: Moved in_progress -> review
+- V8J5D6MQVEQX 2026-12-26T18:12:51Z recast-build: Checked AC-2
+- TX3QKRY24QMS 2026-12-26T18:12:51Z recast-build: Checked AC-1
 - 17S4NXYTX2FY 2026-12-26T18:07:17Z recast-build: Moved todo -> in_progress
 - DA2C0QHXG7AH 2026-12-26T16:34:09Z claude: Added note
 - EPGY88NVZZ9V 2026-12-26T15:50:28Z claude: Added note
