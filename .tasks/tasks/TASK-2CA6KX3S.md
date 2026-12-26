@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2CA6KX3S
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "AZTTGQQ5DEQR"
+revision: "MW83HQGJBTA8"
 created: "2026-12-26T15:37:33Z"
-updated: "2026-12-26T18:12:52Z"
-fingerprint: "sha256:5c1629ff5d4bc29d15f96951056b6a9208cf311e5f148181ef81841a1d7db573"
+updated: "2026-12-26T18:13:50Z"
+fingerprint: "sha256:08768a73dc06bedcae43d15cb45f4832e7037b21b3d5de3e6ea0d869deaa1307"
 ---
 
 # Say so when a named file is skipped as binary
@@ -46,6 +46,7 @@ Commit bd7390e. a_binary_file_that_is_itself_a_path_is_told_apart_in_the_json: l
 
 ## History
 
+- MW83HQGJBTA8 2026-12-26T18:13:50Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, and the release build was tried once on each.
 - AZTTGQQ5DEQR 2026-12-26T18:12:52Z recast-build: Moved in_progress -> review
 - YYJCV5TX7TFJ 2026-12-26T18:12:52Z recast-build: Checked AC-2
 - BDQ8ZQSJ94NZ 2026-12-26T18:12:52Z recast-build: Checked AC-1

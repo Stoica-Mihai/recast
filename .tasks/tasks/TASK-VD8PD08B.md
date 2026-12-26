@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-VD8PD08B
 story: STORY-ATQG10EF
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "PHSF2T67Z8ER"
+revision: "8V2HXV3FGQ4Y"
 created: "2026-12-26T18:01:37Z"
-updated: "2026-12-26T18:12:51Z"
-fingerprint: "sha256:a7d5d6314ee9726bdf5c9230fa708aed2693115bb1cf42d1209236ec8fb887b7"
+updated: "2026-12-26T18:13:50Z"
+fingerprint: "sha256:8423a454e533a44d417d080b4ac42f044198175820241f9c5f77043e24658c7f"
 ---
 
 # Remove --recover
@@ -46,6 +46,7 @@ Commit bd12024, safety.md section 5. apply_leftover has no remedy and says for a
 
 ## History
 
+- 8V2HXV3FGQ4Y 2026-12-26T18:13:50Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, and the release build was tried once on each.
 - PHSF2T67Z8ER 2026-12-26T18:12:51Z recast-build: Moved in_progress -> review
 - 9A5H31MMD793 2026-12-26T18:12:50Z recast-build: Checked AC-2
 - R6T5CV7FFZ3D 2026-12-26T18:12:50Z recast-build: Checked AC-1

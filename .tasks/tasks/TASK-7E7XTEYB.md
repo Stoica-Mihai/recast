@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-7E7XTEYB
 story: STORY-DJEMH89J
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "XTRZZFB2AB7E"
+revision: "SS08VG8WHXE8"
 created: "2026-12-26T15:50:14Z"
-updated: "2026-12-26T18:12:51Z"
-fingerprint: "sha256:80d288b61f2da6511f73b5a5ee1090d9568f73dc842d0e002d5c5f1d589e99c1"
+updated: "2026-12-26T18:13:50Z"
+fingerprint: "sha256:34d5d19c3f59c30d132c586e5374abcbf6074ac0ec35f25596baa94b40f412cf"
 ---
 
 # Keep doc comments that a blank line sets apart
@@ -49,6 +49,7 @@ Commit 91b8e76: structural-mode.md, cli-reference.md, the help of --include-lead
 
 ## History
 
+- SS08VG8WHXE8 2026-12-26T18:13:50Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, and the release build was tried once on each.
 - XTRZZFB2AB7E 2026-12-26T18:12:51Z recast-build: Moved in_progress -> review
 - V8J5D6MQVEQX 2026-12-26T18:12:51Z recast-build: Checked AC-2
 - TX3QKRY24QMS 2026-12-26T18:12:51Z recast-build: Checked AC-1
