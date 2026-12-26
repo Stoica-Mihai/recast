@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-JHXQQFS3
 story: STORY-YMT98SAZ
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "Z5YCJ8N9NYZV"
+revision: "XCJKKS7NQV2P"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T12:17:03Z"
-fingerprint: "sha256:103c2db2d80255107f52384884cc912bc6f51fe01f225a2d094e80237427c017"
+updated: "2026-12-26T12:21:54Z"
+fingerprint: "sha256:fdd3e0f416f94544c3a2e8c98f453e5114dd6417bb9e6502f5d9ff16aaca26a6"
 ---
 
 # Return the diff from previews and applies
@@ -52,9 +52,12 @@ recast_preview promises unified diffs but returns only paths and match counts, a
 - 2026-12-26T11:18:19Z claude: A preview of 1000 changed files was 10 MB of text, so the size limit matters. The diff is computed today and dropped at json.rs:115.
 - 2026-12-26T12:17:01Z recast-build: Preview and apply of 1000 files, median of 60 alternating runs on a busy machine, before and after. 2 changed lines in each file: apply 30.6 and 33.2 ms, apply --json 31.2 and 35.8 ms, --json preview 13.1 and 17.2 ms, check 14.3 and 17.6 ms, text preview 11.7 and 15.6 ms. All 200 lines changed: apply 86.2 and 54.9 ms, apply --json 53.4 and 33.4 ms, --json preview 54.4 and 26.4 ms, check 45.6 and 21.4 ms, text preview 50.7 and 66.9 ms. The added time on light runs is memory: the original text is kept, about 8 MiB here. One file with 40000 changed lines: check 10.6 s and 7 ms, apply 11.9 s and 7 ms, apply --json 9.4 and 6.6 s.
 - 2026-12-26T12:17:02Z recast-build: `just check` on 3ef762b, the last commit of the group: exit 0, 407 tests passed, 0 failed. Mutation testing of json.rs and failure.rs with all tests: 46 mutants, 34 caught, 12 unviable, 0 missed. Not checked: macOS.
+- 2026-12-26T12:21:53Z claude: Reviewed at 3ef762b in a separate checkout. just check exits 0, 407 tests. Mutation run over json.rs and failure.rs repeated: 46 mutants, 34 caught, 12 unviable, 0 missed. By hand: recast_apply over stdio returns each file with its diff, a file without a final newline and a file that ends up empty are right, and the text preview is the same as in the installed build. --json preview of 1000 small files: 13 ms at the median against 9. One file with 20000 changed lines: 1.8 s against 2.6.
 
 ## History
 
+- XCJKKS7NQV2P 2026-12-26T12:21:54Z claude: Moved review -> done: Accepted: every criterion holds, checked by hand on the release build
+- S1KASPC49J28 2026-12-26T12:21:53Z claude: Added note
 - Z5YCJ8N9NYZV 2026-12-26T12:17:03Z recast-build: Moved in_progress -> review
 - MZQVQ2D4XWA6 2026-12-26T12:17:02Z recast-build: Added note
 - 5JXNJ1GYS3Z3 2026-12-26T12:17:01Z recast-build: Added note

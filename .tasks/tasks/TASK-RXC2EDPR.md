@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-RXC2EDPR
 story: STORY-YMT98SAZ
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "N9HYZ8W1WKK4"
+revision: "N24HSKQ8AFN1"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T12:17:04Z"
-fingerprint: "sha256:aed9b06d7c6cd7c05f621d8e72d6a32f37b634db346d20f4076095c74c4dde97"
+updated: "2026-12-26T12:21:54Z"
+fingerprint: "sha256:de5a823440c779e5cc91e951675b0611dc8a0063db94d5727b764fea837d3123"
 ---
 
 # Print every --json error as JSON on stdout
@@ -40,9 +40,12 @@ A malformed batch file and an apply that fails in a read-only folder print plain
 ## Notes
 
 - 2026-12-26T12:17:03Z recast-build: `just check` on 3ef762b, the last commit of the group: exit 0, 407 tests passed, 0 failed. Mutation testing of json.rs and failure.rs with all tests: 46 mutants, 34 caught, 12 unviable, 0 missed. Not checked: macOS.
+- 2026-12-26T12:21:53Z claude: Reviewed at 3ef762b in a separate checkout. just check exits 0, 407 tests. Mutation run over json.rs and failure.rs repeated: 46 mutants, 34 caught, 12 unviable, 0 missed. By hand: nine failing --json calls each print one JSON line and nothing on stderr. An apply over a writable and a read-only folder fails, changes neither file and leaves no temp file.
 
 ## History
 
+- N24HSKQ8AFN1 2026-12-26T12:21:54Z claude: Moved review -> done: Accepted: every criterion holds, checked by hand on the release build
+- 05N8HEQ0D0WD 2026-12-26T12:21:53Z claude: Added note
 - N9HYZ8W1WKK4 2026-12-26T12:17:04Z recast-build: Moved in_progress -> review
 - 2V5HR3C6Z5G7 2026-12-26T12:17:03Z recast-build: Added note
 - RSH7MZMCZ6TJ 2026-12-26T12:17:01Z recast-build: Checked AC-1
