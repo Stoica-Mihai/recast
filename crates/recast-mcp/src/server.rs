@@ -82,25 +82,26 @@ impl RecastServer {
                        and the change is simple text. The escape-encoding round-trip and \
                        preview-then-apply two-step costs more than 4 `Edit` calls would.\n\
                        \n\
-                       FOOTGUN — `replacement` is NOT escape-decoded. `\\n` in the JSON \
-                       value becomes literal backslash-n on disk, NOT a newline. To insert a \
-                       newline, put a real LF in the JSON string value (multiline JSON \
-                       string), not the `\\n` escape. Same for `\\t`. Backreferences `$1` / \
-                       `${name}` ARE interpolated.\n\
+                       ESCAPES: write `replacement` as an ordinary JSON string. `\\n` in it is \
+                       a newline and `\\t` a tab; `\\\\n` is a backslash and an n. `$1` and \
+                       `${name}` stand for groups, unless `literal` is set.\n\
                        \n\
                        EXAMPLES:\n\
                        Rename `OldName` → `NewName` across src/ (literal):\n\
                        \x20  { \"pattern\":\"OldName\", \"replacement\":\"NewName\",\n\
                        \x20    \"paths\":[\"src/\"], \"literal\":true }\n\
                        \n\
-                       Insert `, slot` as a second arg of `pane_title(...)` everywhere:\n\
-                       \x20  { \"pattern\":\"pane_title\\\\(([^)]+)\\\\)\",\n\
+                       Add `slot` to every `pane_title(x)` with one simple argument. A pattern \
+                       that also matched `pane_title(x, slot)` would be refused, because a second \
+                       run would add it again:\n\
+                       \x20  { \"pattern\":\"pane_title\\\\(([^(),]+)\\\\)\",\n\
                        \x20    \"replacement\":\"pane_title($1, slot)\" }\n\
                        \n\
-                       Bump every version triplet via Rhai callback:\n\
-                       \x20  { \"pattern\":\"\\\\d+\\\\.\\\\d+\\\\.\\\\d+\",\n\
-                       \x20    \"script_source\":\"let v = whole.split('.'); v[2] = (parse_int(v[2])+1).to_string(); v.reduce(|a,b| a+\\\".\\\"+b)\",\n\
-                       \x20    \"replacement\":\"\" }\n\
+                       Raise the last number of every version with a Rhai script. Each run \
+                       raises it again, so the check for that has to be off:\n\
+                       \x20  { \"pattern\":\"(\\\\d+\\\\.\\\\d+\\\\.)(\\\\d+)\",\n\
+                       \x20    \"script_source\":\"captures[1] + (parse_int(captures[2]) + 1)\",\n\
+                       \x20    \"allow_non_convergent\":true }\n\
                        \n\
                        For shape-sensitive rewrites (struct literals, enum variants, fn \
                        signatures) use `recast_structural` instead — regex on AST shapes is \
@@ -135,11 +136,7 @@ impl RecastServer {
                        fits in the same number of calls and avoids the escape-encoding \
                        round-trip.\n\
                        \n\
-                       FOOTGUN — `replacement` is NOT escape-decoded. `\\n` in the JSON \
-                       value becomes literal backslash-n on disk, NOT a newline. To insert \
-                       a newline, put a real LF in the JSON string value, not the `\\n` \
-                       escape. Same for `\\t`. Backreferences `$1` / `${name}` ARE \
-                       interpolated.\n\
+                       ESCAPES: as in `recast_preview`. `\\n` in `replacement` is a newline.\n\
                        \n\
                        SAFETY (already enforced — no extra flags needed):\n\
                        - Two-phase commit: every file staged as sibling temp + fsync, then \
@@ -196,17 +193,31 @@ impl RecastServer {
                        to a tree-sitter Query. `template` is the rewrite; reference captures \
                        as `$NAME` / `${NAME}`.\n\
                        \n\
-                       EXAMPLES:\n\
-                       Rename every 0-arg fn `foo()` to `foo_v2()`:\n\
-                       \x20  { \"lang\":\"rust\", \"ast_pattern\":\"fn $NAME() {}\",\n\
-                       \x20    \"template\":\"fn ${NAME}_v2() {}\", \"apply\":true }\n\
+                       WHAT IS LOST: the template replaces the whole matched node. `fn $NAME() {}` \
+                       also matches `pub async fn f() -> T {}`, and a template without them \
+                       deletes `pub`, `async` and `-> T`. To change one part and keep the rest, \
+                       use `query` and name that part `@root`.\n\
                        \n\
-                       Add `direction: None` field to every `ClientMessage::SplitPane { ... }` \
-                       literal:\n\
+                       EXAMPLES:\n\
+                       Rename every fn without parameters from `foo` to `foo_v2`. This changes \
+                       the definitions, not the calls:\n\
                        \x20  { \"lang\":\"rust\",\n\
-                       \x20    \"ast_pattern\":\"ClientMessage::SplitPane { $$$REST }\",\n\
-                       \x20    \"template\":\"ClientMessage::SplitPane { direction: None, $REST }\",\n\
-                       \x20    \"apply\":true }\n\
+                       \x20    \"query\":\"(function_item name: (identifier) @root parameters: \
+                       (parameters) @p (#eq? @p \\\"()\\\") (#not-match? @root \\\"_v2$\\\"))\",\n\
+                       \x20    \"template\":\"${root}_v2\", \"apply\":true }\n\
+                       \n\
+                       Add `direction: None` to every `ClientMessage::SplitPane { ... }` literal \
+                       without a `direction`:\n\
+                       \x20  { \"lang\":\"rust\",\n\
+                       \x20    \"query\":\"(struct_expression name: (_) @name body: \
+                       (field_initializer_list \\\"{\\\" @root) @body \
+                       (#eq? @name \\\"ClientMessage::SplitPane\\\") \
+                       (#not-match? @body \\\"direction:\\\"))\",\n\
+                       \x20    \"template\":\"{ direction: None,\", \"apply\":true }\n\
+                       \n\
+                       Delete `fn old_test()` with its attributes and doc comments:\n\
+                       \x20  { \"lang\":\"rust\", \"ast_pattern\":\"fn old_test() { $$$BODY }\",\n\
+                       \x20    \"template\":\"\", \"include_leading_attrs\":true, \"apply\":true }\n\
                        \n\
                        DELETING ITEMS: set `include_leading_attrs:true` to also remove the \
                        `#[attr]`, `///` and `/** */` directly above the item. Without it, \
@@ -385,7 +396,7 @@ impl RecastServer {
                        `{\"pattern\": \"TokenExpiry\", \"paths\": [\"src/\"]}`\n\
                        \n\
                        Find all Rust function definitions:\n\
-                       `{\"lang\": \"rust\", \"ast_pattern\": \"fn $NAME() {}\", \
+                       `{\"lang\": \"rust\", \"ast_pattern\": \"fn $NAME($$$ARGS) { $$$BODY }\", \
                        \"paths\": [\"src/\"]}`"
     )]
     async fn recast_search(

@@ -13,6 +13,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -35,7 +36,12 @@ struct Server {
 
 impl Server {
     fn start() -> Self {
+        Self::start_in(".".as_ref())
+    }
+
+    fn start_in(dir: &std::path::Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_recast-mcp"))
+            .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -217,6 +223,161 @@ fn the_advertised_schema_matches_the_documented_arguments() {
     let rename = schema_for(&mut server, "recast_rename");
     assert!(rename["properties"].get("renames").is_some(), "recast_rename lost `renames`");
     assert_eq!(rename["required"], json!(["renames"]), "renames must be required: {rename}");
+}
+
+/// An example of a tool description, with its spaces and line ends as one
+/// space, and what it does to a file.
+struct Example {
+    tool: &'static str,
+    arguments: &'static str,
+    file: &'static str,
+    before: &'static str,
+    /// The text after an apply, or the places that a search finds.
+    expected: &'static str,
+}
+
+const EXAMPLES: [Example; 10] = [
+    Example {
+        tool: "recast_preview",
+        arguments: r#"{ "pattern":"OldName", "replacement":"NewName", "paths":["src/"], "literal":true }"#,
+        file: "src/a.rs",
+        before: "struct OldName;\n",
+        expected: "struct NewName;\n",
+    },
+    Example {
+        tool: "recast_preview",
+        arguments: r#"{ "pattern":"pane_title\\(([^(),]+)\\)", "replacement":"pane_title($1, slot)" }"#,
+        file: "src/a.rs",
+        before: "fn f() { pane_title(area); pane_title(area, slot); }\n",
+        expected: "fn f() { pane_title(area, slot); pane_title(area, slot); }\n",
+    },
+    Example {
+        tool: "recast_preview",
+        arguments: r#"{ "pattern":"(\\d+\\.\\d+\\.)(\\d+)", "script_source":"captures[1] + (parse_int(captures[2]) + 1)", "allow_non_convergent":true }"#,
+        file: "src/a.rs",
+        before: "const A: &str = \"1.2.9\";\nconst B: &str = \"0.10.0\";\n",
+        expected: "const A: &str = \"1.2.10\";\nconst B: &str = \"0.10.1\";\n",
+    },
+    Example {
+        tool: "recast_structural",
+        arguments: r##"{ "lang":"rust", "query":"(function_item name: (identifier) @root parameters: (parameters) @p (#eq? @p \"()\") (#not-match? @root \"_v2$\"))", "template":"${root}_v2", "apply":true }"##,
+        file: "src/a.rs",
+        before: "fn a() {}\npub async fn b<T>() -> u8 { 1 }\nfn c(x: u8) {}\nfn d_v2() {}\n",
+        expected: "fn a_v2() {}\npub async fn b_v2<T>() -> u8 { 1 }\nfn c(x: u8) {}\nfn d_v2() {}\n",
+    },
+    Example {
+        tool: "recast_structural",
+        arguments: r##"{ "lang":"rust", "query":"(struct_expression name: (_) @name body: (field_initializer_list \"{\" @root) @body (#eq? @name \"ClientMessage::SplitPane\") (#not-match? @body \"direction:\"))", "template":"{ direction: None,", "apply":true }"##,
+        file: "src/a.rs",
+        before: "fn f(m: M) {\n    g(ClientMessage::SplitPane { id: 1 });\n    \
+                 g(ClientMessage::SplitPane {\n        id: 2,\n    });\n    \
+                 g(ClientMessage::SplitPane { direction: Up });\n    \
+                 if let ClientMessage::SplitPane { id } = m {}\n}\n",
+        expected: "fn f(m: M) {\n    g(ClientMessage::SplitPane { direction: None, id: 1 });\n    \
+                   g(ClientMessage::SplitPane { direction: None,\n        id: 2,\n    });\n    \
+                   g(ClientMessage::SplitPane { direction: Up });\n    \
+                   if let ClientMessage::SplitPane { id } = m {}\n}\n",
+    },
+    Example {
+        tool: "recast_structural",
+        arguments: r#"{ "lang":"rust", "ast_pattern":"fn old_test() { $$$BODY }", "template":"", "include_leading_attrs":true, "apply":true }"#,
+        file: "src/a.rs",
+        before: "/// Old.\n#[test]\nfn old_test() { check(1); }\n\nfn kept() {}\n",
+        expected: "\n\nfn kept() {}\n",
+    },
+    Example {
+        tool: "recast_rename",
+        arguments: r#"{ "renames": {"Foo":"Bar", "Bar":"Baz"}, "paths":["src/"], "apply":true }"#,
+        file: "src/a.rs",
+        before: "struct Foo(Bar);\n",
+        expected: "struct Bar(Baz);\n",
+    },
+    Example {
+        tool: "recast_batch",
+        arguments: r#"{ "rewrites":[ {"paths":["src/glob"], "rename":{"Outcome":"GlobOutcome"}}, {"paths":["src/editor"],"rename":{"Outcome":"ReadOutcome"}}], "apply":true }"#,
+        file: "src/editor/a.rs",
+        before: "struct Outcome;\n",
+        expected: "struct ReadOutcome;\n",
+    },
+    Example {
+        tool: "recast_search",
+        arguments: r#"{"pattern": "TokenExpiry", "paths": ["src/"]}"#,
+        file: "src/a.rs",
+        before: "struct TokenExpiry;\nfn f(t: TokenExpiry) {}\n",
+        expected: "1:8 2:9",
+    },
+    Example {
+        tool: "recast_search",
+        arguments: r#"{"lang": "rust", "ast_pattern": "fn $NAME($$$ARGS) { $$$BODY }", "paths": ["src/"]}"#,
+        file: "src/a.rs",
+        before: "fn a() {}\npub fn b(x: u8) -> u8 { x }\nstruct S;\nimpl S {\n    fn c(&self) {}\n}\n",
+        expected: "1:1 2:1 5:5",
+    },
+];
+
+/// Three examples were refused as written, and one took `pub` and the return
+/// type off every function it renamed.
+#[test]
+fn every_example_in_a_tool_description_does_what_its_text_says() {
+    let reply = Server::start().request("tools/list", json!({}));
+    let tools = reply["result"]["tools"].as_array().unwrap().iter();
+    let mut untested: HashMap<&str, String> = tools
+        .map(|tool| {
+            let words = tool["description"].as_str().unwrap().split_whitespace();
+            (tool["name"].as_str().unwrap(), words.collect::<Vec<_>>().join(" "))
+        })
+        .collect();
+
+    for Example { tool, arguments, file, before, expected } in EXAMPLES {
+        let description = untested.get_mut(tool).unwrap();
+        assert!(description.contains(arguments), "{tool} does not show {arguments}");
+        *description = description.replacen(arguments, "", 1);
+
+        let dir = TempDir::new().unwrap();
+        for folder in ["src/glob", "src/editor"] {
+            fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        fs::write(dir.path().join(file), before).unwrap();
+        fs::write(dir.path().join("src/glob/other.rs"), "struct Outcome;\n").unwrap();
+        let mut server = Server::start_in(dir.path());
+        let mut call = |tool| {
+            let reply = server.call_tool(tool, serde_json::from_str(arguments).unwrap());
+            assert!(reply.get("error").is_none(), "{arguments}: {reply}");
+            serde_json::from_str::<Value>(&contents(&reply)[0]).unwrap()
+        };
+
+        let report = call(tool);
+        if tool == "recast_search" {
+            let found = report["files"][0]["matches"].as_array().unwrap().iter();
+            let places: Vec<_> =
+                found.map(|found| format!("{}:{}", found["line"], found["column"])).collect();
+            assert_eq!(places.join(" "), expected, "{arguments}");
+            continue;
+        }
+        if tool == "recast_preview" {
+            call("recast_apply");
+        }
+        assert_eq!(fs::read_to_string(dir.path().join(file)).unwrap(), expected, "{arguments}");
+    }
+    for (tool, description) in untested {
+        let more = ["{\"", "{ \""].iter().any(|start| description.contains(start));
+        assert!(!more, "{tool} has an example that is not tested: {description}");
+    }
+}
+
+#[test]
+fn a_newline_in_a_json_replacement_is_a_newline_in_the_file() {
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("a.txt");
+    let mut server = Server::start();
+    for (replacement, after) in [(r#""x\ny\tz""#, "x\ny\tz"), (r#""x\\ny""#, r"x\ny")] {
+        fs::write(&target, "old").unwrap();
+        let replacement: Value = serde_json::from_str(replacement).unwrap();
+        let args = json!({"pattern": "old", "replacement": replacement, "paths": [dir.path()]});
+        let reply = server.call_tool("recast_apply", args);
+        assert!(reply.get("error").is_none(), "{reply}");
+        assert_eq!(fs::read_to_string(&target).unwrap(), after);
+    }
 }
 
 #[test]

@@ -200,6 +200,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   the item, without a word, although the documentation said that a blank line
   ends the run. The same went for `include_leading_attrs` over MCP.
 
+- **The examples in the MCP tool descriptions work as written.** Three of them
+  were refused. The one that renames functions deleted `pub`, `async` and the
+  return type, and the one that finds every Rust function found only those
+  with nothing in them. The note on newlines was wrong too: `\n` in the JSON
+  of a call is a newline. The descriptions now say that a structural template
+  replaces the whole matched node.
+
 ### Removed
 
 - **Breaking: `--recover`, the MCP tool `recast_recover` and
