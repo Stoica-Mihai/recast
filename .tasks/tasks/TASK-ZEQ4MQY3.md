@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-ZEQ4MQY3
 story: STORY-B31KS26R
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: [TASK-JHXQQFS3, TASK-1JWN9DH6, TASK-4YG7KP4Q]
 tags: []
 waiting_on: null
 commits: []
-revision: "W3B0PY9RYRBG"
+revision: "GPDQ5MW1ASJS"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T18:38:33Z"
-fingerprint: "sha256:4cc8a554c460568620b2d90a5fdf34e6b4c6ba3e1d0b804433aab0e9b7d412b4"
+updated: "2026-12-26T18:39:00Z"
+fingerprint: "sha256:46c2ad3adcb972b8201b7f549edd1570e928a631d6a4b6bd7f14a162a64b8cde"
 ---
 
 # Make the built-in examples work and keep them working
@@ -51,6 +51,7 @@ Commit 6f2d917. digest comes after total_matches in plan, apply and check of jso
 
 ## History
 
+- GPDQ5MW1ASJS 2026-12-26T18:39:00Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, and each example is run by a test that also fails for an example it does not know.
 - W3B0PY9RYRBG 2026-12-26T18:38:33Z recast-build: Moved in_progress -> review
 - XPR1CGVM96NT 2026-12-26T18:38:33Z recast-build: Checked AC-3
 - KYV6SH2E5K8N 2026-12-26T18:38:33Z recast-build: Checked AC-2
