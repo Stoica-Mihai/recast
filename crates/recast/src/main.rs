@@ -1,3 +1,4 @@
+mod batch_file;
 mod completion;
 mod failure;
 #[cfg(not(feature = "script"))]
@@ -15,9 +16,9 @@ use clap_complete::Shell;
 use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
-    Batch, BatchRule, CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError,
-    NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
-    SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
+    CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NearPatterns,
+    PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap, SearchOptions,
+    SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
     acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
     plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
@@ -856,46 +857,11 @@ fn remedy_hint(remedies: &[Remedy]) -> String {
     format!("; see {}", flags.join(" / "))
 }
 
-/// The on-disk batch file. JSON because `serde_json` is already here
-/// and the primary caller is an agent; the shape mirrors the `rewrites`
-/// list from the design note.
-#[derive(Debug, serde::Deserialize)]
-struct BatchFile {
-    rewrites: Vec<BatchFileRule>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct BatchFileRule {
-    paths: Vec<PathBuf>,
-    /// Old name -> new name, as `--rename` takes, but scoped to `paths`.
-    rename: std::collections::BTreeMap<String, String>,
-}
-
-fn load_batch(path: &std::path::Path) -> Result<Batch> {
-    let text = std::fs::read_to_string(path).map_err(|err| {
-        CliError::new(ErrorKind::Io, format!("read batch file {}", path.display())).caused_by(err)
-    })?;
-    let parsed: BatchFile = serde_json::from_str(&text).map_err(|err| {
-        CliError::new(ErrorKind::InvalidBatch, format!("parse batch file {}", path.display()))
-            .caused_by(err)
-    })?;
-
-    let mut rules = Vec::with_capacity(parsed.rewrites.len());
-    for (index, rule) in parsed.rewrites.into_iter().enumerate() {
-        let pairs: Vec<(String, String)> = rule.rename.into_iter().collect();
-        let map = RenameMap::new(pairs).map_err(|err| {
-            CliError::new(err.kind(), format!("rule {} of {}: {err}", index + 1, path.display()))
-        })?;
-        rules.push(BatchRule { paths: rule.paths, map });
-    }
-    Batch::new(rules).map_err(anyhow::Error::from)
-}
-
 fn run_batch(cli: &Cli) -> Result<u8> {
     let Some(file) = cli.batch.as_deref() else {
         return Err(missing_argument("--batch requires a file").into());
     };
-    let batch = load_batch(file)?;
+    let batch = batch_file::load(file)?;
 
     // Lock over the rules' own scopes, before planning, so the inputs
     // cannot move between the read and the write.
