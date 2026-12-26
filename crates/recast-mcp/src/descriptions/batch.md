@@ -1,2 +1,2 @@
-Rename the same name differently in different folders. Every rule reads the original text, so their order does not matter. If two rules disagree about one place, nothing is written. A preview, unless `apply` is set. Read its diffs, then repeat the call with `apply`, and its `digest` as `expect`.
+Rename the same name differently in different folders. Every rule reads the original text, so their order does not matter, and has to match. If two rules disagree about one place, nothing is written. A preview, unless `apply` is set. Read its diffs, then repeat the call with `apply`, and its `digest` as `expect`.
 `{ "rewrites":[{"paths":["src/glob"], "rename":{"Outcome":"GlobOutcome"}}, {"paths":["src/editor"], "rename":{"Outcome":"ReadOutcome"}}] }`

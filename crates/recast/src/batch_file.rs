@@ -10,11 +10,15 @@ use recast_core::{Batch, BatchRule, RenameMap};
 use crate::failure::CliError;
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BatchFile {
-    rewrites: Vec<BatchFileRule>,
+    /// Each is a [`BatchFileRule`], read on its own so that an error can say
+    /// which one it is about.
+    rewrites: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BatchFileRule {
     paths: Vec<PathBuf>,
     /// Old name -> new name, as `--rename` takes, but scoped to `paths`.
@@ -32,10 +36,14 @@ pub(crate) fn load(path: &Path) -> Result<Batch> {
 
     let mut rules = Vec::with_capacity(parsed.rewrites.len());
     for (index, rule) in parsed.rewrites.into_iter().enumerate() {
+        let error = |error_type, message: String| {
+            let place = format!("rule {} of {}", index + 1, path.display());
+            CliError::new(error_type, format!("{place}: {message}"))
+        };
+        let rule: BatchFileRule = serde_json::from_value(rule)
+            .map_err(|err| error(ErrorKind::InvalidBatch, err.to_string()))?;
         let pairs: Vec<(String, String)> = rule.rename.into_iter().collect();
-        let map = RenameMap::new(pairs).map_err(|err| {
-            CliError::new(err.kind(), format!("rule {} of {}: {err}", index + 1, path.display()))
-        })?;
+        let map = RenameMap::new(pairs).map_err(|err| error(err.kind(), err.to_string()))?;
         rules.push(BatchRule { paths: rule.paths, map });
     }
     Batch::new(rules).map_err(anyhow::Error::from)

@@ -31,6 +31,11 @@ pub struct BatchConflict {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An error of one part of a run. In everything but its message it is
+    /// `error`.
+    #[error("{place}: {error}")]
+    InPlace { place: String, error: Box<Error> },
+
     #[error("invalid regex: {0}")]
     InvalidRegex(#[from] regex::Error),
 
@@ -260,6 +265,7 @@ impl Error {
     /// drifted out of sync before this existed.
     pub fn remedies(&self) -> Vec<Remedy> {
         match self {
+            Error::InPlace { error, .. } => error.remedies(),
             Error::NoFileMatches { hidden, ignored, .. } => {
                 let hidden = hidden.then_some(Remedy::Hidden);
                 hidden.into_iter().chain(ignored.then_some(Remedy::NoIgnore)).collect()
@@ -310,6 +316,7 @@ impl Error {
     /// variant without extending [`ErrorKind`] is a compile error.
     pub fn kind(&self) -> ErrorKind {
         match self {
+            Error::InPlace { error, .. } => error.kind(),
             Error::InvalidRegex(_) => ErrorKind::InvalidRegex,
             Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
             Error::PatternTooComplex { .. } => ErrorKind::PatternTooComplex,
@@ -352,6 +359,7 @@ impl Error {
     /// The files that were skipped in a run that found too few matches.
     pub fn skipped(&self) -> Option<&SkippedFiles> {
         match self {
+            Error::InPlace { error, .. } => error.skipped(),
             Error::TooFewMatches { skipped, .. } if !skipped.is_empty() => Some(skipped),
             _ => None,
         }
@@ -369,6 +377,7 @@ impl Error {
     /// nothing.
     pub fn near_misses(&self) -> Option<&NearMisses> {
         match self {
+            Error::InPlace { error, .. } => error.near_misses(),
             Error::TooFewMatches { near_misses, .. } if !near_misses.is_empty() => {
                 Some(near_misses)
             }
@@ -385,12 +394,20 @@ impl Error {
         self
     }
 
+    /// Say which part of a run this error is about, such as `rule 2`.
+    pub fn in_place(self, place: impl Into<String>) -> Self {
+        Error::InPlace { place: place.into(), error: Box::new(self) }
+    }
+
     /// Name the file whose text was too much for the pattern.
-    pub(crate) fn in_file(mut self, file: &Path) -> Self {
-        if let Error::PatternTooComplex { path } = &mut self {
-            *path = Some(file.to_path_buf());
+    pub(crate) fn in_file(self, file: &Path) -> Self {
+        match self {
+            Error::PatternTooComplex { .. } => {
+                Error::PatternTooComplex { path: Some(file.to_path_buf()) }
+            }
+            Error::InPlace { place, error } => error.in_file(file).in_place(place),
+            other => other,
         }
-        self
     }
 
     pub(crate) fn with_skipped(mut self, files: &SkippedFiles) -> Self {

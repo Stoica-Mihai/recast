@@ -13,6 +13,7 @@
 //! arbitrary patterns.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use regex::{Regex, RegexBuilder};
 
@@ -60,6 +61,17 @@ fn names_regex(
     let source =
         if whole_words { format!(r"\b{{start-half}}(?:{names})\b{{end-half}}") } else { names };
     RegexBuilder::new(&source).case_insensitive(ignore_case).build()
+}
+
+/// The names of a map that some file holds, gathered over a whole run.
+#[derive(Debug, Default)]
+pub struct NamesFound(Mutex<HashSet<String>>);
+
+impl NamesFound {
+    fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
+        // A thread that panicked left whole names behind.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// A validated set of whole-word renames applied in a single pass.
@@ -127,6 +139,22 @@ impl RenameMap {
     pub fn rewrite(&self, text: &str) -> RewriteOutcome {
         let edits = self.edits(text);
         RewriteOutcome { matches: edits.len(), after: splice(text, &edits) }
+    }
+
+    /// Like [`RenameMap::rewrite`], and add the names in `text` to `found`.
+    pub fn rewrite_noting(&self, text: &str, found: &NamesFound) -> RewriteOutcome {
+        let edits = self.edits(text);
+        let names: HashSet<&str> = edits.iter().map(|edit| &text[edit.start..edit.end]).collect();
+        if !names.is_empty() {
+            found.lock().extend(names.into_iter().map(str::to_owned));
+        }
+        RewriteOutcome { matches: edits.len(), after: splice(text, &edits) }
+    }
+
+    /// The names of the map that are not in `found`, in the order given.
+    pub fn names_not_in(&self, found: &NamesFound) -> Vec<String> {
+        let found = found.lock();
+        self.pairs.iter().map(|(old, _)| old).filter(|old| !found.contains(*old)).cloned().collect()
     }
 
     /// True when re-running the map is a no-op, i.e. no replacement

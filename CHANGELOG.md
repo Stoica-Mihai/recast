@@ -21,6 +21,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
   A file name that is not UTF-8 no longer makes a `--json` preview fail.
 
+- **A rename says which of its names matched nothing.** With one name
+  misspelled and another found, `--rename` succeeded without a word. The names
+  are on stderr, and in `unmatched_names` with `--json` and from
+  `recast_rename`. The run still succeeds, because a map may be wide on
+  purpose.
+
 - **The MCP server says which tools only read.** `recast_preview` and
   `recast_search` carry `readOnlyHint: true`. Every other tool is marked as
   one that can write, also those that write only with `apply` set.
@@ -50,6 +56,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   the claims overlap only in part. Each rule's map goes through the same
   validation a lone `--rename` gets, so a batch cannot smuggle in a
   self-feeding map.
+
+  **Every rule has to match.** A rule that matches nothing ends the run
+  before any write, and the error names it. `--at-least 0` allows it. A key
+  that a rule does not have is an error too.
 
   `RenameMap` now exposes `edits()` — the byte ranges and replacements —
   with `rewrite()` defined as that plus splicing, so single and batch

@@ -47,8 +47,8 @@ impl StdError for CliError {
 
 /// The exit code for an error of the engine.
 pub(crate) fn exit_code(err: &CoreError) -> u8 {
-    match err {
-        CoreError::TooFewMatches { .. } | CoreError::TooManyMatches { .. } => EXIT_GUARD_VIOLATED,
+    match err.kind() {
+        ErrorKind::TooFewMatches | ErrorKind::TooManyMatches => EXIT_GUARD_VIOLATED,
         _ => EXIT_INTERNAL,
     }
 }

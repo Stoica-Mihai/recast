@@ -20,7 +20,7 @@ use crate::digest::{DigestBuilder, PlanDigest};
 use crate::error::{Error, Result};
 use crate::near_miss::{NearPatterns, Scope};
 use crate::pattern::{CompiledPattern, PatternOptions};
-use crate::rename::RenameMap;
+use crate::rename::{NamesFound, RenameMap};
 #[cfg(feature = "script")]
 use crate::rewrite::rewrite_text_scripted;
 use crate::rewrite::{label_for_path, rewrite_text, unified_diff};
@@ -154,6 +154,8 @@ pub struct Plan {
     pub total_matches: usize,
     pub files_scanned: usize,
     pub outcome: PlanOutcome,
+    /// The names of a rename that are in no file, if others are in some.
+    pub unmatched_names: Vec<String>,
     /// The files that were found and could not be searched.
     pub skipped: SkippedFiles,
     /// Binds this plan to the exact tree it was built from. Pass it
@@ -318,14 +320,19 @@ pub fn plan_rename<P: AsRef<Path>>(
     }
 
     let scan = Scan::new(find_files(roots, &opts.walk_options)?, opts)?;
+    let found = NamesFound::default();
     let results = scan
         .files()
         .par_iter()
-        .map(|file| scan.process(file, |text| Ok(map.rewrite(text))))
+        .map(|file| scan.process(file, |text| Ok(map.rewrite_noting(text, &found))))
         .collect();
-    scan.finish(results, digest, |files| {
+    let mut plan = scan.finish(results, digest, |files| {
         vec![Scope::new(roots, files, NearPatterns::of_rename(map))]
-    })
+    })?;
+    if plan.total_matches > 0 {
+        plan.unmatched_names = map.names_not_in(&found);
+    }
+    Ok(plan)
 }
 
 /// Plan a scoped rename batch: one traversal of the union of every
@@ -350,14 +357,16 @@ pub fn plan_batch(batch: &Batch, opts: &PlanOptions) -> Result<Plan> {
     }
 
     let scan = Scan::new(batch.find_files(&opts.walk_options)?, opts)?;
+    let counts = batch.counts();
     let results = scan
         .files()
         .par_iter()
         .map(|CoveredFile { file, rules }| {
-            scan.process(file, |text| batch.rewrite_file(&file.path, rules, text))
+            scan.process(file, |text| batch.rewrite_file(&file.path, rules, text, &counts))
         })
         .collect();
-    scan.finish(results, digest, |files| batch.scopes(files))
+    let parts = batch.part_counts(&counts, opts);
+    scan.finish_parts(results, digest, &parts, |files| batch.scopes(files))
 }
 
 /// Fold the scope into a digest: the root arguments as given, and the

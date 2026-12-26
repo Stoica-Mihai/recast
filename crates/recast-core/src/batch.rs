@@ -17,11 +17,14 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::error::{BatchConflict, Error, Result};
 use crate::near_miss::{NearPatterns, Scope};
+use crate::plan::PlanOptions;
 use crate::rename::{Edit, RenameMap, splice};
 use crate::rewrite::RewriteOutcome;
+use crate::scan::PartCount;
 use crate::walker::{self, Found, FoundFile, WalkOptions};
 
 /// One scope and the renames that apply inside it.
@@ -101,20 +104,44 @@ impl Batch {
             .collect()
     }
 
+    /// A count of the matches of each rule, to pass to
+    /// [`Batch::rewrite_file`] for every file.
+    pub(crate) fn counts(&self) -> Vec<AtomicUsize> {
+        self.rules.iter().map(|_| AtomicUsize::new(0)).collect()
+    }
+
+    /// What each rule found, and has to find: one match, unless the run may
+    /// find nothing.
+    pub(crate) fn part_counts(&self, counts: &[AtomicUsize], opts: &PlanOptions) -> Vec<PartCount> {
+        let required = opts.at_least.unwrap_or(0).min(1);
+        let part = |(index, count): (usize, &AtomicUsize)| PartCount {
+            place: format!("rule {}", index + 1),
+            found: count.load(Ordering::Relaxed),
+            required,
+        };
+        counts.iter().enumerate().map(part).collect()
+    }
+
     /// Merge the edits of the `rules` that cover `path`, against the single
-    /// snapshot in `before`.
+    /// snapshot in `before`, and add the matches of each rule to `counts`.
     pub(crate) fn rewrite_file(
         &self,
         path: &Path,
         rules: &[usize],
         before: &str,
+        counts: &[AtomicUsize],
     ) -> Result<RewriteOutcome> {
         // (start, end) keyed so identical edits from overlapping scopes
         // collapse instead of colliding — asking for the same rename
         // twice is not a conflict.
         let mut merged: BTreeMap<(usize, usize), RuleEdit> = BTreeMap::new();
         for &rule in rules {
-            for edit in self.rules[rule].map.edits(before) {
+            let edits = self.rules[rule].map.edits(before);
+            // As in a lone run, matches that change nothing do not count.
+            if edits.iter().any(|edit| before[edit.start..edit.end] != edit.replacement) {
+                counts[rule].fetch_add(edits.len(), Ordering::Relaxed);
+            }
+            for edit in edits {
                 let claim = RuleEdit { rule, edit };
                 match merged.get(&(claim.edit.start, claim.edit.end)) {
                     Some(first) if first.edit.replacement != claim.edit.replacement => {

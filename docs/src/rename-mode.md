@@ -82,6 +82,18 @@ rewrite a no-op the second time"; a permutation is not, and would be
 rejected. This one asks "does this map terminate", which a permutation
 does.
 
+## Names that matched nothing
+
+A map may be wide on purpose, so one name that is in no file does not stop
+the run when another one is found. recast says so on stderr, before it writes:
+
+```text
+recast: 1 name(s) matched nothing: `Outcme`
+```
+
+With `--json` and from `recast_rename` they are in
+[`unmatched_names`](./json-schema.md#unmatched_names).
+
 ## Key order does not matter
 
 Keys are sorted longest-first before they are compiled into one

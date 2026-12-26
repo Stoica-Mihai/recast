@@ -169,8 +169,8 @@ follows no link and never enters `.git` and the like.
 What is counted depends on the mode:
 
 - `--rename` and `--batch` count another case and longer words too, but name no
-  flag, because they have none for it. A file that several rules of a batch
-  cover is counted for each.
+  flag, because they have none for it. A batch counts for the rule that the
+  error names, the first one that matched nothing.
 - `--lang` counts no case, words or line ends.
 - `--stdin` looks only at the text it was given. With `--lang` it counts
   nothing.

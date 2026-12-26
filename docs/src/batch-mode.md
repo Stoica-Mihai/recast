@@ -64,6 +64,18 @@ Each rule's map is validated exactly as a lone `--rename` would be, so a
 batch cannot smuggle in a [self-feeding
 map](./rename-mode.md#how-the-check-works).
 
+## Every rule has to match
+
+A rule that matches nothing in its own paths ends the run with exit code 2,
+before any write, also when the other rules matched:
+
+```text
+recast: rule 2: match-count guard violated: found 0, required at least 1
+```
+
+`--at-least 0` allows it. A larger `--at-least` counts the matches of all rules
+together.
+
 ## Order does not matter
 
 Every rule is evaluated against the **same original snapshot** of each

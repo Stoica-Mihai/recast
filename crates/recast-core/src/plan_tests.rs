@@ -43,6 +43,7 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
             total_matches: count,
             files_scanned: count,
             outcome: PlanOutcome::Changes,
+            unmatched_names: vec![],
             skipped: SkippedFiles::default(),
             digest: DigestBuilder::new().finish(),
         };

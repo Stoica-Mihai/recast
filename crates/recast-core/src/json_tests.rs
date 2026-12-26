@@ -92,6 +92,7 @@ fn changes_plan() -> Plan {
         total_matches: 3,
         files_scanned: 5,
         outcome: PlanOutcome::Changes,
+        unmatched_names: vec![],
         skipped: sample_skipped(),
         digest: crate::digest::DigestBuilder::new().finish(),
     }
@@ -103,6 +104,7 @@ fn already_applied_plan() -> Plan {
         total_matches: 0,
         files_scanned: 5,
         outcome: PlanOutcome::AlreadyApplied,
+        unmatched_names: vec![],
         skipped: SkippedFiles::default(),
         digest: crate::digest::DigestBuilder::new().finish(),
     }

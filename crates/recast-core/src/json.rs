@@ -45,6 +45,9 @@ pub struct JsonHeader {
     /// apply and the write is refused unless the tree still yields it —
     /// the reviewed diff and the applied change become the same thing.
     pub digest: String,
+    /// Names of a rename that matched nothing. Absent if there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unmatched_names: Vec<String>,
 }
 
 /// The files a run could not search: a count for each reason, the first
@@ -191,6 +194,7 @@ fn header(plan: &Plan) -> JsonHeader {
         files_scanned: plan.files_scanned,
         total_matches: plan.total_matches,
         digest: plan.digest.to_hex(),
+        unmatched_names: plan.unmatched_names.clone(),
     }
 }
 

@@ -30,6 +30,15 @@ count (`files_changed` / `files_written` / `files_would_change`) follows.
 The last two need `--at-least 0`. Without it such a run is the error
 `too_few_matches`.
 
+### `unmatched_names`
+
+The report of a rename that found some of its names lists the ones it did not
+find, after `digest`. Without any the field is absent:
+
+```jsonc
+"unmatched_names": ["Outcme"]
+```
+
 ### `skipped`
 
 Every report but an error says what was not searched:

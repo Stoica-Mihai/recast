@@ -59,7 +59,7 @@ pub use plan::{
     DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, FileChange, Plan, PlanOptions, PlanOutcome,
     check_match_counts, plan_batch, plan_rename, plan_rewrite,
 };
-pub use rename::RenameMap;
+pub use rename::{NamesFound, RenameMap};
 #[cfg(feature = "script")]
 pub use rewrite::rewrite_text_scripted;
 pub use rewrite::{RewriteOutcome, label_for_path, rewrite_text, unified_diff};

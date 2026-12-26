@@ -133,7 +133,7 @@ impl RecastServer {
         let mut rules = Vec::with_capacity(args.rewrites.len());
         for (index, rule) in args.rewrites.into_iter().enumerate() {
             let map = RenameMap::new(rule.rename.into_iter().collect())
-                .map_err(|e| engine_error(&e, &format!("rule {} of the batch: {e}", index + 1)))?;
+                .map_err(|e| to_mcp_err(e.in_place(format!("rule {}", index + 1))))?;
             rules.push(BatchRule { paths: rule.paths, map });
         }
         let batch = Batch::new(rules).map_err(to_mcp_err)?;
@@ -313,13 +313,8 @@ fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
     Ok(())
 }
 
-fn to_mcp_err(err: recast_core::Error) -> McpError {
-    engine_error(&err, &err.to_string())
-}
-
 /// An error of the engine with its type, its remedies and what it lists.
-/// `message` is its text, or that text with the place it is about.
-fn engine_error(err: &recast_core::Error, message: &str) -> McpError {
+fn to_mcp_err(err: recast_core::Error) -> McpError {
     let remedies: Vec<&'static str> =
         err.remedies().iter().copied().filter_map(remedy_arg).collect();
     let hint = if remedies.is_empty() {
@@ -342,5 +337,5 @@ fn engine_error(err: &recast_core::Error, message: &str) -> McpError {
             data["not_removed"] = serde_json::json!(rollback.not_removed);
         }
     }
-    McpError::invalid_params(format!("recast: {message}{hint}"), Some(data))
+    McpError::invalid_params(format!("recast: {err}{hint}"), Some(data))
 }

@@ -133,16 +133,13 @@ fn a_rename_and_a_batch_count_what_they_have_no_option_for() {
     let batch = r#"{"rewrites":[{"paths":["."],"rename":{"foo":"x"}},
                                 {"paths":["a.txt"],"rename":{"fo":"y"}}]}"#;
     fs::write(dir.path().join("batch.txt"), batch).unwrap();
-    for (args, without_word) in [
-        (&["--rename", "foo=x", "."][..], 1),
-        // `Foo`, `FOO` and `foobar` hold `fo` once each, whatever the case.
-        (&["--batch", "batch.txt"], 2),
-    ] {
+    // A batch counts for the first of its rules that found nothing.
+    for args in [&["--rename", "foo=x", "."][..], &["--batch", "batch.txt"]] {
         fs::write(dir.path().join(".gitignore"), "target/\nbatch.txt\n").unwrap();
         let report = no_match(dir.path(), args);
         let near_misses = &report["near_misses"];
         assert_eq!(near_misses["ignoring_case"], 2, "{args:?}: {report}");
-        assert_eq!(near_misses["without_word"], without_word, "{args:?}: {report}");
+        assert_eq!(near_misses["without_word"], 1, "{args:?}: {report}");
         assert_eq!(near_misses["in_hidden_files"], 1, "{args:?}: {report}");
         assert_eq!(report["remedies"], json!(["hidden", "no_ignore"]), "{args:?}: {report}");
     }

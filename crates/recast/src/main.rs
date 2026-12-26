@@ -16,9 +16,9 @@ use clap_complete::Shell;
 use failure::CliError;
 use recast_core::json::ErrorKind;
 use recast_core::{
-    CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NearPatterns,
-    PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap, SearchOptions,
-    SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
+    CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NamesFound,
+    NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
+    SearchOptions, SearchPlan, SkipReason, SkippedFile, SkippedFiles, WalkOptions, WorkspaceLock,
     acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
     plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
@@ -616,6 +616,7 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
         return handle_plan_error(err, &cli.output);
     }
     emit_skipped(&cli.output, &plan.skipped)?;
+    emit_unmatched_names(&cli.output, &plan.unmatched_names);
 
     if cli.apply {
         emit_apply(&cli.output, plan).context("emit apply output")?;
@@ -746,6 +747,14 @@ fn list_skipped(out: &OutputOptions, to: &mut impl Write, files: &[SkippedFile])
         writeln!(to, "  and {} more", files.len() - listed.len())?;
     }
     Ok(())
+}
+
+/// Name what a rename did not find, on stderr.
+fn emit_unmatched_names(out: &OutputOptions, names: &[String]) {
+    if !out.json && !names.is_empty() {
+        let listed: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+        eprintln!("recast: {} name(s) matched nothing: {}", names.len(), listed.join(", "));
+    }
 }
 
 /// What a run says that found nothing to change and may.
@@ -915,11 +924,15 @@ fn run_rename(cli: &Cli) -> Result<u8> {
     if cli.stdin {
         let mut buf = String::new();
         io::stdin().lock().read_to_string(&mut buf).context("read stdin")?;
-        let outcome = map.rewrite(&buf);
+        let found = NamesFound::default();
+        let outcome = map.rewrite_noting(&buf, &found);
         if let Err(err) = check_match_counts(outcome.matches, cli.min_matches(), cli.guard.at_most)
         {
             let near = || NearPatterns::of_rename(&map).count_in(&buf);
             return handle_plan_error(err.with_near_misses(near), &cli.output);
+        }
+        if outcome.matches > 0 {
+            emit_unmatched_names(&cli.output, &map.names_not_in(&found));
         }
         io::stdout().lock().write_all(outcome.after.as_bytes()).context("write stdout")?;
         return Ok(EXIT_OK);

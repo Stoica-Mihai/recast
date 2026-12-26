@@ -1120,7 +1120,25 @@ fn a_diverging_rename_map_is_refused_over_the_wire() {
     let reply = server.call_tool("recast_batch", json!({"rewrites": rules}));
     let (kind, message, _) = error_of(&reply);
     assert_eq!(kind, "rename_map_diverges", "{message}");
-    assert!(message.starts_with("recast: rule 2 of the batch: "), "{message}");
+    assert!(message.starts_with("recast: rule 2: "), "{message}");
+}
+
+#[test]
+fn a_rule_or_a_name_that_matched_nothing_is_named_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.txt"), "Foo\n").unwrap();
+    let mut server = Server::start();
+
+    let rule = |name: &str| json!({"paths": [dir.path()], "rename": {name: "Qux"}});
+    let reply = server.call_tool("recast_batch", json!({"rewrites": [rule("Foo"), rule("Bra")]}));
+    let (kind, message, _) = error_of(&reply);
+    assert_eq!(kind, "too_few_matches", "{message}");
+    assert!(message.starts_with("recast: rule 2: match-count guard violated"), "{message}");
+
+    let args = json!({"renames": {"Foo": "Qux", "Bra": "Two"}, "paths": [dir.path()]});
+    let reply = server.call_tool("recast_rename", args);
+    let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
+    assert_eq!(report["unmatched_names"], json!(["Bra"]), "{report}");
 }
 
 /// Without a replacement, every match was deleted and the call succeeded.

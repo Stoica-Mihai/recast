@@ -27,6 +27,13 @@ pub(crate) struct Scanned {
     change: Option<FileChange>,
 }
 
+/// How much one part of a run found over all files, and has to find.
+pub(crate) struct PartCount {
+    pub place: String,
+    pub found: usize,
+    pub required: usize,
+}
+
 /// The files of one run, shared by every way of rewriting.
 pub(crate) struct Scan<'a, F> {
     found: Found<F>,
@@ -101,9 +108,21 @@ impl<'a, F> Scan<'a, F> {
     /// caller opted in with `at_least = Some(0)` or disabled the guard with
     /// `None`. `scopes` says what to look for again if nothing matched.
     pub(crate) fn finish(
+        self,
+        results: Vec<Result<Scanned>>,
+        digest: DigestBuilder,
+        scopes: impl FnOnce(&[F]) -> Vec<Scope<'_>>,
+    ) -> Result<Plan> {
+        self.finish_parts(results, digest, &[], scopes)
+    }
+
+    /// Like [`Scan::finish`], and refuse a run in which one of `parts` found
+    /// too little. `scopes` gives one scope for each part, in the same order.
+    pub(crate) fn finish_parts(
         mut self,
         results: Vec<Result<Scanned>>,
         mut digest: DigestBuilder,
+        parts: &[PartCount],
         scopes: impl FnOnce(&[F]) -> Vec<Scope<'_>>,
     ) -> Result<Plan> {
         let files_scanned = results.len();
@@ -152,18 +171,38 @@ impl<'a, F> Scan<'a, F> {
         let total_matches: usize = changes.iter().map(|change: &FileChange| change.matches).sum();
         debug!(files_changed = changes.len(), total_matches, %digest, "rewrite plan ready");
 
-        check_match_counts(total_matches, self.opts.at_least, self.opts.at_most).map_err(
-            |err| {
-                err.with_skipped(&skipped).with_near_misses(|| {
-                    find_near_misses(scopes(self.files()), &self.opts.walk_options, self.limits)
-                })
-            },
-        )?;
+        let short = parts.iter().enumerate().find(|(_, part)| part.found < part.required);
+        let counts = match short {
+            Some((_, part)) => check_match_counts(part.found, Some(part.required), None),
+            None => check_match_counts(total_matches, self.opts.at_least, self.opts.at_most),
+        };
+        counts.map_err(|err| {
+            let err = err.with_skipped(&skipped).with_near_misses(|| {
+                let mut scopes = scopes(self.files());
+                if let Some((index, _)) = short {
+                    scopes = vec![scopes.swap_remove(index)];
+                }
+                find_near_misses(scopes, &self.opts.walk_options, self.limits)
+            });
+            match short {
+                Some((_, part)) => err.in_place(&part.place),
+                None => err,
+            }
+        })?;
         let outcome = match (total_matches, some_searched) {
             (1.., _) => PlanOutcome::Changes,
             (0, true) => PlanOutcome::AlreadyApplied,
             (0, false) => PlanOutcome::NothingSearched,
         };
-        Ok(Plan { changes, total_matches, files_scanned, outcome, skipped, digest })
+        let unmatched_names = vec![];
+        Ok(Plan {
+            changes,
+            total_matches,
+            files_scanned,
+            outcome,
+            unmatched_names,
+            skipped,
+            digest,
+        })
     }
 }

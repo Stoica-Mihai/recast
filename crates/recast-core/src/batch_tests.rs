@@ -22,7 +22,7 @@ fn rule(paths: &[&str], pairs: &[(&str, &str)]) -> BatchRule {
 /// Rewrite `before` as a file that every rule of `batch` covers.
 fn rewrite(batch: &Batch, before: &str) -> Result<RewriteOutcome> {
     let rules: Vec<usize> = (0..batch.rules().len()).collect();
-    batch.rewrite_file(Path::new("src/a.rs"), &rules, before)
+    batch.rewrite_file(Path::new("src/a.rs"), &rules, before, &batch.counts())
 }
 
 /// A folder with `files`, each holding `Outcome`.
