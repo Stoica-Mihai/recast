@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-Q0BQKDY1
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "QWP5H8E646JQ"
+revision: "WT78B9C4H2WT"
 created: "2026-12-26T14:00:32Z"
-updated: "2026-12-26T15:20:37Z"
-fingerprint: "sha256:e3f7eec4d1e5b2cd8f50ba5d1f0ff87680bb0055de633ec3e3c2e833b3e7ae1e"
+updated: "2026-12-26T15:23:28Z"
+fingerprint: "sha256:a1a3369e1619a0997c8857182b0144e1a6614d939255344eb9e4e49acefbb975"
 ---
 
 # Apply --glob to every path, not only the first
@@ -46,6 +46,7 @@ Commit a35df51. The help of --glob and the table in cli-reference.md both say: m
 
 ## History
 
+- WT78B9C4H2WT 2026-12-26T15:23:28Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, no fault found that needs a change first
 - QWP5H8E646JQ 2026-12-26T15:20:37Z recast-build: Moved in_progress -> review
 - M4TFCW0G276B 2026-12-26T15:20:37Z recast-build: Checked AC-2
 - 7GMVA6Y5BHKQ 2026-12-26T15:20:36Z recast-build: Checked AC-1

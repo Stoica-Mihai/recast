@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-8FRX4Z32
 story: STORY-TRZS02RT
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "5Q0J67CAG8AP"
+revision: "0W08VNCMNXCJ"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T15:20:37Z"
-fingerprint: "sha256:6b52ab672cad771ef8167fdfb46b831b9f27f22805fd9d46f78a8611e1ac7390"
+updated: "2026-12-26T15:23:28Z"
+fingerprint: "sha256:82939547d17c46cb611f1cd58accf779fb478daee825a1a1ef87cb3e97687742"
 ---
 
 # Give every ignored error a reason or handle it
@@ -41,6 +41,7 @@ Commit d9a19a0. The clippy lints let_underscore_must_use and unused_result_ok ar
 
 ## History
 
+- 0W08VNCMNXCJ 2026-12-26T15:23:28Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, no fault found that needs a change first
 - 5Q0J67CAG8AP 2026-12-26T15:20:37Z recast-build: Moved in_progress -> review
 - EZSRZKZ5DYAT 2026-12-26T15:20:37Z recast-build: Checked AC-1
 - HD8ATC26RQYQ 2026-12-26T14:23:47Z recast-build: Moved todo -> in_progress

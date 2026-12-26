@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-21CA2PJT
 story: STORY-ATQG10EF
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "BTG1QJKM0CPY"
+revision: "FJVKP1ZR7TAR"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:20:37Z"
-fingerprint: "sha256:3d273b707284e107f4deed6d4eaead028b875fc9a00ff593b63804a126e8f74b"
+updated: "2026-12-26T15:23:28Z"
+fingerprint: "sha256:e4e31e0478bc81957fd69e1eafdad714390c01fa50e0345461a2608fd18523fc"
 ---
 
 # Close the small gaps in the commit phase
@@ -49,8 +49,12 @@ Commits 2b9c010, 07d4597, 450615c. With the real program: a_failed_write_changes
 
 ## Notes
 
+- 2026-12-26T15:23:28Z claude: Review of d33b4c6 with the release build on btrfs, faults forced with strace: a rename that fails, a sync of a temp file and of the folder that fails, and a file edited or deleted during the renames all end with every other file as it was and no leftover. Renames that go on failing name both files and their backups. Killed at the 4th rename, --recover left no temp file or backup. The test runs are the builder's and were not repeated.
+
 ## History
 
+- FJVKP1ZR7TAR 2026-12-26T15:23:28Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, no fault found that needs a change first
+- RSWCVA8CT9FM 2026-12-26T15:23:28Z claude: Added note
 - BTG1QJKM0CPY 2026-12-26T15:20:37Z recast-build: Moved in_progress -> review
 - HS18K0KFJHT1 2026-12-26T15:20:37Z recast-build: Checked AC-3
 - 6JEEJG12DXK4 2026-12-26T15:20:37Z recast-build: Checked AC-2

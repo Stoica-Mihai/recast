@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-P4V0SHTG
 story: STORY-ATQG10EF
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "NX1XK5A1P1BN"
+revision: "7CETQJ20X3GQ"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:20:37Z"
-fingerprint: "sha256:e0da5991471726a98748f2cf7ca80bde25f6bb469ae5b5b318a6f98c1e0794d8"
+updated: "2026-12-26T15:23:28Z"
+fingerprint: "sha256:a3ab895fd594d361b41dff4846888a4af7d74eea67d25360ad1cfc60f3094d1a"
 ---
 
 # Make the rollback tests able to fail
@@ -41,6 +41,7 @@ Commits 2b9c010 and d33b4c6. rollback_leaves_originals_when_stage_fails gives th
 
 ## History
 
+- 7CETQJ20X3GQ 2026-12-26T15:23:28Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence, no fault found that needs a change first
 - NX1XK5A1P1BN 2026-12-26T15:20:37Z recast-build: Moved in_progress -> review
 - MDPWPYDQ62NS 2026-12-26T15:20:37Z recast-build: Checked AC-1
 - TD58Z0J2BE17 2026-12-26T14:12:57Z recast-build: Moved todo -> in_progress
