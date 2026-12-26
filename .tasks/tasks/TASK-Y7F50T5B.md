@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-Y7F50T5B
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "61H1Q9PE4GKF"
+revision: "TA716PKWBX2T"
 created: "2026-12-26T14:00:32Z"
-updated: "2026-12-26T15:33:15Z"
-fingerprint: "sha256:a40afcb44f0f719589e27b8377f854ded88c6da38468fcd47a82d693ff031482"
+updated: "2026-12-26T15:35:05Z"
+fingerprint: "sha256:e80c38dceca9507690af84057f8ee86f4ab3ecac851a5104ed605b3591792cd7"
 ---
 
 # Leave out files that hold NUL bytes
@@ -53,6 +53,7 @@ Commit 220f305. CHANGELOG.md has it under Changed as Breaking. cli-reference.md,
 
 ## History
 
+- TA716PKWBX2T 2026-12-26T15:35:05Z claude: Moved review -> done: Accepted: the whole change was read, every criterion has evidence. Tried beyond it with the release build of 3e5f960: recast_search, recast_apply and recast_rename over MCP leave two tar files as they were and count both as binary.
 - 61H1Q9PE4GKF 2026-12-26T15:33:15Z recast-build: Moved in_progress -> review
 - T8GVT8Y0CE7N 2026-12-26T15:33:15Z recast-build: Added note
 - WVVP90PB88AH 2026-12-26T15:33:15Z recast-build: Checked AC-3
