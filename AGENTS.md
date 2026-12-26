@@ -1,208 +1,225 @@
-# AGENTS.md
+# recast: how work is done here
 
-Operating manual for AI agents and human contributors working in this repo.
+A command, an MCP server and a library that rewrite text across many files safely, in Rust. Coding
+agents use it for mechanical edits, and people can too. It is not a formatter, a linter or a
+refactoring tool that understands types.
 
-## 1. Project
+This file holds rules only. Anything ordinary work would make false does not belong here: a
+file list, a count, a version, what is built so far. Read that from the code and the board.
 
-**recast** — a CLI for safe, rollback-capable, transparent multi-file text rewrites. Pure Rust. Tuned for LLM coding agents driving mechanical edits; equally usable by humans.
+<!-- shared-rules:start. Languages: rust. Change these in the template, not here. -->
 
-**Not** a `sed` clone. **Not** a formatter. **Not** a typed-language refactor tool — though `--lang rust` + a tree-sitter query gets close. See `PLAN.md` for the full thesis and non-goals.
+## Work
 
-## 2. Status
+1. **Test first.** Write the test, watch it fail for the right reason, then write the least code
+   that passes, then tidy up with the tests green. Where the code already exists, break it on
+   purpose, see the test fail, and restore it. A test never seen failing proves nothing.
+2. **A bug gets its test before its fix.** Fix the cause, for every place it shows, not the one
+   line that was reported.
+3. **The full check passes on the commit you hand over**, on a clean tree. While working, run
+   only the tests the change touches. Run those, the gates and the lint once more before the full
+   check, and start it only when they pass.
+4. **Every claim has output behind it:** the command, the test's name, what it printed. What you
+   did not check is listed as not checked. "Cannot happen" is a claim too.
+5. **A fault you see in code the task touches, and do not fix, is named in the hand-over:** what
+   goes wrong and how to see it. "None seen" is a valid answer. A suggestion made up to have one
+   is not.
+6. **Small gaps are filled, not asked about.** Pick the plain option and name it in the
+   hand-over. A choice that changes how something behaves, or that a specification leaves open,
+   is asked, with the question printed in full.
+7. **A change lands whole.** It removes what it replaces in the same task. No compatibility
+   layer, no second copy left for later. Only a released file format or schema is migrated.
 
-Alpha (v0.2.0). Every phase of `PLAN.md` (0–6) has landed; pre-built binaries ship for Linux (x86_64/aarch64, gnu + musl) and macOS (x86_64/aarch64) via the `release.yml` workflow. Windows is not a supported target — `#[cfg(unix)]` is assumed throughout. Update `PLAN.md` and `CHANGELOG.md` in lockstep with any further feature work.
+## Tests
 
-## 3. Thesis
+- **Tests are for code.** Nothing in the full check tests a document.
+- **The expected value comes from the design or the specification**, never from running our own
+  code. Our output is what is being tested.
+- **Anything with an opposite is tested both ways:** on and off, left and right, set and reset.
+  Test each limit from just below and at it, and the empty and the missing value.
+- **Test what a fresh install does.** A test does not switch on something a user would not have,
+  unless that is what it is about.
+- **A test waits for what it asserts, never for a time.** A time limit is only there to stop a
+  hang. To show that something did not happen, wait for an event that comes after it would have.
+- **Every test run has a time limit**, set on the command so the system stops it, not you. The
+  project's own test command has one built in. A run that hits the limit has failed: find the
+  test that hangs, do not run it again with a longer limit.
+- **Errors are asserted by their words.**
+- **Work on a hot path is counted.** Code that runs per frame, event, row or byte has a test that
+  counts its work, so the cost follows what changed.
+- **A test is named for the behaviour, as a sentence.** One whose name starts with "every", "no"
+  or "only" is a gate: it stops a class of mistake, fails in both directions, and its comment
+  records the bug that caused it. Read that before you change it.
+- **Tests touch nothing of the user's.** They make their own temporary folders, ports and
+  processes, and stop only the processes they started, never every process of the same name.
+- **A test may repeat its steps and its expected values.** It reads from top to bottom without a
+  search. A helper or a fixture that several tests need has one home.
 
-Multi-file regex rewrites that defeat the two silent failure modes that bite LLM agents using `python` heredocs:
+## Code
 
-- **Silent no-match.** Default `--at-least 1` guard fails non-zero if zero matches.
-- **Non-idempotent re-runs.** Built-in convergence check refuses non-convergent rewrites. A re-run with nothing left to match is a zero-match run, so it hits the guard above; pass `--at-least 0` to get "already applied" and exit 0 instead.
+- **Each fact has one home.** Before writing a rule, a constant or a helper, look for the one that
+  exists. Code that looks alike but changes for different reasons stays apart.
+- **One concern per file.** If its job does not fit one short sentence, split it. Past 500 to 800
+  lines and still growing is a warning, not a limit. A split is its own step and changes no test.
+- **Use what the language and its libraries give you.** Before you work around a library, read its
+  source at the version in the lock file, and name the file and line, or the command that showed it.
+- **A dependency is added through the package manager**, at its latest release. Never write a
+  version from memory. Commit the lock file.
+- **Bad input is an error to report, never a crash.**
+- **No error is thrown away.** Ignoring one, or putting a default in its place, needs a reason,
+  named in the hand-over.
+- **A message names what it is about.** "report.pdf could not be moved to Trash", not "It could
+  not be moved".
+- **Names use the ordinary programming word** for the thing, or the word this field already has for
+  it: type, action, write, result, error. Not a rarer synonym: "type" and not "kind", "write" and
+  not "deed", "result" and not "verdict". A word that is right in English but that no programmer
+  would search for is the wrong name. No abbreviation a reader has to decode.
+- **Names say what a thing is, never when it came:** no "new", "old", "legacy" or "v2".
+- **A comment says what, in one line.** It says why only where the reader could not see it. No
+  history, no task numbers, no story. A gate's comment is the exception.
+- **ASCII only** in code, comments, docs, commit messages and on the board. The full check fails on
+  any other character in code. Only text the program shows, and test data, may need more.
+- **A warning fails the check, and is fixed, not silenced.** Where one must be silenced, it is for
+  that one line, with the reason beside it.
 
-Plus a rollback-capable apply (two-phase commit with rollback + a crash-recovery sweep), unified-diff preview by default, agent-friendly JSON output, and ergonomics close to `sd`. Beyond regex there are two opt-in modes: a Rhai script callback (`--script`) and tree-sitter structural matching (`--lang` + `--query`/`--ast`).
+## The board and git
 
-If a feature decision could be answered "`sd` already does this," reconsider scope.
+- Work is on the project's task board, written only through the board's own command, never by hand.
+- **Evidence is facts:** the command, test names, counts, the commit. Never a path to a file on
+  this machine, because it will be gone.
+- **The builder** builds one task or one group of small ones, commits each, records the evidence and
+  moves it to review. It does not push or close.
+- **The reviewer** reads the whole change, reruns what the evidence claims, breaks the code to see
+  the new tests fail, and uses the program itself where a person would notice the change. It
+  closes, pushes, files the faults that matter and hands out the next task or group.
+- **Every fault is named, but only one that matters becomes a task, a criterion or a question:** one
+  that ordinary use hits, one shown to lose data or leak a secret, however rare, or a test that
+  passes or fails wrongly. Say how it was shown. Others get one line.
+- **Small tasks that touch the same code go out and come back together**, at most five. The builder
+  runs the full check once, on the last commit, and its result is the evidence for each of them.
+  Each keeps its own commits and can be accepted or sent back alone. A large or risky task goes
+  alone.
+- **A question goes to whoever owns the answer.** Pass it on in full and word for word. You may add
+  a leaning, but you do not answer for them. Work that depends on it is not merged until the answer
+  is in. Who owns what is said below, under this project.
+- **Each criterion names the input most likely to break it.**
+- One concern per commit. Work lands on the main branch, never as a pull request.
+- Never `--no-verify`. Never discard work in a shared checkout: no `reset`, `restore`, `stash` or
+  `checkout` of files you did not change.
 
-## 4. Non-goals
+## Rust
 
-- Not a code formatter (`rustfmt`, `prettier`).
-- Not a linter (`clippy`, `eslint`).
-- Not a full IDE-grade refactor tool — `rust-analyzer` / `ast-grep` are richer. Structural mode covers the common rename + reshape cases, not type-aware refactors.
-- Not interactive. No TUI for picking matches one-by-one. Batch-by-default for agents and CI.
-- Not a VCS. Atomicity is per-invocation, not cross-invocation.
+- The edition is 2024 and the toolchain is pinned in `rust-toolchain.toml`.
+- `unsafe` is forbidden. A crate that needs it says why below and keeps it in one module.
+- No `unwrap`, `expect`, `panic!`, `todo!` or `dbg!` outside tests.
+- `let _ =`, `.ok()` and an unused `_name` throw an error away. Each needs its reason.
+- Libraries have typed errors, `anyhow` stays in the binary.
+- A lint is silenced with `#[expect]` and a reason, never `#[allow]`.
+- Dependencies are added with `cargo add`, not typed into `Cargo.toml`.
+- `type` is a keyword, so say whose type it is: `entry_type`, `EntryType`. `kind` appears only where
+  a library named it, as in `ErrorKind`.
+- A gate's name starts with `every_`, `no_` or `only_`. No test name starts with `test_`.
 
-## 5. Architecture
+<!-- shared-rules:end -->
 
-```
-crates/
-  recast/                         # binary: clap entry, top-level orchestration
-    src/main.rs                    # CLI parse + dispatch
-    src/completion.rs              # shell completion generator
-    tests/cli.rs                   # assert_cmd integration tests
-  recast-core/                    # library
-    src/lib.rs
-    src/walker.rs                  # ignore/glob/type-aware path enumeration
-    src/pattern.rs                 # regex compile + convergence probe
-    src/rewrite.rs                 # per-file rewrite + unified diff + label_for_path
-    src/plan.rs                    # walk → compile → rewrite → guard pipeline
-    src/rename.rs                  # single-pass whole-word rename maps (--rename)
-    src/lockfile.rs                # workspace lock: VCS-root keyed, out of tree
-    src/commit.rs                  # 2-phase commit w/ rollback + recovery sweep
-    src/parallel.rs                # rayon thread-pool builder (--threads)
-    src/json.rs                    # schema-locked JSON output (feature `serde`)
-    src/script.rs                  # Rhai scripted replacements (feature `script`)
-    src/structural.rs              # tree-sitter rewrites + friendly `$NAME` patterns
-    src/proptests.rs               # property tests covering the public surface
-  recast-mcp/                     # binary: MCP server over stdio
-    src/server.rs                  # six tools, 1:1 with the planner API
-    src/server_tests.rs            # in-process: handler methods called directly
-    tests/stdio.rs                 # transport: spawns the binary, speaks JSON-RPC
-```
+## This project
 
-Data flow per regex/script invocation:
+Everything below is this repository's own.
 
-1. `walker` enumerates candidate files honoring globs + ignore rules + `--type` / `-g` filters.
-2. `pattern` compiles the regex once and stores the replacement template (literal or interpolated).
-3. Per file (parallel via `rayon`):
-   a. Read into memory (skip if size > `--max-bytes` or non-UTF8).
-   b. `regex::replace_all` (or `rewrite_text_scripted` for `--script`); collect new text + match count.
-   c. If new == old, mark "no change".
-4. **Convergence check.** Re-apply pattern to the post-image. If any file would change again, abort — pattern is non-convergent.
-5. **Match-count guard.** If total matches < `--at-least`, exit 2.
-6. Mode dispatch: `--diff` (default) prints unified diffs + summary; `--apply` runs two-phase commit; `--check` exits 1 if any file would change.
+### What it is checked against
 
-Structural mode (`--lang` + `--query`/`--ast`) skips the regex pipeline; it parses each file with tree-sitter, runs a tree-sitter Query, substitutes captures into the rewrite template, and routes through the same `apply_changes` for the actual write.
+- `PLAN.md` says what recast is for and what it will not become.
+- The pages in `docs/src` say how it behaves, and `safety.md` there what it guarantees.
+  `json-schema.md` settles what `--json` prints.
+- Where one of them disagrees with another or with the code, neither wins on its own: say so in the
+  hand-over, and the reviewer settles it or asks the owner.
 
-Cross-crate types live in `recast-core`. The binary depends on the library, never the reverse.
+### Commands
 
-## 6. Stack (locked)
+- The full check, everything a change has to pass, is these five. Put `timeout 20m` before each:
+  - `cargo fmt --all -- --check`
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+  - `cargo test --workspace --all-features --no-fail-fast`
+  - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features`
+  - `cargo deny check bans licenses sources`
+- Some of the tests: `timeout 5m cargo test -p <package> --all-features <filter>`. The packages are
+  `recast-core`, `recast-cli` and `recast-mcp`.
+- `fuzz/README.md` explains the fuzz targets. They are not part of the full check.
 
-- Rust 2024 edition.
-- `clap` v4 with derive macros, plus `clap_complete` for shell completions.
-- `regex` crate. Feature-gate `fancy-regex` only if lookaround proves necessary.
-- `ignore` crate (powers ripgrep) for `.gitignore` semantics; `globset` for explicit `-g` glob arguments.
-- `similar` for diff generation and unified hunks.
-- `tempfile` for sibling temp files. fsync via `std::fs::File::sync_all()` (cross-platform).
-- `rayon` for parallel per-file work, with a dedicated `ThreadPool` so `--threads N` is honored without touching the global pool.
-- `rhai` (feature `script`) for the scripted-replacement callback — default features off, std/no_module/no_custom_syntax.
-- `tree-sitter` + per-language grammars (`tree-sitter-rust`, `-typescript`, `-javascript`, `-python`, `-bash`, `-go`, `-json`, `-md`) gated by `lang-*` features. The umbrella `lang-all` enables all.
-- `anyhow` in binaries only; `thiserror` for typed errors in `recast-core`. `#![forbid(unsafe_code)]` workspace-wide.
-- `tracing` + `tracing-subscriber`. `RUST_LOG` controls level. `--json` switches to single-line JSON output suitable for agent parsing.
-- `serde` + `serde_json` (feature `serde`) for the JSON output schema.
-- Tests: separate `_tests.rs` files referenced via `#[cfg(test)] #[path = ...] mod tests;`. Integration tests under `crates/recast/tests/` using `assert_cmd` + `predicates`. Snapshot tests via `insta`. Property tests via `proptest`.
+### Where things are
 
-## 7. Workspace layout
+- `recast-core` is the engine. `recast-cli`, whose command is `recast`, and `recast-mcp` turn its
+  results into flags and tools. Both depend on the engine and never on each other.
+- Every way of rewriting builds a plan first, and only `apply_changes` writes files from it. The
+  workspace lock is taken before planning.
+- The task board is in `.tasks`, through the `task` command, which is not published. `task --help`
+  explains it. Contributors without it can ignore the board.
 
-```
-crates/
-  recast/
-  recast-core/
-  recast-mcp/
-```
+### Who owns which answer
 
-Each crate keeps a tight surface. Both binaries depend on the library, never the reverse.
+- How it behaves for a person or an agent, and what it is for: the owner.
+- How the code is built or tested: the reviewer.
 
-`recast-mcp` is tested at two layers on purpose. `src/server_tests.rs` calls
-the handler methods directly — fast, and enough for engine behaviour.
-`tests/stdio.rs` spawns the real binary and speaks JSON-RPC, because the
-in-process layer serializes nothing and is therefore blind to a tool that
-never got registered, an argument schema that drifted from the docs, and an
-error payload that is right as a Rust value and wrong on the wire. A change
-to the tool surface needs a test in the second file, not only the first.
+### Rules of its own
 
-## 8. Build, test, run
+**The design**
 
-```bash
-cargo build --release --workspace --all-features
-cargo test --workspace --all-features
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo fmt --all -- --check
-cargo doc --workspace --no-deps --all-features          # RUSTDOCFLAGS=-D warnings in CI
+- **No quiet failure.** A run that matched nothing, or a rewrite that would grow each time it runs,
+  fails unless the caller said that is fine. Every feature is measured against this.
+- **If `sd` already does it, it probably does not belong here.** No formatting, no linting, no
+  picking matches by hand, no version control.
+- **The command and the MCP server offer the same abilities.** A difference is on purpose and
+  documented, such as `--force`, which the server leaves out.
+- **The engine's messages name no flag and no tool argument.** It returns a `Remedy`, and each front
+  end spells it. `core_messages_never_name_a_front_end_flag` holds it.
+- **Linux and macOS only.** Nothing is written for Windows.
+- **Before 1.0, flags and output may change.** A change that breaks a caller is marked in
+  `CHANGELOG.md`.
 
-cargo run -p recast -- --help
-cargo run -p recast -- 'OldName' 'NewName' src/
-cargo run -p recast -- --apply 'OldName' 'NewName' src/
-cargo run -p recast -- --lang rust --ast 'fn $NAME() {}' --apply '' 'fn ${NAME}_v2() {}' src/
-cargo run -p recast -- --script bump.rhai '(\d+)' '' src/version.txt
-cargo run -p recast -- --recover src/
-```
+**The code**
 
-CI runs `fmt --check`, `clippy -D warnings`, `test --workspace --all-features` on Linux + macOS; `cargo doc` with `-D warnings`; and `cargo deny check bans licenses sources`. The release workflow cross-compiles six targets and uploads them to the matching GitHub Release with notes auto-extracted from the `CHANGELOG.md` section for that tag.
+- **No global state that changes.** Settings come in through a constructor or an argument.
+- **The regex, script and parser libraries are settled.** Replacing one is the owner's question.
+- **A dependency's version is written once**, in the workspace's `Cargo.toml`. `deny.toml` holds the
+  licences and the sources, and an entry added there says why.
+- **Public items have doc comments.**
 
-## 9. Coding standards
+**The tests**
 
-- `rustfmt` enforced. No exceptions.
-- `clippy -D warnings`. Suppress with `#[allow(clippy::...)]` plus a one-line `// reason:` comment.
-- `#![forbid(unsafe_code)]` workspace-wide via `Cargo.toml` lints table.
-- No `unwrap()` / `expect()` in hot paths. Propagate `Result`. Tests may unwrap.
-- Errors: `thiserror` enums per library crate; `anyhow::Result` only at binary boundaries.
-- No global mutable state.
-- No `lazy_static!` / `once_cell` for configuration. Configuration flows in via constructor or argument.
-- Tests live in their own files, never in the implementation file. For unit tests of `src/foo.rs`, write `src/foo_tests.rs` and reference it from `foo.rs` via `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;`. Integration tests live under `tests/`. Snapshot tests via `insta` for diff/JSON output. Property tests via `proptest` (see `crates/recast-core/src/proptests.rs`).
+- **Unit tests are in `foo_tests.rs` beside `foo.rs`**, never in the same file.
+- **A changed snapshot is read against `json-schema.md` before it is accepted.** It is our own
+  output.
+- **A change to an MCP tool gets a test in `crates/recast-mcp/tests/stdio.rs`**, which talks to the
+  real program. Tests that call the handlers directly cannot see a tool that was never registered,
+  or an answer that is wrong on the wire.
 
-## 10. Comments and documentation
+**Commits, documents and releases**
 
-- Default: no comments. Identifiers carry the meaning.
-- Add a comment only when the *why* is non-obvious: a hidden invariant, a workaround for a specific upstream bug, behavior that would surprise a future reader.
-- Do not explain *what* the code does in a comment when the code itself shows it.
-- Do not reference the current task, PR, or caller in a comment ("added for X", "used by Y") — those rot. Put that context in the PR description.
-- Public API items get doc comments (`///`). Internal items get a comment only when the *why* rule triggers.
+- **This repository is public, and so are its board and history.** Keep out paths on a machine,
+  names of private projects and secrets.
+- `--actor <name>` goes on every `task` command that writes. The board has no default actor.
+- A commit subject starts with `feat:`, `fix:`, `refactor:`, `perf:`, `test:`, `docs:`, `ci:` or
+  `chore:` and has 72 characters at most. No `Co-Authored-By` lines.
+- `git add` and `git commit` are run as two commands. Joined with a long message, they have been
+  refused by the agent's permission check.
+- **`README.md`, `CHANGELOG.md`, `PLAN.md` and `docs/src` change with the behaviour they describe**,
+  in the same task. The release notes are taken from the changelog.
+- **A release** sets the version in the workspace's `Cargo.toml`, in its `recast-core` entry and in
+  the lock file, and gives it a section in the changelog. Pushing a `v*` tag builds the programs and
+  publishes to GitHub and crates.io, `recast-core` first because the other two need it. Only the
+  owner decides to release.
 
-## 11. Agent workflow rules
+### Where the shared rules do not hold
 
-- **LSP first.** For "find definition", "find references", "list symbols", "find implementations", use the language server before grep. Grep is fallback only after LSP returns no result on retry.
-- **Evidence before assertion.** Cite `file:line` for any claim about the codebase. Don't guess. Verify what is on disk now.
-- **No `Co-Authored-By` trailers.** Commits are by the human author only.
-- **Conventional commit prefixes:** `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `perf:`, `ci:`. Subject line ≤ 72 chars. Body explains *why* when not obvious.
-- **Commit per feature.** Each landed feature, bug fix, or scoped refactor is its own commit. A commit must compile, pass `fmt --check` / `clippy -D warnings` / `test --workspace`, and represent one logical unit.
-- **One concern per PR.** Refactor + feature in one PR is a reject. Split.
-- **Destructive git operations require explicit human approval.** `reset --hard`, `push --force`, `branch -D`.
-- **No bypassing hooks.** Never `--no-verify` without explicit instruction.
-- **No backwards-compat shims pre-1.0.** Break freely until a 1.0 release exists.
-- **TDD by default.** Every feature, bug fix, or behavioral change goes through the `/tdd:tdd` skill: write the failing test first, watch it fail, then write the minimum implementation that makes it pass. No production code without a red test first. Scaffolding, doc tweaks, and pure refactors of already-tested code are exempt.
-- **DRY enforced.** Every feature, bug fix, refactor, or test edit runs through the `/engineering-principles:dry-principle` skill. Before writing new code, search for an existing helper, type, or pattern that already solves the sub-problem; lift it into a shared spot if it's now used in two places. Mechanical copy-paste between modules is a reject.
-- **Verify before claiming done.** Run the relevant tests. Re-read the diff. Report results, not intentions.
-- **Commit immediately after each landed feature.** Once `fmt --check` / `clippy -D warnings` / `test --workspace` pass on a scoped change, create the commit without waiting for further approval. Do not batch multiple features into one approval gate. Pushing remains opt-in.
-- **Split `git add` and `git commit` into separate shell calls.** Do not chain them in one Bash invocation (`git add … && git commit -m "$(cat <<EOF…EOF)"`). The compound shape — staging + heredoc body + pipe in one call — trips the harness's auto-classifier and the commit is denied; running each command in its own tool call clears it. Multi-line commit messages stay inline via `git commit -m "$(cat <<'EOF' … EOF\n)"`; no need for a temporary message file.
-- **Keep `README.md`, `CHANGELOG.md`, `PLAN.md`, and `docs/` (mdBook) in sync with the code.** The README is the user-facing front door; the changelog is the release-notes source the release workflow reads; the plan tracks phase status; the mdBook under `docs/` is the hosted documentation site published to GitHub Pages by `.github/workflows/docs.yml`. Drift in any of them after a feature lands is a bug.
+For good:
 
-## 12. Release process
+- The published JSON field `kind` keeps its name.
 
-Tag pushes (`v*`) trigger `.github/workflows/release.yml`:
+Until their task is done:
 
-1. **build job** matrix — 6 targets, mixing native (linux gnu x86_64, macOS x86_64/aarch64) and `cross`-driven (linux gnu aarch64, linux musl x86_64/aarch64). Each leg builds with `--all-features`, packages binary + README + LICENSE + CHANGELOG into a `.tar.gz`, and emits a `.sha256` sidecar. Windows is not currently part of the release matrix.
-2. **publish job** downloads every artifact, extracts the `## [<version>]` section from `CHANGELOG.md`, and uploads to the matching release via `gh release create --notes-file` (new) or `gh release edit --notes-file` (existing).
-
-To cut a release:
-
-```bash
-# 1. update version in workspace Cargo.toml and Cargo.lock + recast-core path-dep pin
-# 2. add a `## [X.Y.Z] — DATE` section to CHANGELOG.md
-# 3. commit, tag, push
-git commit -am "chore: bump to X.Y.Z"
-git tag -a vX.Y.Z -m "vX.Y.Z — short tagline"
-git push origin main
-git push origin vX.Y.Z
-```
-
-The workflow does the rest.
-
-## 13. Lineage and references
-
-- **sd** (`https://github.com/chmln/sd`) — closest prior art. Read first. `recast` differs in rollback-capable apply, match-required guard, idempotency check, JSON output, scripted + structural modes.
-- **ripgrep** (`https://github.com/BurntSushi/ripgrep`) — `ignore` and `regex` crate idioms; workspace and CI shape.
-- **ast-grep** (`https://ast-grep.github.io/`) — closest prior art for structural mode. Our `--ast` patterns + `$NAME` / `$$$NAME` metavars borrow heavily.
-- **comby** (`https://comby.dev/`) — alternative structural-match reference.
-- **amux** (`~/Documents/git/amux`, sibling project of same author) — operating-manual style, CI workflow shape, cadence rules, security posture (`#![forbid(unsafe_code)]`, no `unwrap()`/`expect()` in hot paths). This file mirrors `amux/AGENTS.md`.
-
-## 14. Open questions
-
-- Lookaround in default regex flavor — stay on `regex` crate; feature-gate `fancy-regex` if agents reach for it often.
-- Concurrent invocation safety — **resolved.** `--apply` / `--recover` and the MCP write tools take an advisory `flock`, keyed on the enclosing VCS checkout so `src/` and `src/sub/` contend, stored in `$XDG_RUNTIME_DIR/recast/` rather than the worktree. The lock is taken *before* planning. It is advisory and per-user; it coordinates recast processes with each other, not with arbitrary writers. See `docs/src/safety.md` §6.
-- crates.io: `recast-cli`, `recast-mcp` and `recast-core` are all shipped (the bare `recast` name was taken by an unrelated crate). Path-dep version pin in workspace `Cargo.toml` tracks the workspace version; bump in lockstep per release. Publish order matters — `recast-core` first, since the other two pin `=<version>` and the registry must already have it before they resolve.
-- YAML / TOML grammars — pending tree-sitter v0.25 ABI compatibility upstream.
-- Structural pattern UX — surface friendlier errors when `--ast` parse fails (currently dumps tree-sitter Query error).
-
-## 15. License
-
-MIT. See `LICENSE`.
+- No single command runs the full check, no time limit is built in, CI repeats the commands, and the
+  toolchain is not pinned: TASK-5REN2DVQ.
+- Code holds characters beyond ASCII, and nothing checks for them: TASK-WCT6KJ68.
+- Lints are silenced with `#[allow]`: TASK-FFGDTF5W. A new one uses `#[expect]` with a reason.
+- Errors are ignored without a reason: TASK-8FRX4Z32. A new one gives its reason.
+- Our own names use "kind": TASK-0S78895B. New ones do not.
