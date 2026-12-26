@@ -106,7 +106,8 @@ the last two columns plus a rollback-capable apply.
    - Path arguments are globbed via `globwalk` or `ignore` crate.
    - `.gitignore` / `.ignore` / `.rgignore` respected by default;
      `--no-ignore` to override.
-   - Symlinks not followed by default.
+   - Symlinks not followed by default. One that is named as a path is: its
+     target is rewritten and the link stays.
 7. **Capture-aware replacement.**
    - `$1`, `$2`, `${name}` syntax (Rust regex style).
    - A reference to a group the pattern does not have is refused, where
@@ -310,6 +311,7 @@ the count it owns.
          | "io"
          | "file_changed"
          | "incomplete_rollback"
+         | "hard_linked"
          | "syntax_regression"
          | "batch_conflict"
          | "script_parse"

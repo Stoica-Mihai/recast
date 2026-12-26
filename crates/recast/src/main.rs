@@ -81,6 +81,12 @@ pub(crate) struct GuardOptions {
     #[arg(long, action = ArgAction::SetTrue)]
     allow_syntax_errors: bool,
 
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. By default such a file
+    /// stops the run.
+    #[arg(long, action = ArgAction::SetTrue)]
+    split_hard_links: bool,
+
     /// Skip files larger than N bytes (default 10485760).
     #[arg(long, value_name = "N", default_value_t = 10 * 1024 * 1024)]
     max_bytes: u64,
@@ -324,6 +330,7 @@ impl Cli {
             at_most: self.guard.at_most,
             allow_non_convergent: self.guard.allow_non_convergent,
             allow_syntax_errors: self.guard.allow_syntax_errors,
+            split_hard_links: self.guard.split_hard_links,
             max_bytes: self.guard.max_bytes,
             max_files: self.guard.max_files,
             max_scan: self.guard.max_scan,
@@ -808,6 +815,7 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
         Remedy::NoIgnore => "--no-ignore",
         Remedy::AllowNonConvergent => "--allow-non-convergent",
         Remedy::AllowSyntaxErrors => "--allow-syntax-errors",
+        Remedy::SplitHardLinks => "--split-hard-links",
         Remedy::ForceLock => "--force",
         Remedy::Threads => "--threads",
     }

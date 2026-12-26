@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 
 use tempfile::TempDir;
 
@@ -126,7 +127,7 @@ fn a_file_that_changed_after_it_was_read_ends_the_apply() {
         ("changed", |path| fs::write(path, "Odd B\n").unwrap(), Some("Odd B\n")),
         ("deleted", |path| fs::remove_file(path).unwrap(), None),
         (
-            "replaced by something that is not a file",
+            "replaced by something else",
             |path| {
                 fs::remove_file(path).unwrap();
                 fs::create_dir(path).unwrap();
@@ -322,36 +323,70 @@ fn a_folder_that_may_not_be_read_is_not_synced() {
 }
 
 #[test]
-fn an_apply_keeps_the_mode() {
-    for mode in [0o600, 0o640, 0o644, 0o666, 0o750, 0o400, 0o444, 0o4755] {
-        let dir = TempDir::new().unwrap();
-        let file = dir.path().join("a.txt");
-        fs::write(&file, "Old\n").unwrap();
-        set_mode(&file, mode);
-        let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
-        apply_changes(&plan).unwrap();
-        assert_eq!(mode_of(&file), mode, "{mode:o}");
-        assert_eq!(fs::read_to_string(&file).unwrap(), "New\n", "{mode:o}");
-    }
+fn an_apply_keeps_the_mode_and_the_attributes() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "Old\n").unwrap();
+    xattr::set(&file, "user.origin", b"here").unwrap();
+    set_mode(&file, 0o750);
+    let plan = plan_rewrite("Old", "New", &[dir.path()], &PlanOptions::default()).unwrap();
+    apply_changes(&plan).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "New\n");
+    assert_eq!(mode_of(&file), 0o750);
+    assert_eq!(xattr::get(&file, "user.origin").unwrap().unwrap(), b"here");
 }
 
-/// The new text of a private file could be read by others until the mode of
-/// its temp file was set, which came last.
+/// A link outside the folder of its target, which is `sub/c.txt`.
+fn linked() -> (TempDir, PathBuf, Plan) {
+    let (dir, _) = three_files();
+    let link = dir.path().join("link.txt");
+    symlink("sub/c.txt", &link).unwrap();
+    let plan = plan_rewrite("Old", "New", &[&link], &PlanOptions::default()).unwrap();
+    assert_eq!((plan.changes.len(), &plan.changes[0].path), (1, &link));
+    (dir, link, plan)
+}
+
 #[test]
-fn no_temp_file_can_be_read_by_others_before_its_mode_is_set() {
-    let dir = TempDir::new().unwrap();
-    for (mode, created) in
-        [(0o600, 0o600), (0o644, 0o600), (0o666, 0o600), (0o444, 0o400), (0o044, 0)]
-    {
-        let original = dir.path().join(format!("{mode:o}.txt"));
-        fs::write(&original, "Old\n").unwrap();
-        set_mode(&original, mode);
-        let temp = dir.path().join(format!("{mode:o}.tmp"));
-        let original = fs::metadata(&original).unwrap();
-        let file = create_temp(&temp, &original).unwrap();
-        assert_eq!(mode_of(&temp), created, "{mode:o}");
-        copy_access(&file, &original).unwrap();
-        assert_eq!(mode_of(&temp), mode, "{mode:o}");
+fn an_apply_to_a_link_writes_beside_its_target() {
+    let (dir, link, plan) = linked();
+    let target = dir.path().join("sub/c.txt");
+    let err = apply_with(&plan, |_| {
+        assert_eq!(fs::read_to_string(&target).unwrap(), "New C\n");
+        only_file_with(&dir.path().join("sub"), ".c.txt.recast.bak");
+        Err(injected(&dir))
+    })
+    .unwrap_err();
+    assert!(err.to_string().ends_with("injected"), "{err}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "Old C\n");
+    apply_changes(&plan).unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "New C\n");
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("sub/c.txt"));
+    let names: Vec<String> = tree(dir.path()).into_keys().collect();
+    assert_eq!(names, ["a.txt", "b.txt", "link.txt", "sub/c.txt"]);
+}
+
+#[test]
+fn a_link_that_leads_elsewhere_after_it_was_read_ends_the_apply() {
+    type Disturb = fn(&Path);
+    let cases: [(&str, Disturb); 3] = [
+        ("replaced by something else", |link| {
+            fs::remove_file(link).unwrap();
+            symlink("a.txt", link).unwrap();
+        }),
+        ("replaced by something else", |link| {
+            fs::remove_file(link).unwrap();
+            fs::write(link, "Old C\n").unwrap();
+        }),
+        ("deleted", |link| fs::remove_file(link).unwrap()),
+    ];
+    for (change, disturb) in cases {
+        let (dir, link, plan) = linked();
+        disturb(&link);
+        let err = apply_changes(&plan).unwrap_err();
+        let Error::FileChanged { path, change: said } = &err else { panic!("{err}") };
+        assert_eq!((path, *said), (&link, change));
+        assert_eq!(fs::read_to_string(dir.path().join("sub/c.txt")).unwrap(), "Old C\n");
+        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "Old A\n");
     }
 }
 
@@ -360,10 +395,14 @@ fn a_copy_that_replaces_a_rename_leaves_one_file() {
     let dir = TempDir::new().unwrap();
     let (src, dst) = (dir.path().join("src"), dir.path().join("dst"));
     fs::write(&src, "text\n").unwrap();
-    set_mode(&src, 0o640);
+    xattr::set(&src, "user.origin", b"here").unwrap();
+    set_mode(&src, 0o440);
+    // A rollback copies over the text that the apply wrote.
+    fs::write(&dst, "a longer text\n").unwrap();
     copy_and_remove(&src, &dst).unwrap();
     assert_eq!(tree(dir.path()), as_tree(&[("dst", "text\n")]));
-    assert_eq!(mode_of(&dst), 0o640);
+    assert_eq!(mode_of(&dst), 0o440);
+    assert_eq!(xattr::get(&dst, "user.origin").unwrap().unwrap(), b"here");
 
     // Nothing to copy from, and nothing to copy to.
     assert_eq!(copy_and_remove(&src, &dst).unwrap_err().kind(), ErrorKind::NotFound);

@@ -14,6 +14,7 @@ use crate::plan::{FileChange, Plan, PlanOutcome};
 fn change(path: &str, matches: usize, before: &str, after: &str) -> FileChange {
     FileChange {
         path: PathBuf::from(path),
+        link_target: None,
         matches,
         before: before.to_owned(),
         after: after.to_owned(),

@@ -54,6 +54,10 @@ pub struct PlanOptions {
     /// extension maps to a compiled grammar are checked; everything
     /// else passes through unguarded.
     pub allow_syntax_errors: bool,
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. Off by default, which
+    /// refuses the rewrite.
+    pub split_hard_links: bool,
     /// Skip any file larger than this many bytes.
     pub max_bytes: u64,
     /// Refuse to plan if more files than this would change.
@@ -80,6 +84,7 @@ impl Default for PlanOptions {
             at_most: None,
             allow_non_convergent: false,
             allow_syntax_errors: false,
+            split_hard_links: false,
             max_bytes: 10 * 1024 * 1024,
             max_files: DEFAULT_MAX_FILES,
             max_scan: DEFAULT_MAX_SCAN,
@@ -100,6 +105,9 @@ impl PlanOptions {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct FileChange {
     pub path: PathBuf,
+    /// The file that is read and written if `path` is a symlink to it.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub link_target: Option<PathBuf>,
     pub matches: usize,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub before: String,
@@ -108,6 +116,11 @@ pub struct FileChange {
 }
 
 impl FileChange {
+    /// The file that is written: `path`, or what it links to.
+    pub(crate) fn file(&self) -> &Path {
+        self.link_target.as_deref().unwrap_or(&self.path)
+    }
+
     /// Render the unified diff. This can cost more than the rewrite did, so
     /// call it only for a diff that is shown.
     pub fn diff(&self) -> String {
@@ -373,6 +386,7 @@ pub(crate) fn base_digest(mode: &str, opts: &PlanOptions) -> DigestBuilder {
 
     d.bool_field("allow_non_convergent", opts.allow_non_convergent);
     d.bool_field("allow_syntax_errors", opts.allow_syntax_errors);
+    d.bool_field("split_hard_links", opts.split_hard_links);
     d.opt_usize_field("at_least", opts.at_least);
     d.opt_usize_field("at_most", opts.at_most);
     d.field("max_bytes", &opts.max_bytes.to_le_bytes());

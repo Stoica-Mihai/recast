@@ -124,6 +124,23 @@ owner only, and gets the mode of the original once the text is in it. It also
 gets the owner and the group where the system allows that. Where it does not,
 the new group gets no more rights than everyone else had.
 
+**What belongs to a file stays with it.** The new file gets the extended
+attributes and the access list of the original. An attribute that cannot be set
+ends the apply, and the error names it. A few that the system writes itself, such
+as `security.ima`, are left to the system.
+
+**A symlink stays a symlink.** A link that you name as a path, or that is followed
+over MCP with `follow_symlinks`, leads to the file that is rewritten, also when
+that is outside the paths. The temp file and the backup are beside that file. A
+link that leads to another file by the time of the apply is `file_changed`.
+
+**A hard link is not split in silence.** A rewrite puts a new file in the place of
+the original, so the other hard links would keep the old text. When a file that
+would change has more than one, the run stops with `hard_linked` before any
+write, in a preview too. `--split-hard-links` (CLI) or `split_hard_links: true`
+(MCP) goes on: each path in the run becomes a file of its own. A link that is made
+between the plan and the write is not noticed.
+
 **The renames last through a power loss.** Every folder is synced before a backup
 is deleted. A folder that you may not read cannot be synced, and is passed
 over.

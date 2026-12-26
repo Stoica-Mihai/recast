@@ -10,6 +10,11 @@ by its shortest spelling. When the paths name both a symlink and the file it
 points to, the real file is the one shown and written. Two hard links count
 as two files.
 
+A symlink that is itself a path is followed: its target is rewritten, and the
+link stays a link. One without a target is an error. Symlinks below a folder are
+passed over. A file with more than one hard link is not rewritten without
+`--split-hard-links`. See [Safety](safety.md#4-two-phase-apply-with-rollback).
+
 A path is a file, a folder or a glob. Put a glob in quotes, so that the shell
 leaves it alone:
 
@@ -56,6 +61,7 @@ different the next time. The rewrite and its digest are not affected.
 | `--at-most N`       | `∞`     | Require at most N matches                       |
 | `--allow-non-convergent` | off | Skip the idempotency check                     |
 | `--allow-syntax-errors` | off | Skip the syntax-regression guard (see [Safety](safety.md)) |
+| `--split-hard-links` | off | Rewrite a file that has other hard links. They keep the old text |
 
 ## Filters
 

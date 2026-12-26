@@ -33,6 +33,7 @@ fn a_text_preview_holds_every_diff_in_order_past_one_chunk() {
         let names: Vec<String> = (0..count).map(|n| format!("f{n:03}.txt")).collect();
         let changes = names.iter().map(|name| FileChange {
             path: PathBuf::from(name),
+            link_target: None,
             matches: 1,
             before: "old\n".to_owned(),
             after: "new\n".to_owned(),
@@ -266,6 +267,7 @@ fn every_option_is_part_of_the_approval() {
         PlanOptions { at_most: Some(2), ..plain() },
         PlanOptions { allow_non_convergent: true, ..plain() },
         PlanOptions { allow_syntax_errors: true, ..plain() },
+        PlanOptions { split_hard_links: true, ..plain() },
         PlanOptions { max_bytes: 2, ..plain() },
         PlanOptions { max_files: 2, ..plain() },
         PlanOptions { max_scan: 2, ..plain() },

@@ -225,6 +225,7 @@ written all the same:
     | "io"
     | "file_changed"
     | "incomplete_rollback"
+    | "hard_linked"
     | "syntax_regression"
     | "script_parse"
     | "script_runtime"
@@ -240,7 +241,7 @@ written all the same:
   "remedies": [
       "at_least" | "at_most" | "max_bytes" | "max_files" | "max_scan"
     | "word" | "without_word" | "ignore_case" | "hidden" | "no_ignore"
-    | "allow_non_convergent" | "allow_syntax_errors"
+    | "allow_non_convergent" | "allow_syntax_errors" | "split_hard_links"
     | "force_lock" | "threads"
   ],
   "near_misses": { /* see above */ },  // only in too_few_matches

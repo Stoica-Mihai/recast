@@ -39,6 +39,7 @@ tree-sitter-md = { workspace = true, optional = true }
 tracing.workspace = true
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+xattr.workspace = true
 
 [features]
 default = []

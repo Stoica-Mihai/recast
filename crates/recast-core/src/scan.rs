@@ -8,7 +8,7 @@ use tracing::{debug, trace};
 
 use crate::candidate::{Candidate, ReadLimits, ResultLimit};
 use crate::digest::DigestBuilder;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::near_miss::{Scope, find_near_misses};
 use crate::plan::{FileChange, Plan, PlanOptions, PlanOutcome, check_match_counts};
 use crate::rewrite::RewriteOutcome;
@@ -21,6 +21,7 @@ use crate::walker::{Found, FoundFile};
 /// digest exists to close.
 pub(crate) struct Scanned {
     path: PathBuf,
+    link_target: Option<PathBuf>,
     content: Vec<u8>,
     skipped: Option<SkippedFile>,
     change: Option<FileChange>,
@@ -54,17 +55,28 @@ impl<'a, F> Scan<'a, F> {
         rewrite: impl FnOnce(&str) -> Result<RewriteOutcome>,
     ) -> Result<Scanned> {
         let path = file.path.clone();
-        let (before, content) = match self.limits.read(file)? {
-            Candidate::Text { text, content } => (text, content),
-            Candidate::Skipped { file, content } => {
-                return Ok(Scanned { path, content, skipped: Some(file), change: None });
-            }
+        let link_target = file.link_target();
+        let unchanged = |content, skipped| {
+            Ok(Scanned {
+                path: path.clone(),
+                link_target: link_target.clone(),
+                content,
+                skipped,
+                change: None,
+            })
+        };
+        let (before, content, hard_links) = match self.limits.read(file)? {
+            Candidate::Text { text, content, hard_links } => (text, content, hard_links),
+            Candidate::Skipped { file, content } => return unchanged(content, Some(file)),
         };
         let RewriteOutcome { after, matches } = rewrite(&before)?;
         if matches == 0 || after == before {
-            return Ok(Scanned { path, content, skipped: None, change: None });
+            return unchanged(content, None);
         }
         trace!(path = %path.display(), matches, "file would change");
+        if hard_links > 1 && !self.opts.split_hard_links {
+            return Err(Error::HardLinked { path, links: hard_links });
+        }
 
         #[cfg(any(
             feature = "lang-rust",
@@ -76,8 +88,15 @@ impl<'a, F> Scan<'a, F> {
             crate::structural::guard_syntax(&path, &before, &after)?;
         }
 
-        let change = FileChange { path: path.clone(), matches, before, after };
-        Ok(Scanned { path, content, skipped: None, change: self.changed.admit(change) })
+        let change = FileChange {
+            path: path.clone(),
+            link_target: link_target.clone(),
+            matches,
+            before,
+            after,
+        };
+        let change = self.changed.admit(change);
+        Ok(Scanned { path, link_target, content, skipped: None, change })
     }
 
     /// Fold the results into a [`Plan`]. The match-count guard runs before
@@ -96,7 +115,13 @@ impl<'a, F> Scan<'a, F> {
         self.changed.check()?;
         for folder in self.found.take_skipped()? {
             let path = folder.path.clone();
-            scanned.push(Scanned { path, content: vec![], skipped: Some(folder), change: None });
+            scanned.push(Scanned {
+                path,
+                link_target: None,
+                content: vec![],
+                skipped: Some(folder),
+                change: None,
+            });
         }
 
         // Every candidate goes in, matched or not, in a stable order. A
@@ -109,6 +134,10 @@ impl<'a, F> Scan<'a, F> {
         digest.field("candidates", &(scanned.len() as u64).to_le_bytes());
         for candidate in &scanned {
             digest.field("path", candidate.path.as_os_str().as_bytes());
+            // A link can be turned to another file with the same text.
+            if let Some(target) = &candidate.link_target {
+                digest.field("link_target", target.as_os_str().as_bytes());
+            }
             if let Some(file) = &candidate.skipped {
                 digest.field("skipped", &[file.reason as u8]);
             }

@@ -152,6 +152,11 @@ pub enum Error {
     #[error("rewrite introduced {new_errors} new syntax error(s) in {path} ({lang})")]
     SyntaxRegression { path: PathBuf, lang: &'static str, new_errors: usize },
 
+    #[error(
+        "file {path} is one of {links} hard links to the same text, and a rewrite would change only this one"
+    )]
+    HardLinked { path: PathBuf, links: u64 },
+
     #[error("another recast is already applying to {root} (lockfile {path} held)")]
     Locked { path: PathBuf, root: PathBuf },
 
@@ -200,6 +205,7 @@ pub enum ErrorKind {
     StructuralTemplate,
     StructuralParse,
     SyntaxRegression,
+    HardLinked,
     Locked,
     InvalidThreads,
     ThreadPool,
@@ -230,6 +236,7 @@ pub enum Remedy {
     NoIgnore,
     AllowNonConvergent,
     AllowSyntaxErrors,
+    SplitHardLinks,
     ForceLock,
     Threads,
 }
@@ -261,6 +268,7 @@ impl Error {
             Error::TooFewMatches { .. } => vec![Remedy::AtLeast],
             Error::TooManyMatches { .. } => vec![Remedy::AtMost],
             Error::SyntaxRegression { .. } => vec![Remedy::AllowSyntaxErrors],
+            Error::HardLinked { .. } => vec![Remedy::SplitHardLinks],
             Error::Locked { .. } => vec![Remedy::ForceLock],
             Error::InvalidThreads | Error::ThreadPool(_) => vec![Remedy::Threads],
             Error::InvalidRegex(_)
@@ -320,6 +328,7 @@ impl Error {
             Error::StructuralTemplate(_) => ErrorKind::StructuralTemplate,
             Error::StructuralParse => ErrorKind::StructuralParse,
             Error::SyntaxRegression { .. } => ErrorKind::SyntaxRegression,
+            Error::HardLinked { .. } => ErrorKind::HardLinked,
             Error::Locked { .. } => ErrorKind::Locked,
             Error::InvalidThreads => ErrorKind::InvalidThreads,
             Error::ThreadPool(_) => ErrorKind::ThreadPool,

@@ -714,6 +714,46 @@ fn every_mcp_tool_that_reads_files_takes_a_glob_as_a_path() {
     }
 }
 
+/// A rewrite split hard links in silence, and put a file where a link was. A
+/// tool that lacks the argument ignores it in silence, so each one is tried.
+#[test]
+fn every_mcp_write_mode_keeps_links_and_splits_hard_links_only_when_asked() {
+    let mut server = Server::start();
+    for (dry_run, writer) in WRITE_MODES {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join("src")).unwrap();
+        let (file, other) = (dir.path().join("a.rs"), dir.path().join("b.rs"));
+        fs::write(&file, WRITE_MODE_SOURCE).unwrap();
+        fs::hard_link(&file, &other).unwrap();
+        let link = dir.path().join("src/link.rs");
+        std::os::unix::fs::symlink("../a.rs", &link).unwrap();
+
+        // The link is found below a folder, so it has to be followed.
+        let mut args = write_mode_args(writer, &dir.path().join("src"));
+        args["follow_symlinks"] = json!(true);
+        if writer != "recast_apply" {
+            args["apply"] = json!(true);
+        }
+        for tool in [dry_run, writer] {
+            let reply = server.call_tool(tool, args.clone());
+            let (kind, message, remedies) = error_of(&reply);
+            assert_eq!(
+                (kind.as_str(), &*remedies),
+                ("hard_linked", &["split_hard_links".into()][..])
+            );
+            assert!(message.contains("link.rs is one of 2 hard links"), "{tool}: {message}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), WRITE_MODE_SOURCE, "{tool}");
+        }
+
+        args["split_hard_links"] = json!(true);
+        let reply = server.call_tool(writer, args);
+        assert!(reply.get("error").is_none(), "{writer}: {reply}");
+        assert!(link.is_symlink(), "{writer} replaced the link");
+        assert_ne!(fs::read_to_string(&file).unwrap(), WRITE_MODE_SOURCE, "{writer}");
+        assert_eq!(fs::read_to_string(&other).unwrap(), WRITE_MODE_SOURCE, "{writer}");
+    }
+}
+
 /// A glob started at the first path only, so an excluded file below another
 /// path was changed.
 #[test]

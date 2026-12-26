@@ -6,19 +6,17 @@
 //! `!pattern` works as a per-invocation exclude. No walk enters `.git`,
 //! `.hg`, `.jj` or `.svn`, whatever the filters, unless a root names it.
 //!
-//! ## Symlink semantics
+//! ## Symlinks
 //!
-//! `follow_symlinks=false` (default): symlinks are skipped entirely —
-//! neither the link entry nor its target are visited. Safe by default
-//! for `--apply`: a malicious or accidental link can't redirect a
-//! rewrite onto a file outside the user's chosen root.
+//! By default a symlink below a root is passed over: neither the link nor
+//! its target is visited, so that it cannot lead a rewrite out of the root.
 //!
-//! `follow_symlinks=true`: the walker resolves links and visits their
-//! targets (including targets outside the walker root), but still
-//! honors `.gitignore` along the way and breaks cycles via the
-//! `ignore` crate's built-in loop detection. A dangling link is reported
-//! like a folder that cannot be opened; cycles abort the walk with a
-//! typed error instead of looping forever.
+//! With `follow_symlinks` the walk goes on to the target, also outside the
+//! root, and still honors `.gitignore` along the way. A link without a target
+//! and a cycle of links are reported like a folder that cannot be opened.
+//!
+//! A link that is itself a root is always resolved. Whichever way a link was
+//! found, a rewrite goes to its target, and the link stays a link.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -80,6 +78,11 @@ pub(crate) struct FoundFile {
 impl FoundFile {
     pub(crate) fn below_root(path: PathBuf, identity: PathBuf) -> Self {
         Self { path, identity, is_named: false, is_link: false }
+    }
+
+    /// The file that `path` leads to if it is a symlink.
+    pub(crate) fn link_target(&self) -> Option<PathBuf> {
+        self.is_link.then(|| self.identity.clone())
     }
 
     /// Take the path of `other`, the same file, if it is the better one to
@@ -220,7 +223,9 @@ pub(crate) fn distinct_files(
             };
             roots.insert(root.to_path_buf(), resolved);
         }
-        let identity = roots[root].join(below);
+        // Joining nothing would add a `/`, and no file has such a name.
+        let is_root = below.as_os_str().is_empty();
+        let identity = if is_root { roots[root].clone() } else { roots[root].join(below) };
         // The walker does not report a link that is itself a root.
         let is_link = entry.path_is_symlink() || (is_named && path.is_symlink());
         let file = FoundFile { identity, is_named, is_link, path: entry.into_path() };

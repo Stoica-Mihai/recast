@@ -160,6 +160,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   a folder was not synced at all for a path such as `a.txt` without a folder in
   front.
 
+- **A symlink that is named as a path stays a symlink.** An apply put a file in
+  its place and left the target as it was. Now the target is rewritten. The same
+  goes for links that are followed over MCP with `follow_symlinks`.
+
+- **Extended attributes and access lists survive an apply.** They were lost. In a
+  folder that gives an access list to every new file, the rewritten file got
+  that list, so that others could read a file they could not read before.
+
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
 
@@ -211,6 +219,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   many files a run may read has its own limit, `--max-scan`, 100000 by
   default. The MCP arguments are `max_files` and `max_scan`.
 
+- **Breaking: a file with other hard links is not rewritten unless you say so.**
+  The rewrite made it a file of its own without a word, and the other links kept
+  the old text. A run that would change such a file now stops with the new error
+  `hard_linked`, before any write. Pass `--split-hard-links`, or
+  `split_hard_links` over MCP, to rewrite it all the same.
+
 - **Breaking: `at_least` is no longer a remedy for zero matches.** It told an
   agent to accept that nothing was found, which hides a wrong pattern. It is
   still offered when some matches were found and more were required. Pass
@@ -235,6 +249,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `json::from_apply` take the limit for the diffs, and `JsonFile::path` is
   a string. `FileChange::permissions` is gone, because the apply reads them
   itself, and `ApplyOutcome` has `not_removed` and is no longer `Copy`.
+  `FileChange::link_target` is the file behind a symlink, and `PlanOptions` has
+  `split_hard_links`.
 
 - **`recast-core` no longer depends on `tempfile`.** Only its tests use it.
 

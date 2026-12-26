@@ -508,6 +508,8 @@ impl ServerHandler for RecastServer {
                  lock. Wait and retry, or tell the user. There is no force argument.\n\
                  - `kind: \"file_changed\"`: a file was edited while the apply ran, and \
                  everything was undone. Preview again.\n\
+                 - `kind: \"hard_linked\"`: the file has other names that would keep the old \
+                 text. Ask the user before you set `split_hard_links`.\n\
                  - `kind: \"incomplete_rollback\"`: `not_restored` lists files without their \
                  original text, each with the `backup` that holds it. Stop and tell the user. \
                  Do NOT call `recast_recover`, it can delete those backups."
@@ -562,7 +564,9 @@ pub struct RewriteArgs {
     /// Disable `.gitignore` filtering.
     #[serde(default)]
     pub no_ignore: bool,
-    /// Follow symlinks. Off by default for safety.
+    /// Follow symlinks below the paths. Off by default for safety: a rewrite
+    /// changes the target, also outside the paths, and keeps the link. A
+    /// symlink that is itself a path is always followed.
     #[serde(default)]
     pub follow_symlinks: bool,
     /// Ripgrep `--type` filter (e.g. `["rust", "ts"]`).
@@ -597,6 +601,11 @@ pub struct RewriteArgs {
     /// extension maps to a compiled grammar) is rejected.
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. By default such a file
+    /// stops the run.
+    #[serde(default)]
+    pub split_hard_links: bool,
     /// Return at most this many bytes of diff. Defaults to 32768. Every
     /// file is still listed, and `diffs_truncated` says when some diff was
     /// cut or left out. 0 leaves out all of them.
@@ -673,6 +682,11 @@ pub struct StructuralArgs {
     /// Skip the syntax-regression guard (see RewriteArgs).
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. By default such a file
+    /// stops the run.
+    #[serde(default)]
+    pub split_hard_links: bool,
     /// Return at most this many bytes of diff. Defaults to 32768. Every
     /// file is still listed, and `diffs_truncated` says when some diff was
     /// cut or left out. 0 leaves out all of them.
@@ -860,6 +874,7 @@ impl RewriteArgs {
             at_most: self.at_most,
             allow_non_convergent: self.allow_non_convergent,
             allow_syntax_errors: self.allow_syntax_errors,
+            split_hard_links: self.split_hard_links,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
             max_scan: self.max_scan,
@@ -904,6 +919,11 @@ pub struct BatchArgs {
     pub at_most: Option<usize>,
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. By default such a file
+    /// stops the run.
+    #[serde(default)]
+    pub split_hard_links: bool,
     /// Return at most this many bytes of diff. Defaults to 32768. Every
     /// file is still listed, and `diffs_truncated` says when some diff was
     /// cut or left out. 0 leaves out all of them.
@@ -941,6 +961,7 @@ impl BatchArgs {
             // Each rule's map validated its own stability when built.
             allow_non_convergent: true,
             allow_syntax_errors: self.allow_syntax_errors,
+            split_hard_links: self.split_hard_links,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
             max_scan: self.max_scan,
@@ -985,6 +1006,11 @@ pub struct RenameArgs {
     pub at_most: Option<usize>,
     #[serde(default)]
     pub allow_syntax_errors: bool,
+    /// Rewrite a file that has other hard links. It becomes a file of its
+    /// own, and the other links keep the old text. By default such a file
+    /// stops the run.
+    #[serde(default)]
+    pub split_hard_links: bool,
     /// Return at most this many bytes of diff. Defaults to 32768. Every
     /// file is still listed, and `diffs_truncated` says when some diff was
     /// cut or left out. 0 leaves out all of them.
@@ -1028,6 +1054,7 @@ impl RenameArgs {
             // and chains this mode exists to allow.
             allow_non_convergent: true,
             allow_syntax_errors: self.allow_syntax_errors,
+            split_hard_links: self.split_hard_links,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
             max_scan: self.max_scan,
@@ -1056,6 +1083,7 @@ impl StructuralArgs {
             at_most: self.at_most,
             allow_non_convergent: true,
             allow_syntax_errors: self.allow_syntax_errors,
+            split_hard_links: self.split_hard_links,
             max_bytes: self.max_bytes,
             max_files: self.max_files,
             max_scan: self.max_scan,
@@ -1133,6 +1161,7 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::NoIgnore => Some("no_ignore"),
         Remedy::AllowNonConvergent => Some("allow_non_convergent"),
         Remedy::AllowSyntaxErrors => Some("allow_syntax_errors"),
+        Remedy::SplitHardLinks => Some("split_hard_links"),
         Remedy::Threads => None,
         Remedy::ForceLock => None,
     }

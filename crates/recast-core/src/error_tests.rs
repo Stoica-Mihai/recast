@@ -71,6 +71,7 @@ fn authored_messages() -> Vec<Error> {
         Error::StructuralTemplate("bad".to_owned()),
         Error::StructuralParse,
         Error::SyntaxRegression { path: p(), lang: "rust", new_errors: 2 },
+        Error::HardLinked { path: p(), links: 2 },
         Error::Locked { path: PathBuf::from("/run/x.lock"), root: p() },
         Error::InvalidThreads,
         Error::ThreadPool("bad".to_owned()),
@@ -83,7 +84,7 @@ fn authored_messages() -> Vec<Error> {
 /// used to appear; the knob belongs in `remedies()` instead.
 #[test]
 fn core_messages_never_name_a_front_end_flag() {
-    const MCP_ARGS: [&str; 12] = [
+    const MCP_ARGS: [&str; 13] = [
         "ignore_case",
         "no_ignore",
         "at_least",
@@ -96,6 +97,7 @@ fn core_messages_never_name_a_front_end_flag() {
         "script_source",
         "script_path",
         "follow_symlinks",
+        "split_hard_links",
     ];
     for err in authored_messages() {
         let msg = err.to_string();
@@ -188,6 +190,12 @@ fn too_few_matches_hands_over_the_skipped_files_of_either_sort() {
         assert_eq!(too_few(0).with_skipped(&skipped).skipped(), Some(&skipped));
     }
     assert_eq!(too_few(0).skipped(), None);
+}
+
+#[test]
+fn a_hard_linked_file_offers_to_split_the_links() {
+    let linked = Error::HardLinked { path: PathBuf::new(), links: 2 };
+    assert_eq!(linked.remedies(), &[Remedy::SplitHardLinks]);
 }
 
 #[test]
