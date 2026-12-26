@@ -202,10 +202,6 @@ fn a_missing_path_beside_an_existing_one_is_an_error() {
 
 #[test]
 fn walker_does_not_loop_on_symlink_cycle_when_following() {
-    // Symlink cycle: link_a → link_b, link_b → link_a. With
-    // follow_symlinks=true the walker must not recurse forever; the
-    // ignore crate's WalkBuilder tracks visited directories and
-    // breaks cycles via its built-in loop detection.
     use std::os::unix::fs::symlink;
 
     let dir = TempDir::new().unwrap();
@@ -214,10 +210,13 @@ fn walker_does_not_loop_on_symlink_cycle_when_following() {
     symlink(root.join("link_b"), root.join("link_a")).unwrap();
     symlink(root.join("link_a"), root.join("link_b")).unwrap();
     let opts = WalkOptions { follow_symlinks: true, ..Default::default() };
-    // The walk completes (no infinite loop). Result may carry a Walk
-    // error for the cycle, which we want surfaced rather than swallowed
-    // — callers can decide whether a cycle is fatal.
-    let _ = walk_paths(&[root], &opts);
+    let found = find_files(&[root], &opts).unwrap();
+    let paths: Vec<PathBuf> = found.files.iter().map(|file| file.path.clone()).collect();
+    assert_eq!(paths, [root.join("real.txt")]);
+    let unreadable: Vec<&PathBuf> = found.unreadable.values().map(|entry| &entry.path).collect();
+    assert_eq!(unreadable, [&root.join("link_a"), &root.join("link_b")]);
+    let message = walk_paths(&[root], &opts).unwrap_err().to_string();
+    assert!(message.contains("Too many levels of symbolic links"), "{message}");
 }
 
 #[test]

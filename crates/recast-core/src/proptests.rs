@@ -4,6 +4,7 @@
 //! pathological data.
 
 #![allow(clippy::unwrap_used)]
+#![expect(clippy::let_underscore_must_use, reason = "an error is as good as a result here")]
 
 use std::path::Path;
 

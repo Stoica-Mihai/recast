@@ -108,6 +108,10 @@ impl Server {
 }
 
 impl Drop for Server {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a panic here would hide the one of the test, and the server may have ended"
+    )]
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();

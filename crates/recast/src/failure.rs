@@ -57,6 +57,7 @@ pub(crate) fn exit_code(err: &CoreError) -> u8 {
 /// passes here, so none can leave a `--json` caller without a report.
 pub(crate) fn report(err: &anyhow::Error, as_json: bool) -> u8 {
     let code = err.downcast_ref::<CoreError>().map_or(EXIT_INTERNAL, exit_code);
+    // If stdout takes no report, stderr gets the error as text.
     if as_json && print_line(&json_report(err, code)).is_ok() {
         return code;
     }

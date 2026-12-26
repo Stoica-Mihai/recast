@@ -187,6 +187,7 @@ impl Moved<'_> {
     /// Move the original back, or say why it is still the backup.
     fn restore(&self) -> Option<NotRestored> {
         let path = &self.change.path;
+        // What cannot be read is left to the rename, which says why it fails.
         let is_file = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
         let detail =
             if is_file && fs::read(path).is_ok_and(|text| text != self.change.after.as_bytes()) {

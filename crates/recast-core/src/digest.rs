@@ -32,11 +32,7 @@ impl PlanDigest {
     /// Full hex. This is what `--expect` takes — abbreviations are for
     /// reading, not for approving.
     pub fn to_hex(self) -> String {
-        self.0.iter().fold(String::with_capacity(64), |mut s, b| {
-            use fmt::Write as _;
-            let _ = write!(s, "{b:02x}");
-            s
-        })
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     /// First 8 hex characters, for logs and summaries only.
@@ -53,6 +49,7 @@ impl PlanDigest {
         }
         let mut out = [0u8; 32];
         for (i, byte) in out.iter_mut().enumerate() {
+            // Every character is a hex digit, so this cannot fail.
             *byte = u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()?;
         }
         Some(Self(out))

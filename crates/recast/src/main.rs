@@ -411,8 +411,13 @@ fn missing_argument(message: &str) -> CliError {
 }
 
 fn init_tracing() {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "only a second call fails, and a run without a log is still a run"
+    )]
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
+            // Without `RUST_LOG`, or with one that is not valid.
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
         )

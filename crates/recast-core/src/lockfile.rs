@@ -61,6 +61,10 @@ impl WorkspaceLock {
 
 impl Drop for WorkspaceLock {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the file is closed right after this, which releases the lock too"
+        )]
         let _ = self.file.unlock();
     }
 }
@@ -97,6 +101,7 @@ pub fn workspace_root(paths: &[PathBuf]) -> PathBuf {
     let canonical: Vec<PathBuf> = paths
         .iter()
         .map(|path| start_of(path))
+        // The walk that follows reports a path that cannot be resolved.
         .map(|path| std::fs::canonicalize(&path).unwrap_or(path))
         .collect();
     let start = common_ancestor(&canonical).unwrap_or_else(|| PathBuf::from("."));

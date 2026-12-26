@@ -57,6 +57,8 @@ pub(crate) struct NonceGen {
 impl NonceGen {
     pub(crate) fn new() -> Self {
         use std::time::{SystemTime, UNIX_EPOCH};
+        // A clock before 1970 gives numbers that are as good: a name that is
+        // taken is an error, not a file that is overwritten.
         let ts =
             SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
         let seed = ts.wrapping_mul(0x9E37_79B9_7F4A_7C15);

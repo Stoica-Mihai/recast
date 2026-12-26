@@ -67,6 +67,9 @@ unwrap_used = "warn"
 expect_used = "warn"
 todo = "warn"
 dbg_macro = "warn"
+# An ignored error needs an `#[expect]` with its reason.
+let_underscore_must_use = "warn"
+unused_result_ok = "warn"
 
 [profile.release]
 lto = "thin"

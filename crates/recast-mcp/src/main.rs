@@ -19,6 +19,7 @@ async fn main() -> Result<()> {
     // stdout that the MCP client is parsing.
     tracing_subscriber::fmt()
         .with_env_filter(
+            // Without `RUST_LOG`, or with one that is not valid.
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
         )
         .with_writer(std::io::stderr)

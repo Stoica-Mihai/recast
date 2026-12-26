@@ -126,6 +126,9 @@ pub(crate) fn no_file_matches(typed: &Path, roots: &Roots, opts: &WalkOptions) -
 
 /// Each file with whether its own name or that of a folder above it starts
 /// with a dot.
+///
+/// This is for a hint after a run that found nothing. What cannot be read
+/// here is left out of the hint, and the run itself has ended.
 fn list_left_out(
     roots: &Roots,
     opts: &WalkOptions,
@@ -168,6 +171,7 @@ fn list_left_out(
                 }
                 folders.push_back(Folder { path, identity, is_hidden });
             } else if entry_type.is_file() && !is_searched {
+                // Reading the file checks its size again.
                 let size = entry.metadata().map_or(0, |metadata| metadata.len());
                 if size > max_bytes {
                     continue;
@@ -182,7 +186,8 @@ fn list_left_out(
     Ok(files)
 }
 
-/// At most `limit` entries of a folder, by name, and whether that is all.
+/// At most `limit` entries of a folder, by name, and whether that is all. A
+/// folder or an entry that cannot be read gives no hint.
 fn sorted_entries(folder: &Path, limit: usize) -> (Vec<DirEntry>, bool) {
     let Ok(entries) = fs::read_dir(folder) else { return (Vec::new(), true) };
     let mut rest = entries.filter_map(|entry| entry.ok());

@@ -1171,11 +1171,6 @@ fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
 }
 
 fn to_mcp_err(err: recast_core::Error) -> McpError {
-    let kind = err.kind();
-    let kind_str = serde_json::to_value(kind)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "internal".to_owned());
     let remedies: Vec<&'static str> =
         err.remedies().iter().copied().filter_map(remedy_arg).collect();
     let hint = if remedies.is_empty() {
@@ -1183,7 +1178,7 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
     } else {
         format!("; set {}", remedies.join(" or "))
     };
-    let mut data = serde_json::json!({ "kind": kind_str, "remedies": remedies });
+    let mut data = serde_json::json!({ "kind": err.kind(), "remedies": remedies });
     if let Some(near_misses) = err.near_misses() {
         data["near_misses"] = serde_json::json!(near_misses);
     }

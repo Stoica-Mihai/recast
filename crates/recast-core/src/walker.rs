@@ -24,7 +24,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
@@ -283,6 +283,12 @@ fn enters_version_control(entry: &DirEntry) -> bool {
     is_followed_link && is_inside(entry.path()) && !entry.path().parent().is_some_and(is_inside)
 }
 
+/// Lock `mutex`, also after a thread that held it panicked. Each holds a list
+/// that is whole after every step.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A walk that is set up and has not run yet.
 pub(crate) struct Walk {
     builder: WalkBuilder,
@@ -330,37 +336,26 @@ impl Walk {
         self.builder.build_parallel().run(|| {
             Box::new(|result| match result {
                 Ok(entry) => {
-                    if matches!(entry.file_type(), Some(ft) if ft.is_file())
-                        && let Ok(mut sink) = collected.lock()
-                    {
-                        sink.push(entry);
+                    if entry.file_type().is_some_and(|file| file.is_file()) {
+                        locked(&collected).push(entry);
                     }
                     WalkState::Continue
                 }
                 Err(e) if self.goes_on_past(&e) => {
-                    if let Ok(mut sink) = unreadable.lock() {
-                        sink.push(e);
-                    }
+                    locked(&unreadable).push(e);
                     WalkState::Continue
                 }
                 Err(e) => {
-                    if let Ok(mut slot) = first_error.lock()
-                        && slot.is_none()
-                    {
-                        *slot = Some(e);
-                    }
+                    locked(&first_error).get_or_insert(e);
                     WalkState::Quit
                 }
             })
         });
 
-        if let Some(e) = first_error.into_inner().ok().flatten() {
+        if let Some(e) = locked(&first_error).take() {
             return Err(Error::Walk(e));
         }
-        Ok((
-            collected.into_inner().unwrap_or_default(),
-            unreadable.into_inner().unwrap_or_default(),
-        ))
+        Ok((std::mem::take(&mut *locked(&collected)), std::mem::take(&mut *locked(&unreadable))))
     }
 
     /// Walk `roots` with `opts` applied.

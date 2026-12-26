@@ -265,11 +265,10 @@ impl CompiledStructural {
 
     fn new_parser(&self) -> Parser {
         let mut parser = Parser::new();
-        // Language ABI was validated in `compile`, so this call is
-        // infallible in practice. If it somehow does fail, the parser
-        // stays in its unset state and the next `parse()` returns None,
-        // surfacing as Error::StructuralParse — no panic, defined
-        // behavior.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a parser without a language returns no tree, which is Error::StructuralParse"
+        )]
         let _ = parser.set_language(&self.ts_lang);
         parser
     }
@@ -749,8 +748,6 @@ fn emit_node(
     src: &[u8],
     ellipses: &EllipsisIndex,
 ) {
-    use std::fmt::Write as _;
-
     // Iterative: user `--ast` pattern depth is unbounded — recursion
     // would give it a stack-overflow vector.
     enum Frame<'tree> {
@@ -786,14 +783,12 @@ fn emit_node(
                 // literal in the pattern doesn't match every same-kind
                 // sibling in the source.
                 if node.named_child_count() == 0
-                    && let Ok(text) = node.utf8_text(src)
+                    && let Some(text) = text_of(node, src)
                 {
                     let n = *lit_counter;
                     *lit_counter += 1;
-                    let _ = write!(buf, " ({}) @__lit{n}", node.kind());
-                    let mut pred = String::new();
-                    let _ = write!(pred, "(#eq? @__lit{n} \"{}\")", escape_query_string(text));
-                    predicates.push(pred);
+                    buf.push_str(&format!(" ({}) @__lit{n}", node.kind()));
+                    predicates.push(format!("(#eq? @__lit{n} \"{}\")", escape_query_string(text)));
                     continue;
                 }
                 buf.push_str(" (");
@@ -870,11 +865,16 @@ fn escape_query_string(s: &str) -> String {
     out
 }
 
+/// The text of `node`. `src` comes from a `&str`, so there always is one.
+fn text_of<'a>(node: Node<'_>, src: &'a [u8]) -> Option<&'a str> {
+    node.utf8_text(src).ok()
+}
+
 fn metavar_at(node: Node<'_>, src: &[u8]) -> Option<String> {
     if node.named_child_count() != 0 {
         return None;
     }
-    let text = node.utf8_text(src).ok()?;
+    let text = text_of(node, src)?;
     let stripped = text.strip_prefix(METAVAR_PREFIX)?.strip_suffix(METAVAR_SUFFIX)?;
     if stripped.is_empty() {
         return None;
@@ -928,9 +928,7 @@ impl EllipsisIndex {
                 }
                 Step::Exit(node) => {
                     let entry = if node.named_child_count() == 0 {
-                        match node
-                            .utf8_text(src)
-                            .ok()
+                        match text_of(node, src)
                             .and_then(|t| t.strip_prefix(ELLIPSIS_PREFIX))
                             .and_then(|t| t.strip_suffix(METAVAR_SUFFIX))
                             .filter(|name| !name.is_empty())
