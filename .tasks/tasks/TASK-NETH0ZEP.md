@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NETH0ZEP
 story: STORY-RPETQ6CQ
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: [TASK-2ZDA6G5K]
 tags: []
 waiting_on: null
 commits: []
-revision: "HCDAMVD0SYC9"
+revision: "1WJ4DKAJ9F4M"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T19:26:39Z"
-fingerprint: "sha256:7edf21d8e9a10472dbbbbeb41be8c605c6e3e9d378b4e6702b02e32db4d9428b"
+updated: "2026-12-26T19:26:56Z"
+fingerprint: "sha256:6701d27d3063cb13b6409019987afa2006a17dc058712aa6f2147e16e577c95b"
 ---
 
 # Several edits in one call
@@ -56,6 +56,7 @@ An agent with several different text edits makes one call for each, or writes a 
 
 ## History
 
+- 1WJ4DKAJ9F4M 2026-12-26T19:26:56Z claude: Moved review -> done: Accepted: read the whole change, and 27 calls on a release build did as the criteria say, with the files unchanged after each refusal
 - HCDAMVD0SYC9 2026-12-26T19:26:39Z recast-build: Moved in_progress -> review
 - 0SQTYWMKP5SF 2026-12-26T19:26:39Z recast-build: Checked AC-4
 - 3SCHN08WRWCD 2026-12-26T19:26:39Z recast-build: Checked AC-3

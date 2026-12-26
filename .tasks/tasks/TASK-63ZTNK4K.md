@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-63ZTNK4K
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "2GB8BF8YV81X"
+revision: "NYCKRB7QKVVM"
 created: "2026-12-26T18:53:49Z"
-updated: "2026-12-26T19:26:39Z"
-fingerprint: "sha256:86e576cf91cfd45f805ab25ede11dcab46fa1e557d8e3000cecd7ce88db94160"
+updated: "2026-12-26T19:26:56Z"
+fingerprint: "sha256:0fcd5cadda9d698eae2d1c51a0defb4f0f0e14c7a0208d3855a246c46af869e6"
 ---
 
 # Name the rule or the name that matched nothing
@@ -51,6 +51,7 @@ A batch whose second rule has a typo exits 0 when the first one matches, and so 
 
 ## History
 
+- NYCKRB7QKVVM 2026-12-26T19:26:56Z claude: Moved review -> done: Accepted: read the whole change, and 27 calls on a release build did as the criteria say, with the files unchanged after each refusal
 - 2GB8BF8YV81X 2026-12-26T19:26:39Z recast-build: Moved in_progress -> review
 - C894J1NK34JD 2026-12-26T19:26:39Z recast-build: Checked AC-3
 - ZZ01KHCGPD5E 2026-12-26T19:26:39Z recast-build: Checked AC-2
