@@ -429,7 +429,9 @@ impl Walk {
             .follow_links(opts.follow_symlinks);
 
         let names = NameFilter::new(roots, opts)?;
-        builder.overrides(names.globs.clone()).types(names.types.clone());
+        // The types are left to `names`. In ignore 0.4.25 a file of a type that
+        // is asked for passes the check for hidden files.
+        builder.overrides(names.globs.clone());
         let leading_out = Arc::new(Mutex::new(BTreeMap::new()));
         let (allowed_roots, refused) = (opts.allowed_roots.clone(), Arc::clone(&leading_out));
         builder.filter_entry(move |entry| {
@@ -484,27 +486,20 @@ impl NameFilter {
         })
     }
 
-    /// Whether the glob in place of a path and the language let `path` through.
-    /// A type of the `ignore` crate would bring in the hidden files that it
-    /// matches, so the language is not one.
-    fn admits(&self, path: &Path, is_dir: bool) -> bool {
-        self.roots.admits(path, is_dir)
-            && (is_dir
-                || self.language.is_none_or(|language| language.holds(path))
-                || self.globs.matched(path, is_dir).is_whitelist())
-    }
-
-    /// Whether a walk leaves out `path` for its name. The order is that of
-    /// `Ignore::matched` in the `ignore` crate: a glob decides before a type.
-    pub(crate) fn excludes(&self, path: &Path, is_dir: bool) -> bool {
-        if !self.admits(path, is_dir) {
-            return true;
+    /// Whether a walk takes `path` by its name. A glob decides before a type
+    /// and the language.
+    pub(crate) fn admits(&self, path: &Path, is_dir: bool) -> bool {
+        if !self.roots.admits(path, is_dir) {
+            return false;
         }
         let path = path.strip_prefix(".").unwrap_or(path);
         match self.globs.matched(path, is_dir) {
-            Match::Ignore(_) => true,
-            Match::Whitelist(_) => false,
-            Match::None => self.types.matched(path, is_dir).is_ignore(),
+            Match::Ignore(_) => false,
+            Match::Whitelist(_) => true,
+            Match::None => {
+                !self.types.matched(path, is_dir).is_ignore()
+                    && (is_dir || self.language.is_none_or(|language| language.holds(path)))
+            }
         }
     }
 }

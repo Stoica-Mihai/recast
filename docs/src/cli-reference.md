@@ -89,7 +89,8 @@ in ripgrep.
 
 An include glob wins over the ignore rules, as in ripgrep: `-g '*.log'` also
 takes in log files that are hidden or that `.gitignore` names, though not
-those in a hidden or ignored folder.
+those in a hidden or ignored folder. `--type` brings in neither: `--type rust`
+takes a hidden `.build.rs` only with `--hidden`.
 
 No filter brings in the data of version control: `.git`, `.hg`, `.jj` and
 `.svn` are left out of every scan, also with `--hidden` and `--no-ignore`. That

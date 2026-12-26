@@ -1605,6 +1605,26 @@ fn a_link_from_one_root_to_another_is_followed() {
     assert_eq!(report["files_scanned"], 2, "{report}");
 }
 
+#[test]
+fn types_leave_hidden_files_out_unless_they_are_asked_for() {
+    let dir = TempDir::new().unwrap();
+    for name in ["a.rs", ".h.rs"] {
+        fs::write(dir.path().join(name), "foo\n").unwrap();
+    }
+    let mut server = Server::start_in(dir.path());
+    let mut apply = |new: &str, hidden: bool| {
+        let args = json!({
+            "pattern": "foo|bar", "replacement": new, "types": ["rust"], "hidden": hidden,
+        });
+        let reply = server.call_tool("recast_apply", args);
+        assert!(reply.get("error").is_none(), "{reply}");
+        ["a.rs", ".h.rs"].map(|name| fs::read_to_string(dir.path().join(name)).unwrap())
+    };
+    assert_eq!(apply("one", false), ["one\n", "foo\n"]);
+    fs::write(dir.path().join("a.rs"), "foo\n").unwrap();
+    assert_eq!(apply("two", true), ["two\n", "two\n"]);
+}
+
 /// A structural rewrite was never checked for growth, and took every file.
 #[test]
 fn a_structural_call_refuses_growth_and_takes_the_files_of_its_language() {

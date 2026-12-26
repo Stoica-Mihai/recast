@@ -166,7 +166,7 @@ fn list_left_out(
             let path = folder.path.join(&name);
             let identity = folder.identity.join(&name);
             let is_hidden = folder.is_hidden || is_hidden(&name);
-            if is_version_control(&name) || filter.excludes(&path, entry_type.is_dir()) {
+            if is_version_control(&name) || !filter.admits(&path, entry_type.is_dir()) {
                 continue;
             }
             let is_searched = searched.contains(identity.as_path());

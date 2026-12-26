@@ -26,6 +26,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `recast_structural` and for `recast_search` with `lang`. A run without a file
   of the language says how many others it left out, in the message and as
   `files_of_other_types` in `near_misses`.
+- **Breaking: `--type` leaves hidden files out**, as every other run does, and so
+  does `types` over MCP. `--type rust` used to take in `.build.rs` without
+  `--hidden`. When nothing matches, the matches in such files are counted. An
+  include glob that names a hidden file still brings it in.
 - **Breaking: a structural rewrite that would grow on every run is refused**
   with `non_convergent_replacement`, as in regex mode. It used to be written,
   though the safety page promised the check for every rewrite.
