@@ -6,6 +6,7 @@
 //! agent side, no version skew between client and engine.
 
 mod arguments;
+mod parameters;
 mod server;
 
 use anyhow::Result;

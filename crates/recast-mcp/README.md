@@ -78,9 +78,12 @@ Every answer also has `skipped`: how many files could not be searched, and
 which ones may hold matches, because they are not UTF-8, too large or
 unreadable. `strict: true` makes the call fail on one instead.
 
-Each tool accepts typed JSON args (validated against the schema the
-server advertises during MCP handshake) so the agent can't malform
-calls. Engine errors propagate as MCP errors with a stable `kind`
+A call with a missing argument, one of the wrong type or one that the tool
+does not have is refused before anything is read, with the `kind`
+`invalid_arguments`. `recast_preview` and `recast_apply` need a
+`replacement` or a script: only `"replacement": ""` deletes the matches.
+
+Engine errors propagate as MCP errors with a stable `kind`
 discriminator (`too_few_matches`, `non_convergent_replacement`, `io`, …) — agents
 branch on `kind` instead of string-matching messages.
 

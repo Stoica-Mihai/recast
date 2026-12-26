@@ -228,10 +228,10 @@ fn the_advertised_schema_matches_the_documented_arguments() {
 /// A client pays for this text in every session, or each time it loads a
 /// tool. It once took 32,063 bytes.
 #[test]
-fn the_tool_list_takes_at_most_12000_bytes() {
+fn the_tool_list_takes_at_most_12200_bytes() {
     let reply = Server::start().request("tools/list", json!({}));
     let size = reply["result"]["tools"].to_string().len();
-    assert!((1..=12_000).contains(&size), "the tool list takes {size} bytes");
+    assert!((1..=12_200).contains(&size), "the tool list takes {size} bytes");
 }
 
 #[test]
@@ -382,7 +382,8 @@ fn a_call_that_searched_no_file_says_so_over_the_wire() {
     fs::write(dir.path().join("a.bin"), "a\0b").unwrap();
     let mut server = Server::start();
     for tool in ["recast_preview", "recast_apply"] {
-        let args = json!({"pattern": "x", "paths": [dir.path()], "at_least": 0});
+        let args =
+            json!({"pattern": "x", "replacement": "y", "paths": [dir.path()], "at_least": 0});
         let report = contents(&server.call_tool(tool, args)).concat();
         assert!(report.contains(r#""outcome":"nothing_searched""#), "{tool}: {report}");
     }
@@ -714,6 +715,13 @@ fn write_mode_args(tool: &str, dir: &std::path::Path) -> Value {
     }
 }
 
+/// Make a call of `tool` write, where that takes an argument.
+fn set_apply(tool: &str, args: &mut Value) {
+    if !matches!(tool, "recast_search" | "recast_preview" | "recast_apply") {
+        args["apply"] = json!(true);
+    }
+}
+
 const WRITE_MODE_SOURCE: &str = "fn f() {}\nfn g() { let a = Widget; }\n";
 
 /// The removed and the added line that [`write_mode_args`] leads to.
@@ -737,17 +745,19 @@ fn every_mcp_write_mode_answers_with_the_diff_of_each_file() {
             fs::write(dir.path().join(name), WRITE_MODE_SOURCE).unwrap();
         }
         let mut server = Server::start();
-        let mut report = |tool: &str, extra: Value| -> Value {
-            let mut args = write_mode_args(tool, dir.path());
-            args.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-            let reply = server.call_tool(tool, args);
+        let mut report = |tool: &str, args: &Value| -> Value {
+            let reply = server.call_tool(tool, args.clone());
             assert!(reply.get("error").is_none(), "{tool}: {reply}");
             serde_json::from_str(&contents(&reply)[0]).unwrap()
         };
 
-        let whole = report(dry_run, json!({}));
-        let cut = report(dry_run, json!({"max_diff_bytes": 0}));
-        let applied = report(writer, json!({"apply": true}));
+        let mut args = write_mode_args(writer, dir.path());
+        let whole = report(dry_run, &args);
+        args["max_diff_bytes"] = json!(0);
+        let cut = report(dry_run, &args);
+        args = write_mode_args(writer, dir.path());
+        set_apply(writer, &mut args);
+        let applied = report(writer, &args);
 
         for answer in [&whole, &applied] {
             assert_eq!(answer["diffs_truncated"], false, "{writer}: {answer}");
@@ -794,7 +804,7 @@ fn every_mcp_write_mode_refuses_a_stale_approval() {
         fs::write(&bystander, "fn untouched() { moved(); }\n").unwrap();
 
         let mut args = write_mode_args(writer, dir.path());
-        args["apply"] = json!(true);
+        set_apply(writer, &mut args);
         args["expect"] = json!(digest);
         let reply = server.call_tool(writer, args);
         let (kind, message, _) = error_of(&reply);
@@ -828,7 +838,7 @@ fn every_mcp_write_mode_accepts_a_fresh_approval() {
             .to_owned();
 
         let mut args = write_mode_args(writer, dir.path());
-        args["apply"] = json!(true);
+        set_apply(writer, &mut args);
         args["expect"] = json!(digest);
         let reply = server.call_tool(writer, args);
         assert!(reply.get("error").is_none(), "{writer} refused a fresh approval: {reply}");
@@ -917,9 +927,7 @@ fn every_mcp_tool_that_reads_files_takes_a_glob_as_a_path() {
                 "recast_search" => json!({"pattern": "Widget", "paths": [dir.path().join(glob)]}),
                 _ => write_mode_args(tool, &dir.path().join(glob)),
             };
-            if !matches!(tool, "recast_search" | "recast_apply") {
-                args["apply"] = json!(true);
-            }
+            set_apply(tool, &mut args);
             args
         };
         let reply = server.call_tool(tool, with("src/**/*.rs"));
@@ -958,9 +966,7 @@ fn every_mcp_write_mode_keeps_links_and_splits_hard_links_only_when_asked() {
         // The link is found below a folder, so it has to be followed.
         let mut args = write_mode_args(writer, &dir.path().join("src"));
         args["follow_symlinks"] = json!(true);
-        if writer != "recast_apply" {
-            args["apply"] = json!(true);
-        }
+        set_apply(writer, &mut args);
         for tool in [dry_run, writer] {
             let reply = server.call_tool(tool, args.clone());
             let (kind, message, remedies) = error_of(&reply);
@@ -1001,9 +1007,7 @@ fn every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply() {
             for option in ["hidden", "no_ignore", "follow_symlinks"] {
                 args[option] = json!(true);
             }
-            if !matches!(tool, "recast_search" | "recast_apply") {
-                args["apply"] = json!(true);
-            }
+            set_apply(tool, &mut args);
             args
         };
         let texts = contents(&server.call_tool(tool, with(dir.path())));
@@ -1051,9 +1055,7 @@ fn every_mcp_tool_that_reads_files_starts_a_glob_at_each_path() {
                 assert_eq!(scanned(&args), 2, "{order:?}");
             }
             args["globs"] = json!(["!sub/*.rs"]);
-            if !matches!(tool, "recast_search" | "recast_apply") {
-                args["apply"] = json!(true);
-            }
+            set_apply(tool, &mut args);
             assert_eq!(scanned(&args), 2, "{tool}: {order:?}");
             for name in ["a/f.rs", "b/f.rs", "a/sub/f.rs", "b/sub/f.rs"] {
                 let text = fs::read_to_string(dir.path().join(name)).unwrap();
@@ -1112,4 +1114,108 @@ fn a_diverging_rename_map_is_refused_over_the_wire() {
 
     let (kind, message, _) = error_of(&reply);
     assert_eq!(kind, "rename_map_diverges", "{message}");
+
+    let rule = |rename: Value| json!({"paths": [dir.path()], "rename": rename});
+    let rules = [rule(json!({"Foo": "Qux"})), rule(json!({"Foo": "Foo Bar"}))];
+    let reply = server.call_tool("recast_batch", json!({"rewrites": rules}));
+    let (kind, message, _) = error_of(&reply);
+    assert_eq!(kind, "rename_map_diverges", "{message}");
+    assert!(message.starts_with("recast: rule 2 of the batch: "), "{message}");
+}
+
+/// Without a replacement, every match was deleted and the call succeeded.
+#[test]
+fn a_replacement_that_is_not_given_is_refused_and_an_empty_one_deletes() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "old line\n").unwrap();
+    let call = |replacement: Option<Value>| {
+        let mut args = json!({"pattern": "old ", "paths": [dir.path()]});
+        if let Some(replacement) = replacement {
+            args["replacement"] = replacement;
+        }
+        args
+    };
+
+    let mut server = Server::start();
+    for tool in ["recast_preview", "recast_apply"] {
+        for args in [call(None), call(Some(Value::Null))] {
+            let reply = server.call_tool(tool, args);
+            assert_eq!(fs::read_to_string(&file).unwrap(), "old line\n", "{tool}: {reply}");
+            let (kind, message, remedies) = error_of(&reply);
+            assert_eq!((kind.as_str(), remedies.len()), ("invalid_arguments", 0), "{message}");
+            assert!(message.contains("`replacement` is missing"), "{tool}: {message}");
+        }
+        contents(&server.call_tool(tool, call(Some(json!("")))));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "line\n");
+}
+
+/// A misspelled `replacement` deleted every match, and a misspelled `paths`
+/// searched the whole working folder. Neither said a word.
+#[test]
+fn every_mcp_tool_refuses_and_names_an_argument_it_does_not_have() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.rs");
+    fs::write(&file, WRITE_MODE_SOURCE).unwrap();
+
+    let mut server = Server::start_in(dir.path());
+    for tool in tool_names(&mut server) {
+        let valid = match tool.as_str() {
+            "recast_search" => json!({"pattern": "Widget", "paths": [dir.path()]}),
+            _ => write_mode_args(&tool, dir.path()),
+        };
+        let mut calls = vec![];
+        for (right, wrong) in [("replacement", "replcement"), ("paths", "pahts")] {
+            let mut args = valid.clone();
+            let value = args.as_object_mut().unwrap().remove(right).unwrap_or(json!("x"));
+            args[wrong] = value;
+            calls.push((wrong, "`globs`", args));
+        }
+        if tool == "recast_batch" {
+            let mut args = valid.clone();
+            args["rewrites"][0]["pahts"] = json!(["src"]);
+            calls.push(("pahts", "`rename`", args));
+        }
+        for (wrong, own, mut args) in calls {
+            set_apply(&tool, &mut args);
+            let reply = server.call_tool(&tool, args);
+            assert_eq!(fs::read_to_string(&file).unwrap(), WRITE_MODE_SOURCE, "{tool}: {reply}");
+            let (kind, message, remedies) = error_of(&reply);
+            assert_eq!((kind.as_str(), remedies.len()), ("invalid_arguments", 0), "{message}");
+            assert!(message.contains(&format!("`{wrong}`")), "{tool}: {message}");
+            assert!(message.contains(own), "{tool} does not list its own: {message}");
+        }
+    }
+}
+
+/// These errors had a message and nothing for a program to read.
+#[test]
+fn every_call_with_arguments_that_do_not_fit_together_is_invalid_arguments() {
+    let mut server = Server::start();
+    let both = json!({"lang": "rust", "query": "(identifier) @a", "ast_pattern": "f()"});
+    let with_template = |mut args: Value| {
+        args["template"] = json!("");
+        args
+    };
+    for (tool, args, named) in [
+        ("recast_apply", json!({"replacement": "x"}), "`pattern`"),
+        ("recast_apply", json!({"pattern": "x", "replacement": "y", "paths": "src"}), "\"src\""),
+        (
+            "recast_preview",
+            json!({"pattern": "x", "script_source": "\"y\"", "script_path": "y.rhai"}),
+            "`script_path`",
+        ),
+        ("recast_structural", with_template(both.clone()), "`ast_pattern`"),
+        ("recast_structural", with_template(json!({"lang": "rust"})), "`ast_pattern`"),
+        ("recast_search", both, "`ast_pattern`"),
+        ("recast_search", json!({"lang": "rust"}), "`ast_pattern`"),
+        ("recast_search", json!({}), "`pattern`"),
+    ] {
+        let reply = server.call_tool(tool, args);
+        let data = json!({"kind": "invalid_arguments", "remedies": []});
+        assert_eq!(reply["error"]["data"], data, "{tool}: {reply}");
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with("recast: ") && message.contains(named), "{tool}: {message}");
+    }
 }

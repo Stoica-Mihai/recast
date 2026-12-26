@@ -290,7 +290,8 @@ Every error of a `--json` run is printed this way, also one that comes
 before the scan, such as an unreadable batch file or an unknown flag. A
 call that recast refuses for its flags is `invalid_arguments`. It exits
 with 2 when the argument parser finds the mistake, and with 3 when recast
-finds it afterwards.
+finds it afterwards. Over MCP it is the error for an argument that is
+missing, unknown, of the wrong type or in conflict with another one.
 
 `remedies` lists the knobs that could clear this error, most useful
 first, and is empty when the fix is to change the pattern or the tree

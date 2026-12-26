@@ -13,6 +13,7 @@ NOTHING MATCHED
 - Set `hidden` or `no_ignore` only when those files are meant to be changed. Ignored files are mostly build output and dependencies.
 
 ERRORS have a `kind`, and in `remedies` the arguments that could help. Without any, change the pattern or stop.
+- `invalid_arguments`: nothing ran. Correct the arguments as the message says, and call again.
 - `non_convergent_replacement`: the pattern matches its own result, so a second run would change it again. Set `word`, or `allow_non_convergent` when the replacement is meant to keep the match and add to it.
 - `locked`: another process is writing to this tree right now. Wait and try again, or tell the user.
 - `file_changed`: a file was edited during the apply, and everything was undone. Preview again.

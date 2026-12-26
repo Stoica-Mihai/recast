@@ -131,9 +131,10 @@ impl WriteArgs {
 pub struct RewriteArgs {
     /// Regex with lookaround. `.` matches a newline too.
     pub pattern: String,
-    /// `$1` and `${name}` are groups, unless `literal`.
+    /// Required without a script. `$1` and `${name}` are groups, unless
+    /// `literal`.
     #[serde(default)]
-    pub replacement: String,
+    pub replacement: Option<String>,
     /// Rhai code that returns the replacement, from `whole` and `captures[1]`.
     #[serde(default)]
     pub script_source: Option<String>,
@@ -214,6 +215,7 @@ pub struct BatchArgs {
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct BatchArgsRule {
     pub paths: Vec<PathBuf>,
     pub rename: BTreeMap<String, String>,

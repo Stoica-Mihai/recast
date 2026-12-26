@@ -24,7 +24,6 @@ use recast_core::{
     plan_structural_search,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, Content, Implementation, ProtocolVersion, ServerCapabilities, ServerInfo,
 };
@@ -33,6 +32,7 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use crate::arguments::{
     BatchArgs, RenameArgs, RewriteArgs, SearchArgs, StructuralArgs, WriteArgs, shorten_schema,
 };
+use crate::parameters::Parameters;
 
 /// Server handle. Every tool call makes its own plan from its arguments.
 ///
@@ -133,7 +133,7 @@ impl RecastServer {
         let mut rules = Vec::with_capacity(args.rewrites.len());
         for (index, rule) in args.rewrites.into_iter().enumerate() {
             let map = RenameMap::new(rule.rename.into_iter().collect())
-                .map_err(|e| invalid_args(&format!("rule {} of the batch: {e}", index + 1)))?;
+                .map_err(|e| engine_error(&e, &format!("rule {} of the batch: {e}", index + 1)))?;
             rules.push(BatchRule { paths: rule.paths, map });
         }
         let batch = Batch::new(rules).map_err(to_mcp_err)?;
@@ -216,10 +216,16 @@ fn plan_for(args: &RewriteArgs) -> Result<Plan, McpError> {
         (None, Some(path)) => Some(ScriptRewriter::from_file(path).map_err(to_mcp_err)?),
         (None, None) => None,
     };
-    match script {
-        Some(s) => plan_rewrite_scripted(&args.pattern, &s, paths, &opts).map_err(to_mcp_err),
-        None => plan_rewrite(&args.pattern, &args.replacement, paths, &opts).map_err(to_mcp_err),
+    match (script, &args.replacement) {
+        (Some(script), _) => plan_rewrite_scripted(&args.pattern, &script, paths, &opts),
+        (None, Some(replacement)) => plan_rewrite(&args.pattern, replacement, paths, &opts),
+        (None, None) => {
+            return Err(invalid_args(
+                "`replacement` is missing. Give it or a script. An empty one deletes every match",
+            ));
+        }
     }
+    .map_err(to_mcp_err)
 }
 
 /// The lock of the folder that `paths` are in, for a call that writes. It is
@@ -233,18 +239,12 @@ fn lock_to_write(apply: bool, paths: &[PathBuf]) -> Result<Option<WorkspaceLock>
 #[path = "server_tests.rs"]
 mod tests;
 
-/// MCP error for caller-side mistakes (mutual-exclusion violation,
-/// missing required field). Distinguishes "agent sent bad args" from
-/// "engine returned a typed error" so the agent's recovery branches
-/// stay separable.
-fn invalid_args(msg: &str) -> McpError {
-    McpError::invalid_params(msg.to_owned(), None)
+/// The error for a call that is refused before the engine runs.
+pub(crate) fn invalid_args(message: &str) -> McpError {
+    let data = serde_json::json!({ "kind": json::ErrorKind::InvalidArguments, "remedies": [] });
+    McpError::invalid_params(format!("recast: {message}"), Some(data))
 }
 
-/// Convert a `recast-core::Error` into an `McpError` while preserving
-/// the typed kind so callers can branch on the error variant without
-/// string-matching. The MCP error payload carries `{kind, message}` —
-/// agents can dispatch on `kind` programmatically.
 /// Whether this map survives a second run, said in words, because the
 /// difference is invisible in the plan JSON.
 fn rerun_note(map: &RenameMap) -> String {
@@ -314,6 +314,12 @@ fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
 }
 
 fn to_mcp_err(err: recast_core::Error) -> McpError {
+    engine_error(&err, &err.to_string())
+}
+
+/// An error of the engine with its type, its remedies and what it lists.
+/// `message` is its text, or that text with the place it is about.
+fn engine_error(err: &recast_core::Error, message: &str) -> McpError {
     let remedies: Vec<&'static str> =
         err.remedies().iter().copied().filter_map(remedy_arg).collect();
     let hint = if remedies.is_empty() {
@@ -336,5 +342,5 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
             data["not_removed"] = serde_json::json!(rollback.not_removed);
         }
     }
-    McpError::invalid_params(format!("recast: {err}{hint}"), Some(data))
+    McpError::invalid_params(format!("recast: {message}{hint}"), Some(data))
 }

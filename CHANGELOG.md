@@ -292,11 +292,21 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   still offered when some matches were found and more were required. Pass
   `--at-least 0` when no match is what you expect.
 
-- **The MCP tool descriptions are much shorter.** The list of tools takes less
-  than 12,000 bytes, where it had grown to 32,063, and the instructions of the
+- **Breaking: the MCP server refuses a call with a missing or unknown
+  argument.** `recast_apply` without `replacement` deleted every match and
+  reported success, and so did one with the name misspelled. It now needs a
+  `replacement` or a script, and `"replacement": ""` still deletes. Every tool
+  refuses and names an argument it does not have, such as `apply` for
+  `recast_apply`, also inside a rule of `recast_batch`.
+
+  These errors have the `kind` `invalid_arguments`, and so do those for a wrong
+  type and for arguments that exclude each other. They had no `kind` before. A
+  rename map that a batch refuses keeps the `kind` it has in `recast_rename`.
+
+- **The MCP tool descriptions are much shorter.** The list of tools takes about
+  12,100 bytes, where it had grown to 32,063, and the instructions of the
   server are shorter too. Each tool says what a call with it can do wrong,
-  because a client may load one without the others. The arguments, their types
-  and their defaults are the same.
+  because a client may load one without the others.
 
 - **Breaking: the `outcome` of a run that searched no file is
   `nothing_searched`,** with `--json` and over MCP. With `--at-least 0` it was
