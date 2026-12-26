@@ -17,7 +17,7 @@ use tracing::{debug, trace};
 use crate::error::{Error, IoCtx, Result};
 use crate::leftovers::{IncompleteRollback, Leftover, NotRestored};
 use crate::plan::{FileChange, Plan};
-use crate::sibling::{NonceGen, SiblingKind, sibling_temp_name};
+use crate::sibling::{NonceGen, SiblingType};
 use crate::stand_in::create_stand_in;
 
 /// Returned by [`apply_changes`] on success: how many files were
@@ -67,7 +67,8 @@ fn apply_with(plan: &Plan, after_each: impl Fn(usize) -> Result<()>) -> Result<A
         .iter()
         .map(|change| {
             let original = original_metadata(change)?;
-            Ok(Staged { change, original, temp: sibling(change, SiblingKind::Temp, &nonces) })
+            let temp = SiblingType::Temp.path_beside(change.file(), nonces.next());
+            Ok(Staged { change, original, temp })
         })
         .collect::<Result<Vec<Staged>>>()?;
     let mut moved = Vec::with_capacity(staged.len());
@@ -87,10 +88,6 @@ fn apply_with(plan: &Plan, after_each: impl Fn(usize) -> Result<()>) -> Result<A
         }),
         Err(cause) => Err(roll_back(cause, &moved, &staged)),
     }
-}
-
-fn sibling(change: &FileChange, kind: SiblingKind, nonces: &NonceGen) -> PathBuf {
-    change.file().with_file_name(sibling_temp_name(change.file(), kind, nonces))
 }
 
 /// Write every temp file. Syncing takes most of the time, and the kernel can
@@ -114,7 +111,7 @@ impl<'a> Staged<'a> {
         if access(&original_metadata(self.change)?) != access(&self.original) {
             return Err(file_changed(self.change, "given another mode or owner"));
         }
-        let backup = sibling(self.change, SiblingKind::Backup, nonces);
+        let backup = SiblingType::Backup.path_beside(file, nonces.next());
         rename_with_exdev_fallback(file, &backup).io_ctx(file)?;
         moved.push(Moved { change: self.change, backup: backup.clone() });
         // Compared only now, because no program can open it by its path any more.

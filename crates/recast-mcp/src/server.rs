@@ -1139,6 +1139,9 @@ fn rerun_note(map: &RenameMap) -> String {
     }
 }
 
+/// The one [`Remedy`] that is a tool to call and not an argument to set.
+const RECOVER_TOOL: &str = "recast_recover";
+
 /// This server's spelling of a [`Remedy`], or `None` when the knob has
 /// no MCP argument.
 ///
@@ -1162,6 +1165,7 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::AllowNonConvergent => Some("allow_non_convergent"),
         Remedy::AllowSyntaxErrors => Some("allow_syntax_errors"),
         Remedy::SplitHardLinks => Some("split_hard_links"),
+        Remedy::Recover => Some(RECOVER_TOOL),
         Remedy::Threads => None,
         Remedy::ForceLock => None,
     }
@@ -1202,10 +1206,10 @@ fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
 fn to_mcp_err(err: recast_core::Error) -> McpError {
     let remedies: Vec<&'static str> =
         err.remedies().iter().copied().filter_map(remedy_arg).collect();
-    let hint = if remedies.is_empty() {
-        String::new()
-    } else {
-        format!("; set {}", remedies.join(" or "))
+    let hint = match &remedies[..] {
+        [] => String::new(),
+        [RECOVER_TOOL] => format!("; call {RECOVER_TOOL}"),
+        arguments => format!("; set {}", arguments.join(" or ")),
     };
     let mut data = serde_json::json!({ "kind": err.kind(), "remedies": remedies });
     if let Some(near_misses) = err.near_misses() {

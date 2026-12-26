@@ -165,6 +165,12 @@ recast --recover src/
 - Target missing + backup present → rename newest backup back to target
 - Target missing + only temps → leave untouched (can't safely decide)
 
+**No other run reads or writes these files.** A scan passes over them, also with
+`--hidden`, `--no-ignore` or a glob that matches them. Naming one as a path is the
+error `apply_leftover`, which points to `--recover`. The names are
+`.<file>.recast.bak.<number>`, `.<file>.recast.tmp.<number>` and
+`.recast.journal.<number>`.
+
 ## 6. Workspace lock
 
 `--apply` and `--recover` take an exclusive non-blocking lock so two

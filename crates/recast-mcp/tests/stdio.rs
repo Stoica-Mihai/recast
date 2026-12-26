@@ -754,6 +754,43 @@ fn every_mcp_write_mode_keeps_links_and_splits_hard_links_only_when_asked() {
     }
 }
 
+/// An apply with `hidden` after a crash rewrote the text in the backups, and
+/// the recovery then put the wrong text back. A followed link led there too.
+#[test]
+fn every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply() {
+    let mut server = Server::start();
+    for tool in WRITE_MODES.map(|(_, writer)| writer).into_iter().chain(["recast_search"]) {
+        let dir = TempDir::new().unwrap();
+        let backup = dir.path().join(".a.rs.recast.bak.7");
+        for path in [&dir.path().join("a.rs"), &backup] {
+            fs::write(path, WRITE_MODE_SOURCE).unwrap();
+        }
+        std::os::unix::fs::symlink(&backup, dir.path().join("link.rs")).unwrap();
+        let with = |path: &std::path::Path| {
+            let mut args = match tool {
+                "recast_search" => json!({"pattern": "Widget", "paths": [path]}),
+                _ => write_mode_args(tool, path),
+            };
+            for option in ["hidden", "no_ignore", "follow_symlinks"] {
+                args[option] = json!(true);
+            }
+            if !matches!(tool, "recast_search" | "recast_apply") {
+                args["apply"] = json!(true);
+            }
+            args
+        };
+        let texts = contents(&server.call_tool(tool, with(dir.path())));
+        let report: Value = serde_json::from_str(&texts[0]).unwrap();
+        assert_eq!(report["files_scanned"], 1, "{tool}: {report}");
+
+        let (kind, message, remedies) = error_of(&server.call_tool(tool, with(&backup)));
+        let expected = ("apply_leftover", &["recast_recover".to_owned()][..]);
+        assert_eq!((kind.as_str(), &*remedies), expected, "{tool}: {message}");
+        assert!(message.ends_with("; call recast_recover"), "{tool}: {message}");
+        assert_eq!(fs::read_to_string(&backup).unwrap(), WRITE_MODE_SOURCE, "{tool}");
+    }
+}
+
 /// A glob started at the first path only, so an excluded file below another
 /// path was changed.
 #[test]

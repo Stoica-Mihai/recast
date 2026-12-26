@@ -307,6 +307,7 @@ the count it owns.
          | "unknown_group"
          | "invalid_glob"
          | "no_file_matches"
+         | "apply_leftover"
          | "walk"
          | "io"
          | "file_changed"

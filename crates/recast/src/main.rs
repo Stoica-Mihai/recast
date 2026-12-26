@@ -834,6 +834,7 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
         Remedy::SplitHardLinks => "--split-hard-links",
         Remedy::ForceLock => "--force",
         Remedy::Threads => "--threads",
+        Remedy::Recover => "--recover",
     }
 }
 

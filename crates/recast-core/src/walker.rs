@@ -33,6 +33,7 @@ use crate::error::{Error, IoCtx, Result};
 use crate::left_out::{no_file_matches, with_folders_above};
 use crate::lockfile::is_version_control;
 use crate::roots::Roots;
+use crate::sibling::ApplyFile;
 use crate::skipped::SkippedFile;
 
 /// Filters applied while walking `roots`.
@@ -229,6 +230,12 @@ pub(crate) fn distinct_files(
         // The walker does not report a link that is itself a root.
         let is_link = entry.path_is_symlink() || (is_named && path.is_symlink());
         let file = FoundFile { identity, is_named, is_link, path: entry.into_path() };
+        if !walk.lists_leftovers && ApplyFile::is_at(&file.identity) {
+            if is_named {
+                return Err(Error::ApplyLeftover { path: file.path });
+            }
+            continue;
+        }
         insert_or_prefer(&mut found, file);
     }
     let files = sorted_by_path(found);
@@ -299,6 +306,8 @@ pub(crate) struct Walk {
     builder: WalkBuilder,
     roots: HashSet<PathBuf>,
     follows_links: bool,
+    /// List the temp files, backups and journals of an apply as well.
+    lists_leftovers: bool,
 }
 
 impl Walk {
@@ -318,7 +327,7 @@ impl Walk {
             // to ignore's own default (num_cpus) outside a rayon scope.
             .threads(rayon::current_num_threads().max(1));
         let roots = roots.iter().map(|root| root.as_ref().to_path_buf()).collect();
-        Self { builder, roots, follows_links: false }
+        Self { builder, roots, follows_links: false, lists_leftovers: true }
     }
 
     /// Whether the walk goes on past `error`: something below a root could
@@ -367,6 +376,7 @@ impl Walk {
     fn filtered(roots: &Roots, opts: &WalkOptions) -> Result<Self> {
         let mut walk = Self::unfiltered(&roots.paths);
         walk.follows_links = opts.follow_symlinks;
+        walk.lists_leftovers = false;
         let builder = &mut walk.builder;
         builder
             .hidden(!opts.hidden)

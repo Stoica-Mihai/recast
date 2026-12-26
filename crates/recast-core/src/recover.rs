@@ -8,7 +8,7 @@ use tracing::trace;
 
 use crate::commit::rename_with_exdev_fallback;
 use crate::error::{Error, IoCtx, Result};
-use crate::sibling::{SiblingKind, parse_sibling_name};
+use crate::sibling::{ApplyFile, SiblingType};
 use crate::walker::{FoundFile, Walk, distinct_files};
 
 /// Summary of a [`recover_sweep`] call.
@@ -34,25 +34,21 @@ pub fn recover_sweep<P: AsRef<Path>>(roots: &[P]) -> Result<RecoverySummary> {
     let found = distinct_files(&Walk::unfiltered(roots), |p| fs::canonicalize(p))?;
     let found = found.all_readable()?;
     for FoundFile { path, identity, .. } in found {
-        let name = match path.file_name().and_then(|n| n.to_str()) {
-            Some(s) => s.to_owned(),
-            None => continue,
-        };
-        if let Some((target_name, kind, nonce)) = parse_sibling_name(&name) {
+        let Some(name) = path.file_name() else { continue };
+        if let Some(ApplyFile::Sibling { of, sibling_type, number }) = ApplyFile::parse(name) {
             // A recast sibling file lives next to its target, so its
             // path must have a parent. If the walker handed back a
             // parentless path (root-level entry, weird filesystem),
             // bucketing under PathBuf::new() would silently merge
             // unrelated targets, skip instead.
             let Some(parent) = identity.parent() else {
-                trace!(name = %name, "recover: sibling has no parent; skipping");
+                trace!(name = %name.display(), "recover: sibling has no parent; skipping");
                 continue;
             };
-            let target = parent.join(&target_name);
-            let g = groups.entry(target).or_default();
-            match kind {
-                SiblingKind::Backup => g.backups.push((nonce, path.clone())),
-                SiblingKind::Temp => g.temps.push((nonce, path.clone())),
+            let g = groups.entry(parent.join(&of)).or_default();
+            match sibling_type {
+                SiblingType::Backup => g.backups.push((number, path.clone())),
+                SiblingType::Temp => g.temps.push((number, path.clone())),
             }
         }
     }

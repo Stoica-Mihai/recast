@@ -1,50 +1,71 @@
-//! The names of the temp and backup files that an apply puts beside a file:
-//! `.{name}.recast.{tmp|bak}.{number}`.
+//! The names of the files that an apply puts beside the ones it changes:
+//! `.{name}.recast.{tmp|bak}.{number}` and `.recast.journal.{number}`.
 
-use std::path::Path;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 
-#[derive(Copy, Clone)]
-pub(crate) enum SiblingKind {
+const JOURNAL: &str = ".recast.journal.";
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum SiblingType {
     Backup,
     Temp,
 }
 
-impl SiblingKind {
-    fn as_str(self) -> &'static str {
+impl SiblingType {
+    /// What is between the name of the file and the number.
+    fn mark(self) -> &'static str {
         match self {
-            SiblingKind::Backup => "bak",
-            SiblingKind::Temp => "tmp",
+            Self::Backup => ".recast.bak.",
+            Self::Temp => ".recast.tmp.",
         }
     }
 
-    fn from_token(token: &str) -> Option<Self> {
-        match token {
-            "bak" => Some(SiblingKind::Backup),
-            "tmp" => Some(SiblingKind::Temp),
-            _ => None,
+    /// The path for the backup or the temp file of `file`.
+    pub(crate) fn path_beside(self, file: &Path, number: u64) -> PathBuf {
+        let mut name = OsString::from(".");
+        name.push(file.file_name().unwrap_or_default());
+        name.push(self.mark());
+        name.push(number.to_string());
+        file.with_file_name(name)
+    }
+}
+
+pub(crate) fn journal_path(folder: &Path, number: u64) -> PathBuf {
+    folder.join(format!("{JOURNAL}{number}"))
+}
+
+/// A file that an apply wrote for itself, going by its name.
+#[derive(Debug)]
+pub(crate) enum ApplyFile {
+    Sibling { of: OsString, sibling_type: SiblingType, number: u64 },
+    Journal { number: u64 },
+}
+
+impl ApplyFile {
+    /// `None` for an ordinary file.
+    pub(crate) fn parse(name: &OsStr) -> Option<Self> {
+        let name = name.as_bytes();
+        let digits = name.iter().rev().take_while(|byte| byte.is_ascii_digit()).count();
+        let (name, number) = name.split_at(name.len() - digits);
+        // Fails without a digit, and for a number that no apply writes.
+        let number: u64 = std::str::from_utf8(number).ok()?.parse().ok()?;
+        if name == JOURNAL.as_bytes() {
+            return Some(Self::Journal { number });
         }
+        let name = name.strip_prefix(b".")?;
+        [SiblingType::Backup, SiblingType::Temp].into_iter().find_map(|sibling_type| {
+            let of = name.strip_suffix(sibling_type.mark().as_bytes())?;
+            let of = OsStr::from_bytes(of).to_owned();
+            (!of.is_empty()).then_some(Self::Sibling { of, sibling_type, number })
+        })
     }
-}
 
-pub(crate) fn parse_sibling_name(name: &str) -> Option<(String, SiblingKind, u64)> {
-    let rest = name.strip_prefix('.')?;
-    let idx_recast = rest.find(".recast.")?;
-    let (target, suffix) = rest.split_at(idx_recast);
-    if target.is_empty() {
-        return None;
+    /// Whether `path` has the name of such a file.
+    pub(crate) fn is_at(path: &Path) -> bool {
+        path.file_name().is_some_and(|name| Self::parse(name).is_some())
     }
-    let suffix = suffix.strip_prefix(".recast.")?;
-    let dot = suffix.find('.')?;
-    let (kind_str, nonce_str) = suffix.split_at(dot);
-    let kind = SiblingKind::from_token(kind_str)?;
-    let nonce: u64 = nonce_str.strip_prefix('.')?.parse().ok()?;
-    Some((target.to_owned(), kind, nonce))
-}
-
-pub(crate) fn sibling_temp_name(target: &Path, kind: SiblingKind, nonces: &NonceGen) -> String {
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let nonce = nonces.next();
-    format!(".{name}.recast.{token}.{nonce}", token = kind.as_str())
 }
 
 /// The numbers in the names of one apply. The clock is read once, and a
@@ -65,7 +86,7 @@ impl NonceGen {
         Self { seed, counter: std::sync::atomic::AtomicU64::new(0) }
     }
 
-    fn next(&self) -> u64 {
+    pub(crate) fn next(&self) -> u64 {
         use std::sync::atomic::Ordering;
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         self.seed.wrapping_add(n)

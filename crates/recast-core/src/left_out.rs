@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{Error, Result};
 use crate::lockfile::is_version_control;
 use crate::roots::Roots;
+use crate::sibling::ApplyFile;
 use crate::walker::{FoundFile, NameFilter, WalkOptions, find_among};
 
 /// How much one search of left out files may look at.
@@ -170,7 +171,7 @@ fn list_left_out(
                     return Ok(files);
                 }
                 folders.push_back(Folder { path, identity, is_hidden });
-            } else if entry_type.is_file() && !is_searched {
+            } else if entry_type.is_file() && !is_searched && !ApplyFile::is_at(&path) {
                 // Reading the file checks its size again.
                 let size = entry.metadata().map_or(0, |metadata| metadata.len());
                 if size > max_bytes {

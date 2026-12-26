@@ -182,6 +182,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
 
+- **No run reads or writes the files that a killed apply left.** A second apply
+  with `--hidden` rewrote the text in the backups, and `--recover` then put the
+  wrong text back. Temp files and backups are now left out of every scan. One that
+  is named as a path is refused with the new error `apply_leftover`.
+
 ### Changed
 
 - **Breaking: a replacement that names a group the pattern does not have

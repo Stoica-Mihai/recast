@@ -51,6 +51,11 @@ pub enum Error {
     )]
     NoFileMatches { path: PathBuf, hidden: bool, ignored: bool },
 
+    #[error(
+        "{path} is a temp file, a backup or a journal of an apply, and is not searched or rewritten"
+    )]
+    ApplyLeftover { path: PathBuf },
+
     #[error("walk failed: {0}")]
     Walk(#[from] ignore::Error),
 
@@ -179,6 +184,7 @@ pub enum ErrorKind {
     UnknownGroup,
     InvalidGlob,
     NoFileMatches,
+    ApplyLeftover,
     Walk,
     Io,
     FileChanged,
@@ -239,6 +245,8 @@ pub enum Remedy {
     SplitHardLinks,
     ForceLock,
     Threads,
+    /// Undo or finish the apply that left its files behind.
+    Recover,
 }
 
 impl Error {
@@ -254,6 +262,7 @@ impl Error {
                 let hidden = hidden.then_some(Remedy::Hidden);
                 hidden.into_iter().chain(ignored.then_some(Remedy::NoIgnore)).collect()
             }
+            Error::ApplyLeftover { .. } => vec![Remedy::Recover],
             Error::FileTooLarge { .. } => vec![Remedy::MaxBytes],
             Error::TooManyFiles { .. } => vec![Remedy::MaxFiles],
             Error::TooManyScanned { .. } => vec![Remedy::MaxScan],
@@ -302,6 +311,7 @@ impl Error {
             Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
             Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
             Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
+            Error::ApplyLeftover { .. } => ErrorKind::ApplyLeftover,
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,
             Error::FileChanged { .. } => ErrorKind::FileChanged,
