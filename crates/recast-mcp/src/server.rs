@@ -54,7 +54,9 @@ impl RecastServer {
 
 #[tool_router]
 impl RecastServer {
-    #[tool(description = "Dry-run a multi-file regex/literal rewrite. Returns the per-file plan \
+    #[tool(
+        annotations(read_only_hint = true),
+        description = "Dry-run a multi-file regex/literal rewrite. Returns the per-file plan \
                        (paths, match counts, unified diffs) without touching disk. Always call \
                        this before `recast_apply` for any non-trivial change.\n\
                        \n\
@@ -99,7 +101,8 @@ impl RecastServer {
                        \n\
                        For shape-sensitive rewrites (struct literals, enum variants, fn \
                        signatures) use `recast_structural` instead — regex on AST shapes is \
-                       fragile.")]
+                       fragile."
+    )]
     async fn recast_preview(
         &self,
         Parameters(args): Parameters<RewriteArgs>,
@@ -108,7 +111,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![report]))
     }
 
-    #[tool(description = "Atomically apply a multi-file regex/literal rewrite to disk. \
+    #[tool(
+        annotations(read_only_hint = false, destructive_hint = true),
+        description = "Atomically apply a multi-file regex/literal rewrite to disk. \
                        Same argument shape as `recast_preview`; call preview first to inspect \
                        the diff, then call this to land it.\n\
                        \n\
@@ -156,7 +161,8 @@ impl RecastServer {
                        rewriting whole files for a one-token change, hand-rolled find+replace \
                        — once the site count + rollback needs justify it (see WHEN TO USE).\n\
                        \n\
-                       EXAMPLES: see `recast_preview` description — args are identical.")]
+                       EXAMPLES: see `recast_preview` description — args are identical."
+    )]
     async fn recast_apply(
         &self,
         Parameters(args): Parameters<RewriteArgs>,
@@ -171,7 +177,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![report]))
     }
 
-    #[tool(description = "AST-aware multi-file rewrite via tree-sitter. Use whenever the \
+    #[tool(
+        annotations(read_only_hint = false, destructive_hint = true),
+        description = "AST-aware multi-file rewrite via tree-sitter. Use whenever the \
                        change is shape-sensitive — adding a field to every enum variant, \
                        renaming a function and all call sites, swapping arg order, reshaping \
                        struct literals. Regex on AST shapes is fragile; this is not.\n\
@@ -206,7 +214,8 @@ impl RecastServer {
                        Both list each file with its matches and its diff.\n\
                        \n\
                        Default `apply:false` returns a dry-run plan. Exactly one of \
-                       `query` (raw S-expression) or `ast_pattern` (friendly form) is required.")]
+                       `query` (raw S-expression) or `ast_pattern` (friendly form) is required."
+    )]
     async fn recast_structural(
         &self,
         Parameters(args): Parameters<StructuralArgs>,
@@ -244,7 +253,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![report]))
     }
 
-    #[tool(description = "Rename N names across a tree in ONE pass. Use this instead of \
+    #[tool(
+        annotations(read_only_hint = false, destructive_hint = true),
+        description = "Rename N names across a tree in ONE pass. Use this instead of \
                        several `recast_apply` calls whenever the renames touch each other — \
                        that is the case it exists for.\n\
                        \n\
@@ -269,7 +280,8 @@ impl RecastServer {
                        \n\
                        EXAMPLE:\n\
                        \x20  { \"renames\": {\"Foo\":\"Bar\", \"Bar\":\"Baz\"},\n\
-                       \x20    \"paths\":[\"src/\"], \"apply\":true }")]
+                       \x20    \"paths\":[\"src/\"], \"apply\":true }"
+    )]
     async fn recast_rename(
         &self,
         Parameters(args): Parameters<RenameArgs>,
@@ -288,7 +300,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![report, Content::text(rerun_note(&map))]))
     }
 
-    #[tool(description = "Rename the SAME identifier differently in different parts of the \
+    #[tool(
+        annotations(read_only_hint = false, destructive_hint = true),
+        description = "Rename the SAME identifier differently in different parts of the \
                        tree, in one preview and one apply. Use when one name means different \
                        things per module and each needs its own new name.\n\
                        \n\
@@ -312,7 +326,8 @@ impl RecastServer {
                        \x20  { \"rewrites\":[\n\
                        \x20      {\"paths\":[\"src/glob\"],  \"rename\":{\"Outcome\":\"GlobOutcome\"}},\n\
                        \x20      {\"paths\":[\"src/editor\"],\"rename\":{\"Outcome\":\"ReadOutcome\"}}],\n\
-                       \x20    \"apply\":true }")]
+                       \x20    \"apply\":true }"
+    )]
     async fn recast_batch(
         &self,
         Parameters(args): Parameters<BatchArgs>,
@@ -338,7 +353,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![report]))
     }
 
-    #[tool(description = "Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` sibling files \
+    #[tool(
+        annotations(read_only_hint = false, destructive_hint = true),
+        description = "Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` sibling files \
                        from an interrupted `recast_apply` (panic, signal, power loss, OOM). \
                        Restores from backup when the target is missing; deletes stale temps \
                        and backups when the target is present. Idempotent — safe to run \
@@ -347,7 +364,8 @@ impl RecastServer {
                        WHEN TO USE: only after a previous `recast_apply` was killed mid-run, \
                        or when you see `.recast.bak.*` / `.recast.tmp.*` files lingering in \
                        the tree. Normal applies clean up after themselves; you don't need to \
-                       call this routinely.")]
+                       call this routinely."
+    )]
     async fn recast_recover(
         &self,
         Parameters(args): Parameters<RecoverArgs>,
@@ -358,7 +376,9 @@ impl RecastServer {
         Ok(CallToolResult::success(vec![Content::json(summary)?]))
     }
 
-    #[tool(description = "Search for patterns across files and return structured match locations \
+    #[tool(
+        annotations(read_only_hint = true),
+        description = "Search for patterns across files and return structured match locations \
                        (file, line, column, snippet, capture name). Use for code navigation: \
                        finding definitions, usages, callsites — not for rewriting.\n\
                        \n\
@@ -384,7 +404,8 @@ impl RecastServer {
                        \n\
                        Find all Rust function definitions:\n\
                        `{\"lang\": \"rust\", \"ast_pattern\": \"fn $NAME() {}\", \
-                       \"paths\": [\"src/\"]}`")]
+                       \"paths\": [\"src/\"]}`"
+    )]
     async fn recast_search(
         &self,
         Parameters(args): Parameters<SearchArgs>,

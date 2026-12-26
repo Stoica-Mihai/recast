@@ -171,6 +171,25 @@ fn handshake_succeeds_and_every_tool_is_advertised() {
     );
 }
 
+/// No tool said whether it writes, so a client had to treat a preview like
+/// an apply. A tool that writes only with `apply` set can still write.
+#[test]
+fn every_mcp_tool_says_whether_it_can_write() {
+    let mut server = Server::start();
+    let reply = server.request("tools/list", json!({}));
+    let tools = reply["result"]["tools"].as_array().unwrap();
+    assert!(!tools.is_empty(), "{reply}");
+    for tool in tools {
+        let name = tool["name"].as_str().unwrap();
+        let expected = if ["recast_preview", "recast_search"].contains(&name) {
+            json!({"readOnlyHint": true})
+        } else {
+            json!({"readOnlyHint": false, "destructiveHint": true})
+        };
+        assert_eq!(tool["annotations"], expected, "{name}");
+    }
+}
+
 /// The docs promise these argument names. In-process tests construct the
 /// args struct directly and so cannot catch a schema that disagrees.
 #[test]

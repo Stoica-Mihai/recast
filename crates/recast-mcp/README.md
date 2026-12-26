@@ -63,6 +63,11 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 | `recast_search`     | Find match locations (file/line/col/snippet/capture) without rewriting. |
 | `recast_recover`    | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings from a crashed apply. |
 
+`tools/list` marks `recast_preview` and `recast_search` as read-only
+(`readOnlyHint`), so a client can treat them differently. Every other tool
+is marked as one that can write, also those that write only with `apply`
+set.
+
 Every tool that rewrites answers a preview and an apply with the list of
 files, each with its match count and its unified diff. The diffs of one
 answer hold at most 32768 bytes together; `max_diff_bytes` changes that.

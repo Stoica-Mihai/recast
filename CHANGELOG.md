@@ -21,6 +21,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
   A file name that is not UTF-8 no longer makes a `--json` preview fail.
 
+- **The MCP server says which tools only read.** `recast_preview` and
+  `recast_search` carry `readOnlyHint: true`. Every other tool is marked as
+  one that can write, also those that write only with `apply` set.
+
 - **`--batch FILE`: scoped rename batches.** The same identifier renamed
   differently in different parts of the tree, in one preview and one
   apply:
