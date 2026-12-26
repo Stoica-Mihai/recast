@@ -876,6 +876,78 @@ fn literal_flag_writes_dollar_signs_unchanged_on_stdin() {
 }
 
 #[test]
+fn a_reference_to_a_missing_group_is_refused_before_any_write() {
+    for (replacement, message) in [
+        ("$1_new", "refers to `$1_new`, but the pattern has no such group; write `${1}_new`"),
+        ("$1mod", "refers to `$1mod`, but the pattern has no such group; write `${1}mod`"),
+        ("$name", "refers to `$name`, but the pattern has no such group; write `$$`"),
+        ("$9", "refers to `$9`, but the pattern has no such group; write `$$`"),
+    ] {
+        let dir = fixture(&[("a.txt", "x_old\n"), ("b.txt", "y_old\n"), ("c.txt", "none\n")]);
+        recast()
+            .arg("--apply")
+            .arg(r"(\w)_old")
+            .arg(replacement)
+            .arg(dir.path())
+            .assert()
+            .code(3)
+            .stderr(predicate::str::contains(message));
+        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "x_old\n");
+        assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), "y_old\n");
+    }
+}
+
+#[test]
+fn a_reference_to_a_missing_group_has_its_own_json_error() {
+    let dir = fixture(&[("a.txt", "x_old\n")]);
+    recast().arg("--json").arg(r"(\w)_old").arg("$1_new").arg(dir.path()).assert().code(3).stdout(
+        predicate::str::contains(r#""error":"unknown_group""#)
+            .and(predicate::str::contains("`${1}_new`"))
+            .and(predicate::str::contains(r#""remedies":[]"#)),
+    );
+}
+
+#[test]
+fn a_reference_to_a_missing_group_is_refused_on_stdin() {
+    recast()
+        .arg("--stdin")
+        .arg(r"(\w)_old")
+        .arg("$1_new")
+        .write_stdin("x_old\n")
+        .assert()
+        .code(3)
+        .stdout("")
+        .stderr(predicate::str::contains("write `${1}_new`"));
+}
+
+#[test]
+fn a_script_run_ignores_a_reference_to_a_missing_group() {
+    let dir = fixture(&[("up.rhai", "whole.to_upper()"), ("a.txt", "abc\n")]);
+    let script = dir.path().join("up.rhai");
+    recast()
+        .arg("--stdin")
+        .arg("--script")
+        .arg(&script)
+        .arg("abc")
+        .arg("$9")
+        .write_stdin("abc\n")
+        .assert()
+        .success()
+        .stdout("ABC\n");
+
+    recast()
+        .arg("--apply")
+        .arg("--script")
+        .arg(&script)
+        .arg("abc")
+        .arg("$9")
+        .arg(dir.path().join("a.txt"))
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "ABC\n");
+}
+
+#[test]
 fn word_flag_rewrites_only_whole_words() {
     let dir = fixture(&[("a.txt", "foo foobar barfoo foo\n")]);
     recast().arg("--apply").arg("--word").arg("foo").arg("X").arg(dir.path()).assert().success();

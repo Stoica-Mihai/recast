@@ -1,10 +1,11 @@
 //! Shared scanners for `$NAME`-style placeholder grammars used by the
-//! regex convergence probe ([`crate::pattern`]) and the structural
-//! mode's pattern preprocess + template parser ([`crate::structural`]).
+//! regex replacement parser ([`crate::replacement`], braces only) and the
+//! structural mode's pattern preprocess + template parser
+//! ([`crate::structural`]).
 //!
 //! Keeping identifier and brace-find logic in one module stops the
-//! three byte walkers from drifting: any future tweak to "what counts
-//! as a metavar name" lands here once instead of in three places.
+//! three walkers from drifting: any future tweak to "what counts as a
+//! metavar name" lands here once instead of in every walker.
 //!
 //! All scanners take the byte index of the leading `$` and return the
 //! inner name range plus the index of the first byte past the

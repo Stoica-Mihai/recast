@@ -1,8 +1,7 @@
 #![no_main]
-//! Fuzz `CompiledPattern::compile` + `is_convergent`. The convergence
-//! probe walks the replacement template byte-by-byte to strip
-//! `$N` / `${name}` placeholders — that walker was a UTF-8 corruption
-//! site fixed in v0.1.8, and the fuzz target locks the fix in.
+//! Fuzz `CompiledPattern::compile` + `is_convergent`. Compiling parses
+//! the `$N` / `${name}` references out of the replacement, which was a
+//! UTF-8 corruption site fixed in v0.1.8.
 
 use libfuzzer_sys::fuzz_target;
 use recast_core::{CompiledPattern, PatternOptions};

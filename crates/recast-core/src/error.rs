@@ -30,6 +30,12 @@ pub enum Error {
     #[error("invalid regex: {0}")]
     InvalidRegex(#[from] regex::Error),
 
+    #[error(
+        "the replacement refers to `{reference}`, but the pattern has no such group; write {}`$$` for a dollar sign",
+        .suggestion.as_ref().map(|s| format!("`{s}` for a group followed by text, or ")).unwrap_or_default()
+    )]
+    UnknownGroup { reference: String, suggestion: Option<String> },
+
     #[error("invalid glob: {0}")]
     InvalidGlob(#[from] globset::Error),
 
@@ -131,6 +137,7 @@ pub enum Error {
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ErrorKind {
     InvalidRegex,
+    UnknownGroup,
     InvalidGlob,
     Walk,
     Io,
@@ -202,6 +209,7 @@ impl Error {
             Error::Locked { .. } => &[Remedy::ForceLock],
             Error::InvalidThreads | Error::ThreadPool(_) => &[Remedy::Threads],
             Error::InvalidRegex(_)
+            | Error::UnknownGroup { .. }
             | Error::InvalidGlob(_)
             | Error::Walk(_)
             | Error::Io { .. }
@@ -225,6 +233,7 @@ impl Error {
     pub fn kind(&self) -> ErrorKind {
         match self {
             Error::InvalidRegex(_) => ErrorKind::InvalidRegex,
+            Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
             Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
             Error::Walk(_) => ErrorKind::Walk,
             Error::Io { .. } => ErrorKind::Io,

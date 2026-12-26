@@ -105,6 +105,8 @@ the last two columns plus a rollback-capable apply.
    - Symlinks not followed by default.
 7. **Capture-aware replacement.**
    - `$1`, `$2`, `${name}` syntax (Rust regex style).
+   - A reference to a group the pattern does not have is refused, where
+     the regex crate would expand it to nothing.
    - `--literal` flag to disable interpolation when the replacement
      contains `$`.
 
@@ -277,6 +279,7 @@ the count it owns.
          | "too_many_files"
          | "file_too_large"
          | "invalid_regex"
+         | "unknown_group"
          | "invalid_glob"
          | "walk"
          | "io"

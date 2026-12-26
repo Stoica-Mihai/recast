@@ -65,6 +65,34 @@ fn a_replacement_that_is_not_literal_is_still_interpolated() {
 }
 
 #[test]
+fn dollar_signs_in_a_template_are_read_as_the_regex_crate_documents() {
+    for (replacement, after) in [
+        ("$0", "x_old"),
+        ("${1}_new", "x_new"),
+        ("$name", "x"),
+        ("${name}_new", "x_new"),
+        ("$$1", "$1"),
+        ("$$$1", "$x"),
+        ("$$", "$"),
+        ("cost $", "cost $"),
+        ("${1", "${1"),
+        ("${1 $1", "${1 x"),
+        ("$é", "$é"),
+        ("$-$1", "$-x"),
+        ("", ""),
+    ] {
+        let p = CompiledPattern::compile(r"(?P<name>\w)_old", replacement, &Default::default());
+        assert_eq!(rewrite_text(&p.unwrap(), "x_old").after, after, "{replacement}");
+    }
+}
+
+#[test]
+fn a_group_that_took_no_part_in_the_match_is_empty() {
+    let p = CompiledPattern::compile("(a)|(b)", "<$2>", &PatternOptions::default()).unwrap();
+    assert_eq!(rewrite_text(&p, "a b").after, "<> <b>");
+}
+
+#[test]
 fn a_literal_replacement_combines_with_word_and_ignore_case() {
     let opts = PatternOptions { literal: true, word: true, ignore_case: true, single_line: false };
     let p = CompiledPattern::compile("cost", "$100", &opts).unwrap();

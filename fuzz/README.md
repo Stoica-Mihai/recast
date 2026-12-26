@@ -35,7 +35,7 @@ fuzzing — never set `RUSTC_BOOTSTRAP=1` in CI for non-fuzz builds.
 |---|---|
 | `compile_friendly_query` | Friendly `--ast` pattern compile: metavar substitution + tree-sitter parse + S-expr emit. Panic / OOM / stack-overflow on adversarial pattern. |
 | `structural_rewrite_friendly` | Full friendly structural pipeline: compile + parse source + splice template + emit rewritten source. |
-| `pattern_compile_convergence` | `CompiledPattern::compile` + `is_convergent`. Stresses the `replacement_probe` byte walker (UTF-8 corruption site fixed in v0.1.8). |
+| `pattern_compile_convergence` | `CompiledPattern::compile` + `is_convergent`. Stresses the replacement parser (UTF-8 corruption site fixed in v0.1.8). |
 
 ## Run
 

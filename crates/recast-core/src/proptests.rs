@@ -61,6 +61,29 @@ proptest! {
     }
 
     #[test]
+    fn a_template_expands_as_the_regex_crate_expands_it(
+        pieces in proptest::collection::vec(
+            proptest::sample::select(vec![
+                "$0", "$1", "$3", "$a", "${1}", "${+1}", "${b.c}", "$$", "$", "${", "{", "}",
+                "1", "_", "a", " ", "\u{e9}",
+            ]),
+            0..8,
+        ),
+    ) {
+        let replacement = pieces.concat();
+        match CompiledPattern::compile(r"(?P<a>x)(y)?(?P<b.c>z)", &replacement, &Default::default()) {
+            Ok(compiled) => {
+                let expected = compiled.regex().replace_all("-xz-xyz-", replacement.as_str());
+                prop_assert_eq!(rewrite_text(&compiled, "-xz-xyz-").after, expected);
+            }
+            Err(crate::Error::UnknownGroup { reference, .. }) => {
+                prop_assert!(replacement.contains(&reference));
+            }
+            Err(other) => prop_assert!(false, "{}", other),
+        }
+    }
+
+    #[test]
     fn label_for_path_never_panics_and_never_yields_curdir_prefix(
         s in proptest::string::string_regex("[./a-zA-Z0-9_-]{0,64}").unwrap(),
     ) {

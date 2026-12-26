@@ -13,6 +13,11 @@ use super::*;
 fn authored_messages() -> Vec<Error> {
     let p = || PathBuf::from("src/a.rs");
     vec![
+        Error::UnknownGroup {
+            reference: "$1_new".to_owned(),
+            suggestion: Some("${1}_new".to_owned()),
+        },
+        Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
         Error::FileTooLarge { path: p(), size: 20_000_000, limit: 10_485_760 },
         Error::TooManyFiles { count: 1500, limit: 1000 },
@@ -95,6 +100,7 @@ fn a_held_lock_offers_only_the_force_knob() {
 #[test]
 fn errors_the_caller_must_fix_themselves_offer_no_knob() {
     for err in [
+        Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::InvalidRenameMap { reason: "x".to_owned() },
         Error::RenameMapDiverges { key: "a".to_owned(), value: "b".to_owned(), rounds: 64 },
         Error::StructuralParse,

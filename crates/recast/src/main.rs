@@ -652,6 +652,8 @@ fn run_stdin(
     replacement: &str,
     script: Option<&ScriptRewriter>,
 ) -> Result<u8> {
+    // A script computes the replacement, so the argument is never read.
+    let replacement = if script.is_some() { "" } else { replacement };
     let compiled = CompiledPattern::compile(pattern, replacement, &cli.pattern_options())
         .context("compile pattern")?;
 

@@ -19,6 +19,24 @@ recast 'fn (\w+)_old\b' 'fn ${1}_new' src/
 literal text, pass `--literal` (`-L`). A `$` in the replacement is then an
 ordinary character, so `$100` is written as `$100`.
 
+Without braces, a name runs on for as long as there are letters, digits and
+underscores. `$1_new` therefore means a group called `1_new`, not group 1
+followed by `_new`. Write `${1}_new` for that, and `$$` for a dollar sign.
+
+A replacement that names a group the pattern does not have is refused with
+`unknown_group` before any file is read, because the text it stands for
+would otherwise be deleted:
+
+```bash
+recast '(\w+)_old' '$1_new' src/
+# recast: the replacement refers to `$1_new`, but the pattern has no such
+# group; write `${1}_new` for a group followed by text, or `$$` for a dollar sign
+```
+
+A group that exists but took no part in a match, such as `$2` when
+`(a)|(b)` matches `a`, is legal and adds nothing. With `--script` the
+replacement is not used, so it is not checked.
+
 ## Whole words
 
 `--word` (`-w`) matches only whole words:

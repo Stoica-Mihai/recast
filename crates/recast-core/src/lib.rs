@@ -18,6 +18,7 @@ mod plan;
 #[cfg(test)]
 mod proptests;
 mod rename;
+mod replacement;
 mod rewrite;
 #[cfg(feature = "script")]
 mod script;

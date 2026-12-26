@@ -49,6 +49,85 @@ fn capture_group_in_replacement_does_not_break_convergence_probe() {
     assert!(p.is_convergent());
 }
 
+fn unknown_group(pattern: &str, replacement: &str) -> (String, Option<String>) {
+    match CompiledPattern::compile(pattern, replacement, &PatternOptions::default()) {
+        Err(crate::Error::UnknownGroup { reference, suggestion }) => (reference, suggestion),
+        other => panic!("`{replacement}` was not refused as an unknown group: {other:?}"),
+    }
+}
+
+#[test]
+fn a_reference_to_a_group_the_pattern_does_not_have_is_refused() {
+    for (replacement, reference) in [
+        ("$1_new", "$1_new"),
+        ("$1mod", "$1mod"),
+        ("$name", "$name"),
+        ("$9", "$9"),
+        ("$2", "$2"),
+        ("a ${2} b", "${2}"),
+        ("${panel.id}-icon", "${panel.id}"),
+        ("${}", "${}"),
+        ("$1 then $x and $y", "$x"),
+        ("$$$2", "$2"),
+        ("$99999999999999999999999", "$99999999999999999999999"),
+    ] {
+        assert_eq!(unknown_group(r"(\w+)_old", replacement).0, reference);
+    }
+}
+
+#[test]
+fn the_refusal_suggests_braces_where_a_group_runs_into_text() {
+    for (pattern, replacement, suggestion) in [
+        (r"(\w+)_old", "$1_new", Some("${1}_new")),
+        (r"(\w+)_old", "$1mod", Some("${1}mod")),
+        (r"(\w+)_old", "$0x", Some("${0}x")),
+        (r"(?P<name>\w+)_old", "$name_new", Some("${name}_new")),
+        (r"(?P<a>\w)(?P<ab>\w)", "$abc", Some("${ab}c")),
+        (r"(\w+)_old", "$9_new", None),
+        (r"(\w+)_old", "$10", None),
+        (r"(\w+)_old", "$name", None),
+        (r"(\w+)_old", "${é}", None),
+    ] {
+        assert_eq!(unknown_group(pattern, replacement).1.as_deref(), suggestion, "{replacement}");
+    }
+}
+
+#[test]
+fn a_group_the_pattern_has_is_accepted() {
+    for (pattern, replacement) in [
+        (r"(\w+)_old", "$0 $1 ${1}_new"),
+        (r"(\w)(\w)", "$2"),
+        (r"(?P<name>\w+)_old", "$name ${name}_new $1"),
+        (r"(a)|(b)", "$2"),
+        (r"\w+", "$$1 $$$$ $ $- ${1 $é $"),
+    ] {
+        let compiled = CompiledPattern::compile(pattern, replacement, &PatternOptions::default());
+        assert!(compiled.is_ok(), "`{replacement}`: {compiled:?}");
+    }
+}
+
+#[test]
+fn a_literal_replacement_is_never_checked_for_groups() {
+    let literal = PatternOptions { literal: true, ..Default::default() };
+    assert!(CompiledPattern::compile("cost", "$1_new ${name}", &literal).is_ok());
+}
+
+#[test]
+fn a_named_reference_does_not_count_as_text_in_the_convergence_probe() {
+    let opts = PatternOptions::default();
+    let p = CompiledPattern::compile(r"(?P<foo>\d)|foo", "$foo", &opts).unwrap();
+    assert!(p.is_convergent());
+
+    let p = CompiledPattern::compile(r"(?P<foo>\d)|foo", "${foo}foo", &opts).unwrap();
+    assert!(!p.is_convergent());
+}
+
+#[test]
+fn an_escaped_dollar_counts_as_a_dollar_in_the_convergence_probe() {
+    let p = CompiledPattern::compile(r"\$1", "$$1", &PatternOptions::default()).unwrap();
+    assert!(!p.is_convergent());
+}
+
 fn word_opts() -> PatternOptions {
     PatternOptions { word: true, ..Default::default() }
 }
@@ -126,7 +205,7 @@ fn dot_matches_newline_by_default() {
 
 #[test]
 fn convergence_probe_preserves_non_ascii_replacement() {
-    // Regression: replacement_probe walked bytes and pushed each as
+    // Regression: the probe walked bytes and pushed each as
     // `char`, which corrupted multibyte UTF-8. The probe `foo` → `baré`
     // must yield a `baré` string that the regex `foo` cannot re-match,
     // i.e. the rewrite is convergent.

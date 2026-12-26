@@ -11,6 +11,11 @@ instead of "looks like it worked".
 
 Override with `--at-least 0` if you really do want to allow no-op runs.
 
+The replacement is checked as well. One that names a group the pattern does
+not have, such as `$1_new` for `(\w+)_old`, is refused with `unknown_group`
+before any write instead of deleting the matched text. There is no
+override: write `${1}_new`, or `$$` for a dollar sign.
+
 ## 2. Idempotency / convergence
 
 Before any write, recast re-applies the rewrite to its own post-image.

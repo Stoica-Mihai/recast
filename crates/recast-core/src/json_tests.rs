@@ -113,6 +113,23 @@ fn error_json_non_convergent_script() {
 }
 
 #[test]
+fn error_json_unknown_group() {
+    let err = Error::UnknownGroup {
+        reference: "$1_new".to_owned(),
+        suggestion: Some("${1}_new".to_owned()),
+    };
+    assert_eq!(
+        from_error(&err, 3).to_line().unwrap(),
+        concat!(
+            r#"{"kind":"error","error":"unknown_group","#,
+            r#""message":"the replacement refers to `$1_new`, but the pattern has no such group; "#,
+            r#"write `${1}_new` for a group followed by text, or `$$` for a dollar sign","#,
+            r#""exit_code":3,"remedies":[]}"#
+        )
+    );
+}
+
+#[test]
 fn error_json_too_many_files() {
     let err = Error::TooManyFiles { count: 1500, limit: 1000 };
     assert_snapshot!(from_error(&err, 3).to_line().unwrap());
@@ -148,6 +165,10 @@ fn error_kind_covers_every_error_variant() {
         (
             Error::NonConvergentScript { path: PathBuf::from("x"), extra: 1 },
             ErrorKind::NonConvergentScript,
+        ),
+        (
+            Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
+            ErrorKind::UnknownGroup,
         ),
         (Error::TooManyFiles { count: 2, limit: 1 }, ErrorKind::TooManyFiles),
         (

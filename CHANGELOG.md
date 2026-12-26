@@ -79,6 +79,19 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 ### Changed
 
+- **Breaking: a replacement that names a group the pattern does not have
+  is refused.** `$1_new` means a group called `1_new`, which used to
+  expand to nothing, so the matched text was deleted and the run exited 0.
+  It now fails before any write with the `unknown_group` error, exit 3,
+  and suggests `${1}_new`. The same goes for `$name`, `$9` and `${}` when
+  there is no such group. Write `$$` for a dollar sign. A group that
+  exists but took no part in the match is still empty, and a `--script`
+  run does not read its replacement.
+
+  The convergence check now reads the replacement the way the rewrite
+  does. An unbraced `$name` used to count as plain text there, which
+  could blame the replacement for a match it does not cause.
+
 - **"atomic" → "rollback-capable" where the claim was unqualified.**
   `commit.rs` gives two-phase commit with rollback: on failure the tree
   is restored to the pre-image. It is not a filesystem transaction — a

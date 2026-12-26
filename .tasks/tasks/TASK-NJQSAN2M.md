@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NJQSAN2M
 story: STORY-V9G6WWPB
 sprint: null
-status: todo
+status: in_progress
 priority: P0
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "7WWD0FR1XPE1"
+revision: "31CTRAQX6096"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:12:15Z"
-fingerprint: "sha256:1d4a6259ed176aaea071c597acf17ad20a8e377271bb7f36522b4c99a665d930"
+updated: "2026-12-26T11:15:51Z"
+fingerprint: "sha256:258ac0999e8fc9ceb1fce3ef8d25379fc57e2c8ac5c41f1ec3845de6e0d2a3d8"
 ---
 
 # Refuse a replacement that names a group the pattern does not have
@@ -41,6 +41,8 @@ The regex crate reads $1_new as a group named 1_new and expands it to nothing, s
 
 ## History
 
+- 31CTRAQX6096 2026-12-26T11:15:51Z recast-build: Moved todo -> in_progress
+- M3KE6R9F2JGZ 2026-12-26T11:15:50Z recast-build: Assigned to recast-build
 - 7WWD0FR1XPE1 2026-12-26T11:12:15Z claude: Added note
 - G0E8BB3X3EHG 2026-12-26T11:12:15Z claude: Edited blockers
 - 86WP402EX034 2026-12-26T11:08:12Z claude: Created

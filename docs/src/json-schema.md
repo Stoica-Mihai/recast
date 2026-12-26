@@ -80,6 +80,7 @@ as a header that appears in that order; the mode-specific count
     | "too_many_files"
     | "file_too_large"
     | "invalid_regex"
+    | "unknown_group"
     | "invalid_glob"
     | "walk"
     | "io"

@@ -126,7 +126,8 @@ recast 'fn (\w+)_old\b' 'fn ${1}_new' src/
 ```
 
 `$1`, `${name}` interpolated; use `--literal` (`-L`) to disable
-interpolation.
+interpolation. A group the pattern does not have is refused, and `$1_new`
+names a group called `1_new`, so write `${1}_new`.
 
 ### Whole words
 

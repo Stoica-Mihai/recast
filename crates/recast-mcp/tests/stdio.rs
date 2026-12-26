@@ -287,6 +287,35 @@ fn a_literal_replacement_keeps_its_dollar_signs_through_the_transport() {
 }
 
 #[test]
+fn a_reference_to_a_missing_group_is_refused_over_the_wire() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("a.txt"), "x_old\n").unwrap();
+    fs::write(dir.path().join("b.txt"), "y_old\n").unwrap();
+
+    let mut server = Server::start();
+    for tool in ["recast_preview", "recast_apply"] {
+        let reply = server.call_tool(
+            tool,
+            json!({"pattern": r"(\w)_old", "replacement": "$1_new", "paths": [dir.path()]}),
+        );
+        let (kind, message, remedies) = error_of(&reply);
+        assert_eq!(kind, "unknown_group", "{tool}: {message}");
+        assert!(message.contains("`$1_new`") && message.contains("`${1}_new`"), "{message}");
+        assert!(remedies.is_empty(), "{tool}: {remedies:?}");
+    }
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "x_old\n");
+    assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), "y_old\n");
+
+    let reply = server.call_tool(
+        "recast_apply",
+        json!({"pattern": r"(\w)_old", "replacement": "${1}_new", "paths": [dir.path()]}),
+    );
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "x_new\n");
+    assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), "y_new\n");
+}
+
+#[test]
 fn dependent_renames_stay_apart_through_the_transport() {
     let dir = TempDir::new().unwrap();
     let target = dir.path().join("c.rs");
