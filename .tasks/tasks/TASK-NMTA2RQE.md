@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NMTA2RQE
 story: STORY-ATQG10EF
 sprint: null
-status: todo
+status: in_progress
 priority: P1
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "V9JA8156ZVPP"
+revision: "EHGWYMWKY7SN"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:37:33Z"
-fingerprint: "sha256:6b4f81771ea5e61b059b415ba584595310bbdbcb31167362dc8bb23ffe376a5c"
+updated: "2026-12-26T15:49:42Z"
+fingerprint: "sha256:96f9e90fdb7e13a4a42afeafb3096f88f34f072716718b0ede099e6878dca08a"
 ---
 
 # Recover the whole apply, not one file at a time
@@ -46,6 +46,7 @@ After a crash between two files, --recover keeps the new first file and the old 
 
 ## History
 
+- EHGWYMWKY7SN 2026-12-26T15:49:42Z recast-build: Moved todo -> in_progress
 - V9JA8156ZVPP 2026-12-26T15:37:33Z claude: Added AC-8
 - 6ZJJV004APFJ 2026-12-26T15:37:33Z claude: Added AC-7
 - 3DVDVQ8AGHER 2026-12-26T15:37:33Z claude: Added AC-6
