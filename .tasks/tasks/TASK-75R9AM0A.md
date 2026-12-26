@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-75R9AM0A
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P0
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "NZARWZE06D9W"
+revision: "97EKHVFEKGQQ"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:21:40Z"
-fingerprint: "sha256:1e10b1086d8dee0644666716fb957659165eb97eae66283d9715b817eed1fe6c"
+updated: "2026-12-26T11:26:59Z"
+fingerprint: "sha256:7209889a6fb54f987fb3020ee0e8edfd2b518994dbc3967679e2ac4e746c49c3"
 ---
 
 # Keep dollar signs in a --literal replacement
@@ -44,8 +44,12 @@ Commit 94b1eba. Property test a_literal_replacement_appears_verbatim_in_the_outp
 
 ## Notes
 
+- 2026-12-26T11:26:59Z claude: Reviewed at c815acc in a separate checkout. The five checks exit 0, 375 tests passed. Compared with the installed old build by hand: -L PRICE with $100, ${panel.id}-icon, $$ and $HOME/bin lost text before and is written unchanged now, also over MCP.
+
 ## History
 
+- 97EKHVFEKGQQ 2026-12-26T11:26:59Z claude: Moved review -> done: Accepted: both criteria hold, checked by hand against the old build
+- 9W8G3M15FNBY 2026-12-26T11:26:59Z claude: Added note
 - NZARWZE06D9W 2026-12-26T11:21:40Z recast-build: Moved in_progress -> review
 - Z7GTN3XC35M1 2026-12-26T11:21:40Z recast-build: Checked AC-2
 - TBZR7975CY9E 2026-12-26T11:21:40Z recast-build: Checked AC-1
