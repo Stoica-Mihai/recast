@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798314917925,
+  "lastUpdate": 1798315454002,
   "repoUrl": "https://github.com/Stoica-Mihai/recast",
   "entries": {
     "recast-core engine benches": [
@@ -3119,6 +3119,84 @@ window.BENCHMARK_DATA = {
             "name": "plan_structural_rewrite/500_files",
             "value": 6700302,
             "range": "± 164829",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "committer": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "distinct": true,
+          "id": "ab8980122c98bbc9f5e754c90a0aeeaaeab51f95",
+          "message": "ci: drop macOS\n\nThe owner decided it on 2026-12-26. macOS was in the first release matrix without a stated reason, and jobs for it were cancelled several times because no hosted runner was free.",
+          "timestamp": "2026-12-26T22:01:44+02:00",
+          "tree_id": "fa0d56956cf83a6f2b97fe9ae6006d7081534807",
+          "url": "https://github.com/Stoica-Mihai/recast/commit/ab8980122c98bbc9f5e754c90a0aeeaaeab51f95"
+        },
+        "date": 1798315453447,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "pattern_compile_simple",
+            "value": 1693,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "pattern_compile_complex",
+            "value": 535772,
+            "range": "± 2907",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/10_files",
+            "value": 1981261,
+            "range": "± 132700",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/100_files",
+            "value": 2029860,
+            "range": "± 29894",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/500_files",
+            "value": 5163546,
+            "range": "± 194648",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "structural_rewrite_rename_one_identifier",
+            "value": 2706921,
+            "range": "± 92831",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/10_files",
+            "value": 3508553,
+            "range": "± 136414",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/100_files",
+            "value": 3997342,
+            "range": "± 96936",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/500_files",
+            "value": 8269304,
+            "range": "± 153516",
             "unit": "ns/iter"
           }
         ]
