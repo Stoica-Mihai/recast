@@ -44,7 +44,8 @@ fn authored_messages() -> Vec<Error> {
         },
         Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
         Error::NoFileMatches { path: PathBuf::from("src/*.rs"), hidden: true, ignored: true },
-        Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.bak.1") },
+        Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.bak.1"), original: Some(p()) },
+        Error::ApplyLeftover { path: PathBuf::from("src/.a.rs.recast.tmp.1"), original: None },
         Error::Io { path: p(), source: std::io::Error::other("boom") },
         Error::FileChanged { path: p(), change: "deleted" },
         Error::IncompleteRollback(Box::new(IncompleteRollback {

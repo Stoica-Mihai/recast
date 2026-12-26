@@ -116,8 +116,7 @@ had the file open can still write to the original after that check.
 names every file that does not have its original text, why, and the backup that
 holds the original, and every temp file that could not be deleted. A file that
 someone wrote to after the apply replaced it is left as it is and named in the
-same way. Copy the originals back yourself: `--recover` deletes a backup when
-the file it belongs to exists.
+same way. Move the originals back yourself. No other run deletes a backup.
 
 **A temp file is never easier to read than its original**, apart from the access
 lists of macOS, see below. It is created for its owner only, and gets the mode of the original once the text is in it. It also
@@ -151,35 +150,34 @@ between the plan and the write is not noticed.
 is deleted. A folder that you may not read cannot be synced, and is passed
 over.
 
-## 5. Crash-recovery sweep
+## 5. A killed apply keeps the originals
 
-If the process dies mid-commit (SIGKILL, panic, power loss), the tree
-may be left with leftover `.foo.recast.bak.N` / `.foo.recast.tmp.N`
-siblings. Reconcile with:
+An apply that is killed, or stopped by a power loss, cannot undo itself. Every
+original it had moved is still beside its file as `.NAME.recast.bak.NUMBER`, and
+new text that is not in place yet is in `.NAME.recast.tmp.NUMBER`. To find them:
 
 ```bash
-recast --recover src/
+find . -name '.*.recast.bak.*' -o -name '.*.recast.tmp.*'
 ```
 
-- Target exists + stale backup/temp → delete leftovers
-- Target missing + backup present → rename newest backup back to target
-- Target missing + only temps → leave untouched (can't safely decide)
+- With a `.recast.tmp.` file among them, the apply did not finish. Move every
+  backup back, as in `mv src/.a.rs.recast.bak.17 src/a.rs`, then delete the
+  `.recast.tmp.` files.
+- With backups alone, every file has its new text. Delete the backups.
 
-**No other run reads or writes these files.** A scan passes over them, also with
+**No run reads, writes or deletes these files.** A scan passes over them, also with
 `--hidden`, `--no-ignore` or a glob that matches them. Naming one as a path is the
-error `apply_leftover`, which points to `--recover`. The names are
-`.<file>.recast.bak.<number>`, `.<file>.recast.tmp.<number>` and
-`.recast.journal.<number>`.
+error `apply_leftover`, which says where a backup belongs.
 
 ## 6. Workspace lock
 
-`--apply` and `--recover` take an exclusive non-blocking lock so two
+`--apply` takes an exclusive non-blocking lock so two
 concurrent rewrites against the same tree don't interleave. The second
 invocation gets an immediate `locked` error with exit 3 instead of
 corrupting the tree. The same lock covers the MCP `recast_apply`, `recast_rename`,
-`recast_batch`, `recast_structural` (with `apply`), and `recast_recover`
-tools, and is taken *before* planning so the inputs cannot move between
-the read that builds the post-images and the write that commits them.
+`recast_batch` and `recast_structural` tools (with `apply`), and is taken
+*before* planning so the inputs cannot move between the read that builds the
+post-images and the write that commits them.
 
 **What the lock is keyed on.** The enclosing VCS checkout — the nearest
 ancestor holding `.git`, `.hg`, `.jj`, or `.svn` — not the paths a given
@@ -210,15 +208,14 @@ are zero bytes and live in a directory the system clears.
 - Rollback is per-invocation, not cross-invocation. The lock stops
   interleaving; it is not a transaction across separate runs.
 
-`--force` bypasses the lock for cases you genuinely understand (e.g.,
-the previous holder crashed and you've already run `--recover`).
+`--force` bypasses the lock for cases you genuinely understand, such as two
+runs whose paths share no file. A killed run leaves no lock behind.
 `--check` and `--diff` skip the lock since they don't write.
 
 ## 7. Version control data is out of reach
 
 No scan enters `.git`, `.hg`, `.jj` or `.svn`. A rename over `.` with
 `--hidden` cannot rewrite a branch name in `.git/HEAD` or break the link
-between a worktree and its repository. This holds for every mode, for each
-scope of a batch and for `--recover`, and there is no option to turn it off.
-The one way in is to name a path inside, such as `.git/config`. Leftovers of an
-interrupted apply in there are found with `--recover .git`.
+between a worktree and its repository. This holds for every mode and for each
+scope of a batch, and there is no option to turn it off.
+The one way in is to name a path inside, such as `.git/config`.

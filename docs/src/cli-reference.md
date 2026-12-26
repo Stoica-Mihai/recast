@@ -33,7 +33,6 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
   `--at-least 0`. It says so when the files that match are hidden or ignored.
 - A file or folder with exactly that name wins: `app/[id]/*.tsx` looks into the
   folder `[id]` if there is one.
-- `--recover` takes files and folders only.
 
 ## Modes
 
@@ -45,7 +44,6 @@ recast 'OldName' 'NewName' 'src/**/*.rs' 'tests/*.rs'
 | `--check`           | Exit 1 if any file would change. Writes nothing, and prints only the [skipped files](#skipped-files) |
 | `--search`          | Report match locations (`file:line:col:snippet`) without rewriting |
 | `--stdin`           | Read one buffer from stdin → stdout                         |
-| `--recover`         | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings |
 | `--batch FILE`      | Apply a scoped rename batch from a JSON file. Replaces PATTERN and REPLACEMENT. See [Scoped rename batches](./batch-mode.md) |
 
 recast looks for the smallest diff of a file for at most one second. A file with

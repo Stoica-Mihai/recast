@@ -5,7 +5,6 @@ mod support;
 use std::fs;
 
 use predicates::prelude::*;
-use tempfile::TempDir;
 
 use support::{fixture, recast};
 
@@ -765,19 +764,6 @@ fn a_typed_dot_after_other_paths_scans_the_whole_folder() {
 }
 
 #[test]
-fn recover_accepts_overlapping_paths() {
-    let dir =
-        fixture(&[("src/.a.txt.recast.bak.3", "old\n"), ("src/.a.txt.recast.bak.7", "new\n")]);
-    recast()
-        .current_dir(dir.path())
-        .args(["--recover", ".", "src"])
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("recovered 1 backup(s), removed 1 stale backup(s)"));
-    assert_eq!(fs::read_to_string(dir.path().join("src/a.txt")).unwrap(), "new\n");
-}
-
-#[test]
 fn a_batch_renames_one_name_differently_per_scope() {
     let dir = fixture(&[
         ("glob/mod.rs", "Outcome\n"),
@@ -1389,22 +1375,6 @@ fn structural_friendly_ast_metavar_captures_name() {
         fs::read_to_string(dir.path().join("lib.rs")).unwrap(),
         "fn foo_v2() {}\nfn bar_v2() {}\n"
     );
-}
-
-#[test]
-fn recover_flag_restores_orphan_backup() {
-    let dir = TempDir::new().unwrap();
-    let a = dir.path().join("a.txt");
-    let bak = dir.path().join(".a.txt.recast.bak.42");
-    fs::write(&bak, "Original\n").unwrap();
-    recast()
-        .arg("--recover")
-        .arg(dir.path())
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("recovered 1 backup"));
-    assert!(!bak.exists());
-    assert_eq!(fs::read_to_string(&a).unwrap(), "Original\n");
 }
 
 #[test]

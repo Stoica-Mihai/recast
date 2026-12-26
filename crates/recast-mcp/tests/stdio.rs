@@ -171,7 +171,6 @@ fn handshake_succeeds_and_every_tool_is_advertised() {
             "recast_apply",
             "recast_batch",
             "recast_preview",
-            "recast_recover",
             "recast_rename",
             "recast_search",
             "recast_structural",
@@ -754,8 +753,8 @@ fn every_mcp_write_mode_keeps_links_and_splits_hard_links_only_when_asked() {
     }
 }
 
-/// An apply with `hidden` after a crash rewrote the text in the backups, and
-/// the recovery then put the wrong text back. A followed link led there too.
+/// An apply with `hidden` after a crash rewrote the text in the backups, so
+/// the original text was gone. A followed link led there too.
 #[test]
 fn every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply() {
     let mut server = Server::start();
@@ -784,9 +783,9 @@ fn every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply() {
         assert_eq!(report["files_scanned"], 1, "{tool}: {report}");
 
         let (kind, message, remedies) = error_of(&server.call_tool(tool, with(&backup)));
-        let expected = ("apply_leftover", &["recast_recover".to_owned()][..]);
-        assert_eq!((kind.as_str(), &*remedies), expected, "{tool}: {message}");
-        assert!(message.ends_with("; call recast_recover"), "{tool}: {message}");
+        assert_eq!((kind.as_str(), remedies.len()), ("apply_leftover", 0), "{tool}: {message}");
+        let advice = format!("move it to {}", dir.path().join("a.rs").display());
+        assert!(message.ends_with(&advice), "{tool}: {message}");
         assert_eq!(fs::read_to_string(&backup).unwrap(), WRITE_MODE_SOURCE, "{tool}");
     }
 }

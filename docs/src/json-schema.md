@@ -243,7 +243,7 @@ written all the same:
       "at_least" | "at_most" | "max_bytes" | "max_files" | "max_scan"
     | "word" | "without_word" | "ignore_case" | "hidden" | "no_ignore"
     | "allow_non_convergent" | "allow_syntax_errors" | "split_hard_links"
-    | "force_lock" | "threads" | "recover"
+    | "force_lock" | "threads"
   ],
   "near_misses": { /* see above */ },  // only in too_few_matches
   "skipped": { /* see above */ },      // only in too_few_matches
@@ -290,9 +290,6 @@ did, the pattern is probably wrong, and accepting zero would hide that. Its
 `remedies` are then the options that would bring in some of the
 [near misses](#near_misses), or empty. `without_word` means turning `word` off;
 over MCP it is spelled `word=false`.
-
-`recover` is not an option of the run that failed but one to run first:
-`--recover` on the CLI. Over MCP it is spelled `recast_recover`, the tool to call.
 
 One knob is deliberately CLI-only. `force_lock` appears in this list but
 has **no MCP argument**: a crashed holder releases its `flock` on exit,

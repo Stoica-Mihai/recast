@@ -1,5 +1,4 @@
-//! What a run does with the temp files, backups and journals that a killed
-//! apply left.
+//! What a run does with the temp files and backups that a killed apply left.
 #![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 #[path = "support/report.rs"]
@@ -11,13 +10,12 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
-use predicates::str::contains;
 use serde_json::{Value, json};
 
 use report::one_line;
 use support::{fixture, recast};
 
-const LEFTOVERS: [&str; 3] = [".a.txt.recast.bak.1", ".a.txt.recast.tmp.2", ".recast.journal.3"];
+const LEFTOVERS: [&str; 2] = [".a.txt.recast.bak.1", ".a.txt.recast.tmp.2"];
 
 /// Run in `dir` with `--json`, and expect this exit code.
 fn run(dir: &Path, args: &[&str], code: i32) -> Value {
@@ -25,8 +23,8 @@ fn run(dir: &Path, args: &[&str], code: i32) -> Value {
     one_line(&output.get_output().stdout)
 }
 
-/// An apply with `--hidden` after a crash used to rewrite the backups, and
-/// the recovery then put the wrong text back.
+/// An apply with `--hidden` after a crash used to rewrite the backups, so the
+/// original text was gone.
 #[test]
 fn no_run_lists_the_leftovers_of_an_apply() {
     let mut files = vec![("a.txt", "Foo\n")];
@@ -51,8 +49,14 @@ fn no_run_lists_the_leftovers_of_an_apply() {
 }
 
 #[test]
-fn a_leftover_that_is_named_is_refused_and_points_to_the_recovery() {
-    for name in LEFTOVERS {
+fn a_leftover_that_is_named_is_refused_and_says_what_to_do_with_it() {
+    let notes = [
+        "is a backup that an apply left, and is not searched or rewritten; to put the original \
+         back, move it to ",
+        "is a temp file that an apply left, and is not searched or rewritten; it can be deleted \
+         once no apply is running",
+    ];
+    for (name, note) in LEFTOVERS.into_iter().zip(notes) {
         let batch = json!({"rewrites": [{"paths": [name], "rename": {"Foo": "Bar"}}]});
         let batch = batch.to_string();
         let dir = fixture(&[("a.txt", "Foo\n"), (name, "Foo\n"), ("batch.json", &batch)]);
@@ -69,20 +73,15 @@ fn a_leftover_that_is_named_is_refused_and_points_to_the_recovery() {
         for args in runs {
             let error = run(dir.path(), args, 3);
             assert_eq!(error["error"], "apply_leftover", "{args:?}: {error}");
-            assert_eq!(error["remedies"], json!(["recover"]), "{args:?}");
-            let named = if args.contains(&"link.txt") { "link.txt" } else { name };
-            let expected = format!(
-                "{named} is a temp file, a backup or a journal of an apply, and is not searched \
-                 or rewritten"
-            );
-            assert_eq!(error["message"], expected);
+            assert_eq!(error["remedies"], json!([]), "{args:?}");
+            // A link is no backup: the file that it leads to is named.
+            let is_link = args.contains(&"link.txt");
+            let folder = if is_link { dir.path().canonicalize().unwrap() } else { "".into() };
+            let original = folder.join("a.txt");
+            let original = if note.ends_with("to ") { original.to_str().unwrap() } else { "" };
+            let expected = format!("{} {note}{original}", folder.join(name).display());
+            assert_eq!(error["message"], expected, "{args:?}");
         }
-        recast()
-            .current_dir(dir.path())
-            .args(["Foo", "Bar", name])
-            .assert()
-            .code(3)
-            .stderr(contains("; see --recover"));
         assert_eq!(fs::read_to_string(dir.path().join(name)).unwrap(), "Foo\n");
         assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "Foo\n");
     }
@@ -97,8 +96,7 @@ fn a_name_that_only_looks_like_a_leftover_is_an_ordinary_file() {
         ".a.txt.recast.bak.+1",
         ".a.txt.recast.old.1",
         ".recast.bak.1",
-        ".recast.journal",
-        ".recast.journal.x",
+        ".recast.journal.3",
     ];
     let dir = fixture(&names.map(|name| (name, "Foo\n")));
     let plan = run(dir.path(), &["Foo", "Bar", "--hidden", "."], 0);

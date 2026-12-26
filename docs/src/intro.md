@@ -28,7 +28,6 @@ exit; a non-convergent rewrite is rejected outright.
 | Idempotency check      | no  | no  | **yes** |
 | Atomic two-phase apply | no  | no  | **yes** |
 | Diff preview by default| no  | no  | **yes** |
-| Crash-recovery sweep   | no  | no  | **yes** |
 | Agent-friendly JSON    | no  | no  | **yes** |
 | Regex pattern          | yes | yes | yes |
 | Script pattern (Rhai)  | no  | yes (Python) | **yes** |

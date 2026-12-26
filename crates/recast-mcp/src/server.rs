@@ -1,13 +1,12 @@
 //! MCP tool surface for the recast engine.
 //!
-//! Seven tools, 1:1 with the planner API:
+//! Six tools, 1:1 with the planner API:
 //! - `recast_preview` — dry-run a regex rewrite, return the per-file plan.
 //! - `recast_apply` — apply a regex rewrite to disk, with rollback.
 //! - `recast_rename` — N whole-word renames in a single pass.
 //! - `recast_batch` — renames that differ per path scope, one pass.
 //! - `recast_structural` — same shape via tree-sitter `--ast` patterns.
 //! - `recast_search` — match locations, no rewriting.
-//! - `recast_recover` — sweep leftover `.recast.bak.*` / `.tmp.*` siblings.
 //!
 //! Each tool wraps the corresponding `recast-core` entry point directly
 //! — no subprocess, no JSON parse round-trip. Engine errors are
@@ -19,10 +18,10 @@ use std::path::PathBuf;
 
 use recast_core::{
     Batch, BatchRule, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Language, PatternOptions, Plan,
-    PlanOptions, RecoverySummary, Remedy, RenameMap, ScriptRewriter, SearchOptions, WalkOptions,
+    PlanOptions, Remedy, RenameMap, ScriptRewriter, SearchOptions, WalkOptions,
     acquire_workspace_lock_for_paths, apply_changes, compile_friendly_query, json, plan_batch,
     plan_rename, plan_rewrite, plan_rewrite_scripted, plan_search, plan_structural_rewrite,
-    plan_structural_search, recover_sweep,
+    plan_structural_search,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -157,8 +156,9 @@ impl RecastServer {
                        it is syntactic only — it will NOT catch an orphaned `#[test]` left on \
                        the wrong item (that parses clean; use `recast_structural` for \
                        shape-sensitive deletes). Pass `allow_syntax_errors=true` to override.\n\
-                       - Crash recovery: if killed mid-apply, `recast_recover` restores from \
-                       backup.\n\
+                       An apply that is KILLED cannot undo itself. It leaves each original beside \
+                       its file as `.NAME.recast.bak.NUMBER`. Tell the user, and do not delete \
+                       them.\n\
                        \n\
                        USE INSTEAD OF: Edit-tool loops, sed -i across files, write_file \
                        rewriting whole files for a one-token change, hand-rolled find+replace \
@@ -357,29 +357,6 @@ impl RecastServer {
     }
 
     #[tool(
-        annotations(read_only_hint = false, destructive_hint = true),
-        description = "Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` sibling files \
-                       from an interrupted `recast_apply` (panic, signal, power loss, OOM). \
-                       Restores from backup when the target is missing; deletes stale temps \
-                       and backups when the target is present. Idempotent — safe to run \
-                       proactively after any failed apply.\n\
-                       \n\
-                       WHEN TO USE: only after a previous `recast_apply` was killed mid-run, \
-                       or when you see `.recast.bak.*` / `.recast.tmp.*` files lingering in \
-                       the tree. Normal applies clean up after themselves; you don't need to \
-                       call this routinely."
-    )]
-    async fn recast_recover(
-        &self,
-        Parameters(args): Parameters<RecoverArgs>,
-    ) -> Result<CallToolResult, McpError> {
-        let paths: Vec<PathBuf> = args.paths.iter().map(PathBuf::from).collect();
-        let _lock = acquire_workspace_lock_for_paths(&paths).map_err(to_mcp_err)?;
-        let summary: RecoverySummary = recover_sweep(&paths).map_err(to_mcp_err)?;
-        Ok(CallToolResult::success(vec![Content::json(summary)?]))
-    }
-
-    #[tool(
         annotations(read_only_hint = true),
         description = "Search for patterns across files and return structured match locations \
                        (file, line, column, snippet, capture name). Use for code navigation: \
@@ -486,7 +463,6 @@ impl ServerHandler for RecastServer {
                  shape-sensitive (struct literals, enum variants, fn signatures, AST node \
                  reshapes). Supported langs: rust, ts, tsx, js, python, bash, go, json, \
                  markdown.\n\
-                 - `recast_recover` only after a prior `recast_apply` was killed mid-run.\n\
                  - `recast_search` for finding definitions/usages/callsites without rewriting. \
                  Returns structured locations with capture names for structural queries. Prefer \
                  over grep for structured output and AST-aware queries.\n\
@@ -495,7 +471,7 @@ impl ServerHandler for RecastServer {
                  failure, convergence check (refuses `a` → `aa`), `at_least=1` guard \
                  (refuses silent zero-match runs), syntax-regression guard (refuses rewrites \
                  that introduce new tree-sitter parse errors; `allow_syntax_errors` to \
-                 override), crash-recovery sweep, workspace lock.\n\
+                 override), workspace lock.\n\
                  \n\
                  ON ERROR: every failure carries `kind` plus `remedies`, a list of the \
                  arguments that could clear it (e.g. `[\"word\", \"allow_non_convergent\"]`). \
@@ -511,8 +487,11 @@ impl ServerHandler for RecastServer {
                  - `kind: \"hard_linked\"`: the file has other names that would keep the old \
                  text. Ask the user before you set `split_hard_links`.\n\
                  - `kind: \"incomplete_rollback\"`: `not_restored` lists files without their \
-                 original text, each with the `backup` that holds it. Stop and tell the user. \
-                 Do NOT call `recast_recover`, it can delete those backups."
+                 original text, each with the `backup` that holds it. Stop and tell the user.\n\
+                 - `kind: \"apply_leftover\"`: the path is a `.NAME.recast.bak.NUMBER` or \
+                 `.NAME.recast.tmp.NUMBER` file that an earlier apply left, most likely because \
+                 it was killed. A backup holds the original text of NAME. Tell the user, and do \
+                 not delete it."
                     .to_owned(),
             )
     }
@@ -705,14 +684,6 @@ pub struct StructuralArgs {
     /// files never stop a run.
     #[serde(default)]
     pub strict: bool,
-}
-
-/// Arguments for `recast_recover`.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-pub struct RecoverArgs {
-    /// Paths to sweep for leftover `.recast.bak.*` / `.tmp.*` siblings.
-    #[serde(default = "default_paths")]
-    pub paths: Vec<String>,
 }
 
 /// Arguments for `recast_search`.
@@ -1139,9 +1110,6 @@ fn rerun_note(map: &RenameMap) -> String {
     }
 }
 
-/// The one [`Remedy`] that is a tool to call and not an argument to set.
-const RECOVER_TOOL: &str = "recast_recover";
-
 /// This server's spelling of a [`Remedy`], or `None` when the knob has
 /// no MCP argument.
 ///
@@ -1165,7 +1133,6 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
         Remedy::AllowNonConvergent => Some("allow_non_convergent"),
         Remedy::AllowSyntaxErrors => Some("allow_syntax_errors"),
         Remedy::SplitHardLinks => Some("split_hard_links"),
-        Remedy::Recover => Some(RECOVER_TOOL),
         Remedy::Threads => None,
         Remedy::ForceLock => None,
     }
@@ -1206,10 +1173,10 @@ fn verify_digest(expected: Option<&str>, plan: &Plan) -> Result<(), McpError> {
 fn to_mcp_err(err: recast_core::Error) -> McpError {
     let remedies: Vec<&'static str> =
         err.remedies().iter().copied().filter_map(remedy_arg).collect();
-    let hint = match &remedies[..] {
-        [] => String::new(),
-        [RECOVER_TOOL] => format!("; call {RECOVER_TOOL}"),
-        arguments => format!("; set {}", arguments.join(" or ")),
+    let hint = if remedies.is_empty() {
+        String::new()
+    } else {
+        format!("; set {}", remedies.join(" or "))
     };
     let mut data = serde_json::json!({ "kind": err.kind(), "remedies": remedies });
     if let Some(near_misses) = err.near_misses() {

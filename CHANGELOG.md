@@ -89,7 +89,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 - **A quoted glob works as a path,** as the help and the MCP schema always
   said: `recast Old New 'src/**/*.rs'`. It failed with "No such file or
   directory", and an MCP caller has no shell to expand it. It works in every
-  mode, in the rules of a batch and in every MCP tool but `recast_recover`,
+  mode, in the rules of a batch and in every MCP tool,
   and leaves out hidden and ignored files as a folder does. A glob that leads
   to no file is the new error `no_file_matches`. A file or folder whose name
   is exactly what was typed still wins.
@@ -122,14 +122,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
 
 - **A file that several paths reach is handled once.** Files were told
   apart by the spelling of their path, so `. src` scanned `src` twice and
-  doubled its match count, which could also trip `--at-most`.
-  `--recover . src` recovered the files but reported a failure. A file is
+  doubled its match count, which could also trip `--at-most`. A file is
   shown by its shortest spelling, and as the real file when the paths name
   both it and a symlink to it.
 
 - **A typed `.` after other paths is no longer dropped.**
-  `recast --rename Foo=Bar a b .` scanned only `a` and `b`. `--search` and
-  `--recover` did the same.
+  `recast --rename Foo=Bar a b .` scanned only `a` and `b`. `--search` did the
+  same.
 
 - **`--glob` starts at every path, not only at the first.** With
   `-g '!gen/*.rs' src tests` a file in `tests/gen` was still found, and an
@@ -183,9 +182,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   clients as `rmcp`, with the version of that library.
 
 - **No run reads or writes the files that a killed apply left.** A second apply
-  with `--hidden` rewrote the text in the backups, and `--recover` then put the
-  wrong text back. Temp files and backups are now left out of every scan. One that
-  is named as a path is refused with the new error `apply_leftover`.
+  with `--hidden` rewrote the text in the backups, so the originals were lost.
+  Temp files and backups are now left out of every scan. One that is named as a
+  path is refused with the new error `apply_leftover`, which says where a backup
+  belongs.
+
+### Removed
+
+- **Breaking: `--recover`, the MCP tool `recast_recover` and
+  `recast_core::recover_sweep` are gone.** An apply that fails still undoes
+  itself. One that is killed leaves the originals beside their files as
+  `.NAME.recast.bak.NUMBER`, and no run deletes them. The safety page says how to
+  move them back.
 
 ### Changed
 
@@ -213,7 +221,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   without commits. The `.git` file of a worktree or a submodule and links
   that lead into such a folder are left out as well. Name a path inside,
   such as `.git/config` or `.git/hooks`, to work on it. There is no option.
-  `--recover` follows the same rule.
 
 - **Breaking: a file that cannot be searched is skipped and reported.** A
   file that is not UTF-8 used to be skipped without a word, so a rename could

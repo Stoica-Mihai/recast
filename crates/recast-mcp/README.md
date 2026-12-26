@@ -61,7 +61,6 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 | `recast_rename`     | N whole-word renames in a single pass, so dependent renames can't collapse into each other. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). Friendly `fn $NAME() {}` patterns supported. |
 | `recast_search`     | Find match locations (file/line/col/snippet/capture) without rewriting. |
-| `recast_recover`    | Reconcile leftover `.recast.bak.*` / `.recast.tmp.*` siblings from a crashed apply. |
 
 `tools/list` marks `recast_preview` and `recast_search` as read-only
 (`readOnlyHint`), so a client can treat them differently. Every other tool
@@ -117,7 +116,7 @@ heredocs share two silent failure modes:
   The engine refuses non-convergent patterns before any write.
 
 Plus a rollback-capable apply (two-phase commit, rollback on any
-per-file failure, crash-recovery sweep), structured JSON output, and
+per-file failure), structured JSON output, and
 typed error variants that survive language-agnostic agent loops.
 
 ## Example invocations

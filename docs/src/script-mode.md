@@ -48,5 +48,5 @@ captures[1].to_upper()
   not file I/O. Use plain regex mode for big trees.
 - Sandbox limits: 1 M operations, 1 MiB strings, 1024 array entries,
   expression depth 64.
-- Match-count guard, idempotency check, rollback-capable apply, and recovery all
-  still apply.
+- Match-count guard, idempotency check and rollback-capable apply all still
+  apply.

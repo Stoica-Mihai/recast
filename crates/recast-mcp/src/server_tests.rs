@@ -465,21 +465,6 @@ async fn structural_requires_one_of_query_or_ast_pattern() {
     assert!(err.message.contains("required"), "unexpected message: {}", err.message);
 }
 
-#[tokio::test]
-async fn recover_with_no_leftovers_returns_zero_summary() {
-    let dir = TempDir::new().unwrap();
-    fs::write(dir.path().join("a.txt"), "clean\n").unwrap();
-    let out = server()
-        .recast_recover(Parameters(RecoverArgs {
-            paths: vec![dir.path().to_string_lossy().into_owned()],
-        }))
-        .await
-        .unwrap();
-    let body = extract_text(out);
-    assert!(body.contains("\"backups_restored\":0"));
-    assert!(body.contains("\"temps_removed\":0"));
-}
-
 fn search_args(pattern: &str, path: &std::path::Path) -> SearchArgs {
     SearchArgs {
         pattern: Some(pattern.to_owned()),

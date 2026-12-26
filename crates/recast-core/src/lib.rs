@@ -24,7 +24,6 @@ mod pattern;
 mod plan;
 #[cfg(test)]
 mod proptests;
-mod recover;
 mod rename;
 mod replacement;
 mod rewrite;
@@ -59,7 +58,6 @@ pub use plan::{
     DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, FileChange, Plan, PlanOptions, PlanOutcome,
     check_match_counts, plan_batch, plan_rename, plan_rewrite,
 };
-pub use recover::{RecoverySummary, recover_sweep};
 pub use rename::RenameMap;
 #[cfg(feature = "script")]
 pub use rewrite::rewrite_text_scripted;

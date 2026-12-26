@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-VD8PD08B
 story: STORY-ATQG10EF
 sprint: null
-status: todo
+status: in_progress
 priority: P1
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "N326TNSNP2SX"
+revision: "876MSM6D6DTG"
 created: "2026-12-26T18:01:37Z"
-updated: "2026-12-26T18:01:37Z"
-fingerprint: "sha256:25a1a5cbfd61a146d6cdbc915e30d6898218bc57c8043185a6f36660d41c3f14"
+updated: "2026-12-26T18:03:53Z"
+fingerprint: "sha256:175c836ca438d8e9749b25af57a874708b991442adfb95d7dee80fcdc389700c"
 ---
 
 # Remove --recover
@@ -38,4 +38,5 @@ The owner decided on 2026-12-26: recovery goes, in the CLI, the MCP server and t
 
 ## History
 
+- 876MSM6D6DTG 2026-12-26T18:03:53Z recast-build: Moved todo -> in_progress
 - N326TNSNP2SX 2026-12-26T18:01:37Z claude: Created

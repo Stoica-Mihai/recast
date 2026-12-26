@@ -33,7 +33,7 @@ use crate::error::{Error, IoCtx, Result};
 use crate::left_out::{no_file_matches, with_folders_above};
 use crate::lockfile::is_version_control;
 use crate::roots::Roots;
-use crate::sibling::ApplyFile;
+use crate::sibling::{SiblingType, leftover_at};
 use crate::skipped::SkippedFile;
 
 /// Filters applied while walking `roots`.
@@ -230,13 +230,11 @@ pub(crate) fn distinct_files(
         // The walker does not report a link that is itself a root.
         let is_link = entry.path_is_symlink() || (is_named && path.is_symlink());
         let file = FoundFile { identity, is_named, is_link, path: entry.into_path() };
-        if !walk.lists_leftovers && ApplyFile::is_at(&file.identity) {
-            if is_named {
-                return Err(Error::ApplyLeftover { path: file.path });
-            }
-            continue;
+        if leftover_at(&file.identity).is_none() {
+            insert_or_prefer(&mut found, file);
+        } else if is_named {
+            return Err(apply_leftover(file));
         }
-        insert_or_prefer(&mut found, file);
     }
     let files = sorted_by_path(found);
 
@@ -249,6 +247,17 @@ pub(crate) fn distinct_files(
         unreadable.entry(identity).or_insert(Unreadable { path, error });
     }
     Ok(Found { files, unreadable })
+}
+
+/// The error for a path that names what an apply left.
+fn apply_leftover(file: FoundFile) -> Error {
+    // Moving a link would not move the backup.
+    let path = if file.is_link { file.identity } else { file.path };
+    let original = match leftover_at(&path) {
+        Some((SiblingType::Backup, original)) => Some(original),
+        _ => None,
+    };
+    Error::ApplyLeftover { path, original }
 }
 
 fn insert_or_prefer(files: &mut HashMap<PathBuf, FoundFile>, file: FoundFile) {
@@ -306,30 +315,9 @@ pub(crate) struct Walk {
     builder: WalkBuilder,
     roots: HashSet<PathBuf>,
     follows_links: bool,
-    /// List the temp files, backups and journals of an apply as well.
-    lists_leftovers: bool,
 }
 
 impl Walk {
-    /// Walk everything below `roots`, or below the current folder if there
-    /// are none, without following links. Only the data of version control is
-    /// left out.
-    pub(crate) fn unfiltered<P: AsRef<Path>>(roots: &[P]) -> Self {
-        let first = roots.first().map_or(Path::new("."), AsRef::as_ref);
-        let mut builder = WalkBuilder::new(first);
-        for extra in roots.iter().skip(1) {
-            builder.add(extra);
-        }
-        builder
-            .standard_filters(false)
-            .filter_entry(|entry| !enters_version_control(entry))
-            // Honor the surrounding rayon pool's thread count. Falls back
-            // to ignore's own default (num_cpus) outside a rayon scope.
-            .threads(rayon::current_num_threads().max(1));
-        let roots = roots.iter().map(|root| root.as_ref().to_path_buf()).collect();
-        Self { builder, roots, follows_links: false, lists_leftovers: true }
-    }
-
     /// Whether the walk goes on past `error`: something below a root could
     /// not be opened. A root itself has to be readable.
     fn goes_on_past(&self, error: &ignore::Error) -> bool {
@@ -372,13 +360,21 @@ impl Walk {
         Ok((std::mem::take(&mut *locked(&collected)), std::mem::take(&mut *locked(&unreadable))))
     }
 
-    /// Walk `roots` with `opts` applied.
+    /// Walk everything below `roots`, or below the current folder if there
+    /// are none, with `opts` applied. The data of version control is always
+    /// left out.
     fn filtered(roots: &Roots, opts: &WalkOptions) -> Result<Self> {
-        let mut walk = Self::unfiltered(&roots.paths);
-        walk.follows_links = opts.follow_symlinks;
-        walk.lists_leftovers = false;
-        let builder = &mut walk.builder;
+        let first = roots.paths.first().map_or(Path::new("."), PathBuf::as_path);
+        let mut builder = WalkBuilder::new(first);
+        for extra in roots.paths.iter().skip(1) {
+            builder.add(extra);
+        }
+        let named = roots.paths.iter().cloned().collect();
         builder
+            .filter_entry(|entry| !enters_version_control(entry))
+            // Honor the surrounding rayon pool's thread count. Falls back
+            // to ignore's own default (num_cpus) outside a rayon scope.
+            .threads(rayon::current_num_threads().max(1))
             .hidden(!opts.hidden)
             .ignore(!opts.no_ignore)
             .git_ignore(!opts.no_ignore)
@@ -397,7 +393,7 @@ impl Walk {
                     && (entry.depth() == 0 || roots.admits(entry.path(), is_dir))
             });
         }
-        Ok(walk)
+        Ok(Self { builder, roots: named, follows_links: opts.follow_symlinks })
     }
 }
 

@@ -19,7 +19,7 @@ use recast_core::{
     NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
     SearchOptions, SearchPlan, SkipReason, SkippedFiles, WalkOptions, WorkspaceLock,
     acquire_workspace_lock_for_paths, apply_changes, build_pool, check_match_counts, json,
-    plan_batch, plan_rename, plan_rewrite, plan_search, recover_sweep, rewrite_text,
+    plan_batch, plan_rename, plan_rewrite, plan_search, rewrite_text,
 };
 #[cfg(feature = "structural")]
 use recast_core::{
@@ -170,12 +170,12 @@ pub(crate) struct StructuralCli {
 pub(crate) struct Cli {
     /// Regex pattern. Multi-line by default. Use --literal for plain-string
     /// matching.
-    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename", "batch"])]
+    #[arg(required_unless_present_any = ["completions", "search", "rename", "batch"])]
     pattern: Option<String>,
 
     /// Replacement template. $1, $2, ${name} interpolated unless --literal
     /// is set.
-    #[arg(required_unless_present_any = ["completions", "recover", "search", "rename", "batch"])]
+    #[arg(required_unless_present_any = ["completions", "search", "rename", "batch"])]
     replacement: Option<String>,
 
     /// Paths or globs to scan. Defaults to the current directory if omitted.
@@ -197,7 +197,7 @@ pub(crate) struct Cli {
     /// Find matches and report locations (file:line:col:snippet) without rewriting.
     /// Compatible with --json, --quiet, --verbose, --type, all filter flags, and
     /// structural --lang/--query/--ast.
-    #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["apply", "check", "script", "stdin", "recover"])]
+    #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["apply", "check", "script", "stdin"])]
     search: bool,
 
     #[command(flatten)]
@@ -295,16 +295,8 @@ pub(crate) struct Cli {
     #[command(flatten)]
     structural: StructuralCli,
 
-    /// Scan PATHS for leftover `.recast.bak.*` / `.recast.tmp.*`
-    /// siblings from a previous interrupted --apply and reconcile them
-    /// (restore backups when the target is missing; delete stale temps
-    /// and backups when the target is present). Skips all rewrite
-    /// modes; PATTERN/REPLACEMENT are not consulted.
-    #[arg(long, action = ArgAction::SetTrue)]
-    recover: bool,
-
-    /// Skip the workspace lock check. By default `--apply` / `--recover`
-    /// take an exclusive non-blocking lock keyed on the enclosing VCS
+    /// Skip the workspace lock check. By default `--apply` takes an
+    /// exclusive non-blocking lock keyed on the enclosing VCS
     /// checkout, stored in `$XDG_RUNTIME_DIR/recast/`, so two concurrent
     /// rewrites against the same tree don't interleave even when they
     /// name different subdirectories; `--force` bypasses that guard (use
@@ -407,10 +399,10 @@ impl Cli {
         self.typed_paths([&self.replacement])
     }
 
-    /// Every positional argument treated as a path. Modes that take no
-    /// PATTERN / REPLACEMENT (`--recover`, `--rename`) still have those
-    /// two clap slots in front of `paths`, so a bare `recast --recover
-    /// src/` lands `src/` in `pattern`. Pull all three back together.
+    /// Every positional argument treated as a path. `--rename` takes no
+    /// PATTERN / REPLACEMENT but still has those two clap slots in front of
+    /// `paths`, so `recast --rename A=B src/` lands `src/` in `pattern`.
+    /// Pull all three back together.
     fn positional_paths(&self) -> Vec<PathBuf> {
         self.typed_paths([&self.pattern, &self.replacement])
     }
@@ -458,16 +450,6 @@ fn run(cli: Cli) -> Result<u8> {
         Ok(g) => g,
         Err(err) => return handle_plan_error(err, &cli.output),
     };
-
-    if cli.recover {
-        let paths = cli.positional_paths();
-        let summary = recover_sweep(&paths).context("recover sweep")?;
-        eprintln!(
-            "recast: recovered {} backup(s), removed {} stale backup(s), removed {} temp(s)",
-            summary.backups_restored, summary.backups_removed, summary.temps_removed
-        );
-        return Ok(EXIT_OK);
-    }
 
     if cli.search {
         return run_search_mode(cli);
@@ -834,7 +816,6 @@ fn remedy_flag(remedy: Remedy) -> &'static str {
         Remedy::SplitHardLinks => "--split-hard-links",
         Remedy::ForceLock => "--force",
         Remedy::Threads => "--threads",
-        Remedy::Recover => "--recover",
     }
 }
 
@@ -962,18 +943,14 @@ fn run_rename(cli: &Cli) -> Result<u8> {
 }
 
 fn acquire_workspace_lock_for(cli: &Cli) -> std::result::Result<Option<WorkspaceLock>, CoreError> {
-    let writes_tree = cli.apply || cli.recover;
     // Batch mode locks itself: its scopes live in the batch file, which
     // has not been read yet here, and the positional paths it would
     // otherwise use default to the current directory — locking the
     // wrong tree entirely.
-    if !writes_tree || cli.force || cli.stdin || cli.batch.is_some() {
+    if !cli.apply || cli.force || cli.stdin || cli.batch.is_some() {
         return Ok(None);
     }
-    let raw_paths: Vec<PathBuf> = if cli.recover || !cli.rename.is_empty() {
-        cli.positional_paths()
-    } else {
-        cli.paths_as_pathbufs()
-    };
+    let raw_paths: Vec<PathBuf> =
+        if cli.rename.is_empty() { cli.paths_as_pathbufs() } else { cli.positional_paths() };
     acquire_workspace_lock_for_paths(&raw_paths).map(Some)
 }

@@ -51,10 +51,9 @@ pub enum Error {
     )]
     NoFileMatches { path: PathBuf, hidden: bool, ignored: bool },
 
-    #[error(
-        "{path} is a temp file, a backup or a journal of an apply, and is not searched or rewritten"
-    )]
-    ApplyLeftover { path: PathBuf },
+    /// `original` is where a backup belongs, and `None` for a temp file.
+    #[error("{} is {}", .path.display(), leftover_note(.original.as_deref()))]
+    ApplyLeftover { path: PathBuf, original: Option<PathBuf> },
 
     #[error("walk failed: {0}")]
     Walk(#[from] ignore::Error),
@@ -245,8 +244,6 @@ pub enum Remedy {
     SplitHardLinks,
     ForceLock,
     Threads,
-    /// Undo or finish the apply that left its files behind.
-    Recover,
 }
 
 impl Error {
@@ -262,7 +259,6 @@ impl Error {
                 let hidden = hidden.then_some(Remedy::Hidden);
                 hidden.into_iter().chain(ignored.then_some(Remedy::NoIgnore)).collect()
             }
-            Error::ApplyLeftover { .. } => vec![Remedy::Recover],
             Error::FileTooLarge { .. } => vec![Remedy::MaxBytes],
             Error::TooManyFiles { .. } => vec![Remedy::MaxFiles],
             Error::TooManyScanned { .. } => vec![Remedy::MaxScan],
@@ -283,6 +279,7 @@ impl Error {
             Error::InvalidRegex(_)
             | Error::UnknownGroup { .. }
             | Error::InvalidGlob(_)
+            | Error::ApplyLeftover { .. }
             | Error::Walk(_)
             | Error::Io { .. }
             | Error::FileChanged { .. }
@@ -396,6 +393,17 @@ fn left_out_note(hidden: bool, ignored: bool) -> &'static str {
         (false, true) => "; the ones that do are ignored",
         (true, true) => "; the ones that do are hidden or ignored",
     }
+}
+
+fn leftover_note(original: Option<&Path>) -> String {
+    let (name, advice) = match original {
+        Some(original) => {
+            let advice = format!("to put the original back, move it to {}", original.display());
+            ("backup", advice)
+        }
+        None => ("temp file", "it can be deleted once no apply is running".to_owned()),
+    };
+    format!("a {name} that an apply left, and is not searched or rewritten; {advice}")
 }
 
 fn skipped_note(skipped: &SkippedFiles) -> String {

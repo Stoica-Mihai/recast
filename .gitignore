@@ -6,10 +6,10 @@ target
 # Git worktrees
 .worktrees/
 
-# Workspace lockfile created by `recast --apply` / `--recover`
+# Workspace lockfile created by `recast --apply`
 **/.recast.lock
 
-# recast crash-recovery sweep leftovers (cleaned by `recast --recover`)
+# What a killed `recast --apply` leaves
 **/.*.recast.tmp.*
 **/.*.recast.bak.*
 

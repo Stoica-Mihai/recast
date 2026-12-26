@@ -172,10 +172,10 @@ fn every_error_is_one_json_line_with_json_and_plain_text_without() {
         (&["--lang", "rust", "--ast", "fn (", "t", "t"], "structural_query", 3, "`fn (`"),
         (&["--lang", "nope", "--query", "(x)", "--search"], "unknown_language", 3, "`nope`"),
         (&["--search"], "invalid_arguments", 3, "PATTERN is required"),
-        (&["--recover", "missing"], "walk", 3, "walk failed: missing"),
         (&["Foo", "Bar", "missing"], "walk", 3, "walk failed: missing"),
         (&["--at-least", "9", "Foo", "Bar"], "too_few_matches", 2, "required at least 9"),
         // The argument parser stops before the program starts.
+        (&["--recover", "a.txt"], "invalid_arguments", 2, "unexpected argument '--recover'"),
         (&["Foo"], "invalid_arguments", 2, "<REPLACEMENT>"),
         (&["--at-leas", "1", "Foo", "Bar"], "invalid_arguments", 2, "'--at-least'"),
         (&["--at-least", "x", "Foo", "Bar"], "invalid_arguments", 2, "invalid value 'x'"),

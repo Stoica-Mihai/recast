@@ -189,7 +189,7 @@ fn remove_all<'a>(files: impl Iterator<Item = &'a Path>) -> Vec<Leftover> {
 
 /// Rename `src` to `dst`, or copy it where the kernel refuses with `EXDEV`,
 /// as overlayfs and some FUSE file systems do even within one folder.
-pub(crate) fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> io::Result<()> {
+fn rename_with_exdev_fallback(src: &Path, dst: &Path) -> io::Result<()> {
     match fs::rename(src, dst) {
         Err(err) if err.kind() == ErrorKind::CrossesDevices => copy_and_remove(src, dst),
         result => result,

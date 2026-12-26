@@ -476,19 +476,6 @@ fn a_path_inside_the_data_of_version_control_can_be_named() {
     }
 }
 
-#[test]
-fn a_recovery_leaves_the_data_of_version_control_alone_unless_it_is_named() {
-    let backup = ".git/.config.recast.bak.1";
-    let dir = fixture(&[(backup, "before\n"), ("a.txt", "x\n")]);
-    let recover = |path: &str| {
-        recast().current_dir(dir.path()).args(["--recover", path]).assert().success();
-        dir.path().join(".git/config").exists()
-    };
-    assert!(!recover("."));
-    assert!(dir.path().join(backup).exists());
-    assert!(recover(".git"));
-}
-
 /// Switching off any one of these four rules used to fail no test.
 #[test]
 fn hidden_and_ignored_files_are_left_out_until_they_are_asked_for() {

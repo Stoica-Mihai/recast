@@ -10,7 +10,6 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use predicates::prelude::*;
 use predicates::str::contains;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -272,15 +271,4 @@ fn a_broken_glob_is_refused_by_name() {
     let error = refused(dir.path(), &["foo", "bar", "src/[a"]);
     assert_eq!(error["error"], "invalid_glob");
     assert!(error["message"].as_str().unwrap().contains("'[a'"), "{error}");
-}
-
-#[test]
-fn a_recovery_takes_no_glob() {
-    let dir = sources();
-    recast()
-        .current_dir(dir.path())
-        .args(["--recover", "src/*.rs"])
-        .assert()
-        .code(3)
-        .stderr(contains("src/*.rs").and(contains("No such file")));
 }

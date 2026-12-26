@@ -24,8 +24,7 @@ humans for mechanical refactors.
    regex stranding a brace). Syntactic only; override with
    `--allow-syntax-errors`.
 4. **Rollback-capable apply.** Two-phase commit (sibling temp + fsync + rename)
-   with rollback if any per-file step fails. Crash-recovery sweep
-   reconciles leftover `.recast.bak` / `.recast.tmp` siblings.
+   with rollback if any per-file step fails.
 5. **Agent-friendly JSON.** `--json` emits a single-line,
    schema-locked report for plan / apply / check / error.
 6. **Three pattern modes.** Regex (default), Rhai script callback
@@ -292,18 +291,11 @@ recast TokenExpiry --search --json src/
 
 Guard, filter, and type flags all apply to `--search`. `--json` emits `kind: "search"` with per-match `file`, `line`, `col`, `snippet`, and (in structural mode) `capture` name.
 
-### Crash recovery
+### After a killed apply
 
-If a `--apply` crashes mid-commit (panic, signal, power loss), the tree
-may have leftover `.foo.recast.bak.N` / `.foo.recast.tmp.N` siblings.
-Reconcile with:
-
-```bash
-recast --recover src/
-```
-
-Restores from backup when the target is missing; deletes stale temps and
-backups when the target is present.
+An apply that fails undoes itself. One that is killed cannot, and leaves the
+originals beside their files as `.NAME.recast.bak.NUMBER`. See [how to move them
+back](https://stoica-mihai.github.io/recast/safety.html#5-a-killed-apply-keeps-the-originals).
 
 ### Shell completions
 
@@ -403,7 +395,7 @@ Add to your MCP client config (Claude Desktop example):
 }
 ```
 
-Restart the client. Seven tools become available:
+Restart the client. Six tools become available:
 
 | Tool | Purpose |
 |---|---|
@@ -413,7 +405,6 @@ Restart the client. Seven tools become available:
 | `recast_batch`   | One identifier renamed differently per path scope, in one plan. |
 | `recast_structural` | Tree-sitter `--ast` rewrite (dry-run or apply). |
 | `recast_search`  | Find match locations (file/line/col/snippet/capture) without rewriting. |
-| `recast_recover` | Reconcile leftover `.recast.bak.*` / `.tmp.*` siblings. |
 
 A preview and an apply both answer with each file's match count and diff.
 

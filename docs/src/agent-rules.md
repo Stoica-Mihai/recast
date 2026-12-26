@@ -63,7 +63,8 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
    - Set `hidden` or `no_ignore` ONLY when those files are meant to be
      changed. Ignored files are mostly build output and dependencies.
 5. Preview looks right → `recast_apply` with identical args.
-6. A prior apply was killed mid-run → `recast_recover`.
+6. An apply was killed mid-run → stop and tell the user. The originals are
+   beside their files as `.NAME.recast.bak.NUMBER`. Do NOT delete them.
 
 ### Concrete triggers
 
@@ -85,7 +86,6 @@ that refuses non-idempotent patterns (`a` → `aa`) before any write.
 - `recast_batch` — the SAME name renamed differently per path scope,
   in one pass. Only when one rule cannot cover it.
 - `recast_search` — match locations only, no rewriting.
-- `recast_recover` — only after a crash mid-apply.
 ````
 
 ## Why this is needed (the survey)
