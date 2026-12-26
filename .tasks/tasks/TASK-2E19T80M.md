@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-2E19T80M
 story: STORY-B31KS26R
 sprint: null
-status: review
+status: done
 priority: P2
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "XGQ7Z1GJF5NV"
+revision: "D6C4XY8EBK9S"
 created: "2026-12-26T19:40:10Z"
-updated: "2026-12-26T19:46:27Z"
-fingerprint: "sha256:0154f5b085f90eeb8e0747977fb95302c8b6603c08ef98226e050a7814ea31e7"
+updated: "2026-12-26T19:46:45Z"
+fingerprint: "sha256:ab3739cb15a605e1f0a8e9bc116ca192c276dedc272ab0c4082ded39ebc1f215"
 ---
 
 # Skip just check on code that already passed
@@ -51,6 +51,7 @@ acf8875. force_and_ci_run_every_step_on_code_that_passed. Seen failing before th
 
 ## History
 
+- D6C4XY8EBK9S 2026-12-26T19:46:45Z claude: Moved review -> done: Accepted: read the whole change, and just check in the review worktree skipped on the pass that the builder recorded in the main checkout
 - XGQ7Z1GJF5NV 2026-12-26T19:46:27Z recast-build: Moved in_progress -> review
 - TR5QWNYM9TJ9 2026-12-26T19:46:27Z recast-build: Checked AC-3
 - SR424N8AFW9Q 2026-12-26T19:46:27Z recast-build: Checked AC-2
