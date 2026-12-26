@@ -1,6 +1,6 @@
 //! Property tests for the recast engine. Goal: prove that every public
 //! entry point either succeeds or returns a typed [`crate::Error`] when
-//! handed arbitrary input — no panics, no aborts, no infinite loops on
+//! handed arbitrary input - no panics, no aborts, no infinite loops on
 //! pathological data.
 
 #![expect(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]

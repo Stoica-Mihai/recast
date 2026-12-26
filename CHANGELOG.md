@@ -33,6 +33,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   argument `allow_non_convergent`. `--stdin` is still not checked.
 - The error for a wrong `--ast` pattern says "the pattern" and no longer names
   the flag, which an MCP client does not have.
+- The help and the note about a `--rename` map that is correct only once are
+  plain ASCII: `-` or `:` in place of a long dash.
 - **Breaking for Rust code that uses `recast-core`:** `json::ErrorKind` is now
   `ErrorType`, and `Error::kind()` is `Error::error_type()`. The JSON is the
   same, with its field `kind`.

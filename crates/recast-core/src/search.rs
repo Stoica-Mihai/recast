@@ -70,7 +70,7 @@ impl Default for SearchOptions {
     }
 }
 
-// column is byte-based — consistent with tree-sitter's `start_position`
+// column is byte-based - consistent with tree-sitter's `start_position`
 pub(crate) fn line_col(source: &str, byte_offset: usize) -> (usize, usize) {
     debug_assert!(source.is_char_boundary(byte_offset), "byte_offset must be on a char boundary");
     let prefix = &source[..byte_offset];

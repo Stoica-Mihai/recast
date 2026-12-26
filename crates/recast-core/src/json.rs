@@ -42,7 +42,7 @@ pub struct JsonHeader {
     pub files_scanned: usize,
     pub total_matches: usize,
     /// Approval token for this exact plan. Pass it back as `expect` on
-    /// apply and the write is refused unless the tree still yields it —
+    /// apply and the write is refused unless the tree still yields it -
     /// the reviewed diff and the applied change become the same thing.
     pub digest: String,
     /// Names of a rename that matched nothing. Absent if there are none.

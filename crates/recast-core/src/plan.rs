@@ -1,4 +1,4 @@
-//! End-to-end planning: walk → compile → rewrite → guard → check
+//! End-to-end planning: walk -> compile -> rewrite -> guard -> check
 //! convergence.
 //!
 //! [`plan_rewrite`] is the single entry point most callers want. It
@@ -44,11 +44,11 @@ pub struct PlanOptions {
     pub at_least: Option<usize>,
     /// Inclusive upper bound on total matches. `None` = unbounded.
     pub at_most: Option<usize>,
-    /// Skip the convergence (idempotency) check. Off by default — a
-    /// pattern like `a` → `aa` is rejected so re-runs cannot accidentally
+    /// Skip the convergence (idempotency) check. Off by default - a
+    /// pattern like `a` -> `aa` is rejected so re-runs cannot accidentally
     /// grow the file.
     pub allow_non_convergent: bool,
-    /// Skip the post-rewrite syntax-regression guard. Off by default —
+    /// Skip the post-rewrite syntax-regression guard. Off by default -
     /// a rewrite whose output introduces *new* tree-sitter parse errors
     /// (relative to the pre-image) is rejected. Only files whose
     /// extension maps to a compiled grammar are checked; everything
@@ -130,8 +130,8 @@ impl FileChange {
 
 /// Top-level result classification for a [`Plan`].
 ///
-/// `Changes` — at least one file would be rewritten.
-/// `AlreadyApplied` — zero matches across the whole scan, on a run whose
+/// `Changes` - at least one file would be rewritten.
+/// `AlreadyApplied` - zero matches across the whole scan, on a run whose
 /// `at_least` guard permits zero. Reaching this variant means the caller
 /// explicitly asked for a no-op to be acceptable; a zero-match run under
 /// the default `at_least = Some(1)` is [`Error::TooFewMatches`] instead.
@@ -359,7 +359,7 @@ pub(crate) fn digest_scope<P: AsRef<Path>>(d: &mut DigestBuilder, roots: &[P]) {
 }
 
 /// Seed a digest with everything about the invocation that decides what
-/// gets written — mode, matching options, walk filters, guards. Scope
+/// gets written - mode, matching options, walk filters, guards. Scope
 /// goes in via [`digest_scope`]; the candidate inventory is folded in
 /// later, by [`Scan::finish`].
 pub(crate) fn base_digest(mode: &str, opts: &PlanOptions) -> DigestBuilder {

@@ -18,7 +18,7 @@ use crate::pattern::CompiledPattern;
 use crate::script::ScriptRewriter;
 
 /// Post-image of a single-file rewrite plus the match count that produced
-/// it. The pre-image stays with the caller — that's why it isn't carried
+/// it. The pre-image stays with the caller - that's why it isn't carried
 /// here.
 #[derive(Debug, Clone)]
 pub struct RewriteOutcome {

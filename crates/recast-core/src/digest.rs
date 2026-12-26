@@ -2,15 +2,15 @@
 //! reviewed against.
 //!
 //! Preview and apply are separate invocations, each building its own
-//! plan from a fresh read. Anything that edits the tree in between — a
-//! user, a formatter, another agent — makes the applied result differ
+//! plan from a fresh read. Anything that edits the tree in between - a
+//! user, a formatter, another agent - makes the applied result differ
 //! from the reviewed one, silently. The worst shape is a file that
 //! matched *nothing* at preview time and gains a match before apply:
 //! it never appeared in the diff at all.
 //!
 //! So the digest covers every scanned candidate, not just the ones that
 //! would change, and it is computed from the same bytes the planner
-//! used to build the post-images — one read, used for both. Validating
+//! used to build the post-images - one read, used for both. Validating
 //! one read and writing from another would reintroduce the gap it
 //! exists to close.
 
@@ -29,7 +29,7 @@ pub const SEMANTICS_VERSION: u32 = 5;
 pub struct PlanDigest([u8; 32]);
 
 impl PlanDigest {
-    /// Full hex. This is what `--expect` takes — abbreviations are for
+    /// Full hex. This is what `--expect` takes - abbreviations are for
     /// reading, not for approving.
     pub fn to_hex(self) -> String {
         self.0.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -65,7 +65,7 @@ impl fmt::Display for PlanDigest {
 /// Accumulates everything that decides what a plan writes.
 ///
 /// Every field is length-prefixed and tagged, so no two different
-/// inputs can serialise to the same byte stream — without that,
+/// inputs can serialise to the same byte stream - without that,
 /// `("ab", "c")` and `("a", "bc")` would hash alike.
 #[derive(Debug, Clone)]
 pub struct DigestBuilder {
@@ -112,7 +112,7 @@ impl DigestBuilder {
     }
 }
 
-/// Digests go on the wire as hex, never as a byte array — the string is
+/// Digests go on the wire as hex, never as a byte array - the string is
 /// what a caller pastes back into `--expect`.
 #[cfg(feature = "serde")]
 pub fn serialize_hex<S: serde::Serializer>(

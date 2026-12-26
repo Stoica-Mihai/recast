@@ -1,8 +1,8 @@
-//! `recast-mcp` — Model Context Protocol server exposing recast's
+//! `recast-mcp` - Model Context Protocol server exposing recast's
 //! rewrite engine to MCP-aware agents.
 //!
 //! Speaks JSON-RPC over stdio per MCP convention. Bundles `recast-core`
-//! as a library — no subprocess hop, no CLI string assembly on the
+//! as a library - no subprocess hop, no CLI string assembly on the
 //! agent side, no version skew between client and engine.
 
 mod arguments;

@@ -177,7 +177,7 @@ fn claims_that_only_touch_are_both_made() {
 }
 
 /// Chains and swaps inside a single rule keep working exactly as
-/// `--rename` does — one pass, no collapse.
+/// `--rename` does - one pass, no collapse.
 #[test]
 fn a_chain_inside_one_rule_still_behaves_as_a_single_pass() {
     let batch = Batch::new(vec![rule(&["src"], &[("Foo", "Bar"), ("Bar", "Baz")])]).unwrap();
@@ -210,7 +210,7 @@ fn a_rule_without_paths_is_refused() {
     assert!(matches!(err, Error::InvalidBatch { .. }), "{err:?}");
 }
 
-/// Rules read the original snapshot, never another rule's output — so
+/// Rules read the original snapshot, never another rule's output - so
 /// `A->B` in one scope and `B->C` in the same scope cannot chain across
 /// rules the way two invocations would.
 #[test]

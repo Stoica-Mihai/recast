@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
-      # One target's crash must not abort the others — they're
+      # One target's crash must not abort the others - they're
       # independent fuzz surfaces, not a build matrix.
       fail-fast: false
       matrix:

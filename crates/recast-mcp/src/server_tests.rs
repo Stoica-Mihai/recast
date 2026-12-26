@@ -1,5 +1,5 @@
 //! In-process unit tests for the MCP tool handlers. Calls each tool
-//! method directly with constructed `Parameters<T>` values — no
+//! method directly with constructed `Parameters<T>` values - no
 //! JSON-RPC framing, no transport, no subprocess. Faster than spinning
 //! up the stdio server and exercises the same code paths the live
 //! handler does.
@@ -179,7 +179,7 @@ async fn apply_writes_changes_to_disk() {
 }
 
 /// The MCP write paths previously called `apply_changes` with no lock
-/// at all, so an agent contended with nothing — not even a concurrent
+/// at all, so an agent contended with nothing - not even a concurrent
 /// CLI `--apply`.
 #[tokio::test]
 async fn apply_refuses_when_the_workspace_lock_is_held() {
@@ -274,7 +274,7 @@ async fn apply_refuses_when_the_tree_moved_under_the_approval() {
     let dir = TempDir::new().unwrap();
     let target = dir.path().join("a.txt");
     fs::write(&target, "old line\n").unwrap();
-    // Present but unmatched at preview time — the case a changed-files
+    // Present but unmatched at preview time - the case a changed-files
     // digest would miss.
     fs::write(dir.path().join("b.txt"), "nothing here\n").unwrap();
 

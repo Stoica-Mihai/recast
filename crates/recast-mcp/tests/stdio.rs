@@ -3,7 +3,7 @@
 //!
 //! The in-process tests in `server_tests.rs` call the handler methods
 //! directly. That is faster and covers the engine, but it serializes
-//! nothing — so it is structurally blind to a tool that never got
+//! nothing - so it is structurally blind to a tool that never got
 //! registered, an argument schema that does not match the documented
 //! one, and an error payload that is correct as a Rust value but wrong
 //! on the wire. Every test here is one of those cases.
@@ -503,7 +503,7 @@ fn an_error_carries_kind_and_remedies_over_the_wire() {
 }
 
 /// The regression this file exists for. `recast-core` is shared with the
-/// CLI, and its `locked` message used to say "use --force to override" —
+/// CLI, and its `locked` message used to say "use --force to override" -
 /// an argument this surface does not have. Nothing in-process saw it,
 /// because the message is only assembled on the way out.
 #[test]
@@ -706,7 +706,7 @@ fn overlapping_batch_scopes_that_disagree_are_refused_over_the_wire() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "One\n");
 }
 
-/// The digest only works if it survives serialisation intact — an
+/// The digest only works if it survives serialisation intact - an
 /// in-process test reads a Rust value, a client reads this string.
 #[test]
 fn a_preview_digest_round_trips_over_the_wire() {

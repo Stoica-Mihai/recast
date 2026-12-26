@@ -2,7 +2,7 @@
 //!
 //! Compiles a single Rhai script and evaluates it once per regex match.
 //! The script sees `captures` (array of strings; index 0 is the full
-//! match) and `whole` (the full match as a convenience — `match` is a
+//! match) and `whole` (the full match as a convenience - `match` is a
 //! Rhai reserved keyword). Its return value, coerced to a string,
 //! becomes the replacement.
 
@@ -18,7 +18,7 @@ pub struct ScriptRewriter {
     engine: Engine,
     ast: AST,
     /// Kept so an approval digest can bind to the script that produced
-    /// it — a different body means different output from the same
+    /// it - a different body means different output from the same
     /// pattern over the same bytes.
     source: String,
 }

@@ -1,6 +1,6 @@
 [package]
 name = "recast-cli"
-description = "Safe, transparent multi-file text rewrites — regex / Rhai script / tree-sitter modes, two-phase commit with rollback, agent-friendly JSON output."
+description = "Safe, transparent multi-file text rewrites - regex / Rhai script / tree-sitter modes, two-phase commit with rollback, agent-friendly JSON output."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

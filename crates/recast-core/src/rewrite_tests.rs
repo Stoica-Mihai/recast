@@ -77,7 +77,7 @@ fn dollar_signs_in_a_template_are_read_as_the_regex_crate_documents() {
         ("cost $", "cost $"),
         ("${1", "${1"),
         ("${1 $1", "${1 x"),
-        ("$é", "$é"),
+        ("$\u{e9}", "$\u{e9}"),
         ("$-$1", "$-x"),
         ("", ""),
     ] {

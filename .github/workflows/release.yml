@@ -50,7 +50,7 @@ jobs:
           fi
       - name: package
         shell: bash
-        # Bundle both binaries in the same tarball — users who install
+        # Bundle both binaries in the same tarball - users who install
         # the CLI also typically want the MCP server, and downloading
         # one archive is simpler than two. Cross-target builds emit
         # both under target/${target}/release/.

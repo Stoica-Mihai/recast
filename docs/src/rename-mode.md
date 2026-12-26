@@ -51,7 +51,7 @@ the `recast_rename` MCP tool returns the same sentence alongside the
 plan:
 
 ```
-recast: this map is correct exactly once — a replacement reuses a name
+recast: this map is correct exactly once: a replacement reuses a name
 the map also renames, so running it again would keep rewriting.
 ```
 

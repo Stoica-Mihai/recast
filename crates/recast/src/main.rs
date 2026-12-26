@@ -126,7 +126,7 @@ pub(crate) struct GuardOptions {
     /// Only proceed if the plan's digest equals DIGEST. Preview prints
     /// one; passing it back on `--apply` refuses if anything in scope
     /// changed since, so what lands is what was reviewed. Takes the
-    /// full 64-character digest — the short form is for reading.
+    /// full 64-character digest - the short form is for reading.
     #[arg(long, value_name = "DIGEST")]
     expect: Option<String>,
 }
@@ -270,7 +270,7 @@ pub(crate) struct Cli {
     batch: Option<PathBuf>,
 
     /// Match whole words only. Wraps the pattern as
-    /// `\b{start-half}(?:PATTERN)\b{end-half}` — the same semantics as
+    /// `\b{start-half}(?:PATTERN)\b{end-half}` - the same semantics as
     /// `rg --word-regexp`, so a pattern whose own edges are not word
     /// characters stays matchable. Not available in structural mode.
     #[arg(short = 'w', long, action = ArgAction::SetTrue, conflicts_with = "lang")]
@@ -280,7 +280,7 @@ pub(crate) struct Cli {
     #[arg(short = 'i', long, action = ArgAction::SetTrue)]
     ignore_case: bool,
 
-    /// Disable implicit (?s) — make `.` not match \n.
+    /// Disable implicit (?s) - make `.` not match \n.
     #[arg(short = 's', long, action = ArgAction::SetTrue)]
     single_line: bool,
 
@@ -289,7 +289,7 @@ pub(crate) struct Cli {
     threads: Option<usize>,
 
     /// Read input from stdin, rewrite once, write to stdout. Skips the
-    /// walker, commit phase, and convergence check — single-buffer.
+    /// walker, commit phase, and convergence check - single-buffer.
     /// Match-count guard still applies.
     #[arg(long, action = ArgAction::SetTrue, conflicts_with_all = ["apply", "check", "json"])]
     stdin: bool,
@@ -299,7 +299,7 @@ pub(crate) struct Cli {
     /// required (pass any placeholder, e.g. `""`) but its value is
     /// ignored when `--script` is set. Script sees `captures`
     /// (array; index 0 is the full match) and `whole` (full-match
-    /// alias — `match` is a Rhai reserved keyword).
+    /// alias - `match` is a Rhai reserved keyword).
     #[arg(long, value_name = "PATH")]
     script: Option<PathBuf>,
 
@@ -617,7 +617,7 @@ fn emit_search_results(out: &OutputOptions, plan: &SearchPlan) -> Result<()> {
 
 fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
     // Checked before anything is written, against the plan whose
-    // post-images are about to be committed — the same read, not a
+    // post-images are about to be committed - the same read, not a
     // second one.
     if let Some(expected) = cli.guard.expect.as_deref()
         && let Err(err) = verify_digest(expected, plan)
@@ -943,7 +943,7 @@ fn run_rename(cli: &Cli) -> Result<u8> {
     };
     if !map.rerunnable() && !cli.output.json && !cli.output.quiet {
         eprintln!(
-            "recast: this map is correct exactly once — a replacement reuses a name the map \
+            "recast: this map is correct exactly once: a replacement reuses a name the map \
              also renames, so running it again would keep rewriting."
         );
     }
@@ -980,7 +980,7 @@ fn run_rename(cli: &Cli) -> Result<u8> {
 fn acquire_workspace_lock_for(cli: &Cli) -> std::result::Result<Option<WorkspaceLock>, CoreError> {
     // Batch mode locks itself: its scopes live in the batch file, which
     // has not been read yet here, and the positional paths it would
-    // otherwise use default to the current directory — locking the
+    // otherwise use default to the current directory - locking the
     // wrong tree entirely.
     if !cli.apply || cli.force || cli.stdin || cli.batch.is_some() {
         return Ok(None);

@@ -86,7 +86,7 @@ fn the_refusal_suggests_braces_where_a_group_runs_into_text() {
         (r"(\w+)_old", "$9_new", None),
         (r"(\w+)_old", "$10", None),
         (r"(\w+)_old", "$name", None),
-        (r"(\w+)_old", "${é}", None),
+        (r"(\w+)_old", "${\u{e9}}", None),
     ] {
         assert_eq!(unknown_group(pattern, replacement).1.as_deref(), suggestion, "{replacement}");
     }
@@ -99,7 +99,7 @@ fn a_group_the_pattern_has_is_accepted() {
         (r"(\w)(\w)", "$2"),
         (r"(?P<name>\w+)_old", "$name ${name}_new $1"),
         (r"(a)|(b)", "$2"),
-        (r"\w+", "$$1 $$$$ $ $- ${1 $é $"),
+        (r"\w+", "$$1 $$$$ $ $- ${1 $\u{e9} $"),
     ] {
         let compiled = CompiledPattern::compile(pattern, replacement, &PatternOptions::default());
         assert!(compiled.is_ok(), "`{replacement}`: {compiled:?}");
@@ -206,10 +206,10 @@ fn dot_matches_newline_by_default() {
 #[test]
 fn convergence_probe_preserves_non_ascii_replacement() {
     // Regression: the probe walked bytes and pushed each as
-    // `char`, which corrupted multibyte UTF-8. The probe `foo` → `baré`
-    // must yield a `baré` string that the regex `foo` cannot re-match,
+    // `char`, which corrupted multibyte UTF-8. The probe `foo` -> `bar\u{e9}`
+    // must yield a `bar\u{e9}` string that the regex `foo` cannot re-match,
     // i.e. the rewrite is convergent.
-    let p = CompiledPattern::compile("foo", "baré", &PatternOptions::default()).unwrap();
+    let p = CompiledPattern::compile("foo", "bar\u{e9}", &PatternOptions::default()).unwrap();
     assert!(p.is_convergent());
 }
 

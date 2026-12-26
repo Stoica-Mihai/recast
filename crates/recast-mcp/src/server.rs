@@ -1,15 +1,15 @@
 //! MCP tool surface for the recast engine.
 //!
 //! Six tools, 1:1 with the planner API:
-//! - `recast_preview` — dry-run a regex rewrite, return the per-file plan.
-//! - `recast_apply` — apply a regex rewrite to disk, with rollback.
-//! - `recast_rename` — N whole-word renames in a single pass.
-//! - `recast_batch` — renames that differ per path scope, one pass.
-//! - `recast_structural` — same shape via tree-sitter `--ast` patterns.
-//! - `recast_search` — match locations, no rewriting.
+//! - `recast_preview` - dry-run a regex rewrite, return the per-file plan.
+//! - `recast_apply` - apply a regex rewrite to disk, with rollback.
+//! - `recast_rename` - N whole-word renames in a single pass.
+//! - `recast_batch` - renames that differ per path scope, one pass.
+//! - `recast_structural` - same shape via tree-sitter `--ast` patterns.
+//! - `recast_search` - match locations, no rewriting.
 //!
-//! Each tool wraps the corresponding `recast-core` entry point directly
-//! — no subprocess, no JSON parse round-trip. Engine errors are
+//! Each tool wraps the corresponding `recast-core` entry point directly,
+//! with no subprocess and no JSON parse round-trip. Engine errors are
 //! converted to `McpError` with the original `kind` and message
 //! preserved so callers can branch on guard violations vs. IO errors
 //! vs. parse failures without string matching.
@@ -300,7 +300,7 @@ fn rerun_note(map: &RenameMap) -> String {
 /// `flock` on exit, so a held lock always means a *live* peer is
 /// mid-apply; the only thing forcing could do for an agent is barge
 /// into someone else's two-phase commit. An empty remedy list is the
-/// honest answer — wait and retry, or stop and ask.
+/// honest answer - wait and retry, or stop and ask.
 fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
     match remedy {
         Remedy::AtLeast => Some("at_least"),

@@ -78,7 +78,7 @@ impl Language {
     }
 
     /// Infer the grammar from a file extension. Returns `None` for
-    /// extensions without a compiled grammar — the syntax-regression
+    /// extensions without a compiled grammar - the syntax-regression
     /// guard is skipped for those files, so a `--no-default-features`
     /// build that drops every `lang-*` feature keeps working unchecked.
     pub fn from_path(path: &Path) -> Option<Self> {
@@ -187,7 +187,7 @@ impl Language {
 
 /// Parse `src` with `lang`'s grammar and count `ERROR` + `MISSING`
 /// nodes. A parse that yields no tree (grammar load failure) counts
-/// as zero — the guard compares pre/post deltas, so an unparsable
+/// as zero - the guard compares pre/post deltas, so an unparsable
 /// language degrades to "no regression detected" rather than a false
 /// positive.
 pub(crate) fn count_error_nodes(lang: Language, src: &str) -> usize {
@@ -214,7 +214,7 @@ pub(crate) fn count_error_nodes(lang: Language, src: &str) -> usize {
 
 /// Reject a rewrite whose post-image introduces *new* syntax errors.
 /// Files whose extension maps to no compiled grammar pass through
-/// unchecked. The comparison is a count delta — a file that was
+/// unchecked. The comparison is a count delta - a file that was
 /// already unparsable stays acceptable as long as the rewrite doesn't
 /// make it worse. Shared by the regex/script planner ([`crate::plan`])
 /// and the structural planner.
@@ -261,7 +261,7 @@ struct Hit {
 /// A compiled structural-rewrite job: language, query, capture index
 /// table, and the rewrite template pre-resolved to a sequence of
 /// literal/capture parts. Built once per invocation and applied to every
-/// candidate file — that's the whole point of pulling parsing out of
+/// candidate file - that's the whole point of pulling parsing out of
 /// the per-file loop.
 struct CompiledStructural {
     ts_lang: TsLanguage,
@@ -510,7 +510,7 @@ pub fn structural_rewrite(
 
 /// Variant of [`structural_rewrite`] that, when `include_leading_attrs`
 /// is set, extends each replacement range backward over the contiguous
-/// run of preceding `attribute_item` / doc-comment siblings — so
+/// run of preceding `attribute_item` / doc-comment siblings - so
 /// deleting a function also removes its `#[test]` / `///` lines instead
 /// of orphaning them. A blank-line gap or a non-attr/non-doc sibling
 /// ends the run. Node kinds are tree-sitter-rust's; languages without
@@ -755,7 +755,7 @@ fn substitute_metavars(pattern: &str) -> String {
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'$' {
-            // $$$NAME — ellipsis metavar (variable-shape subtree)
+            // $$$NAME - ellipsis metavar (variable-shape subtree)
             if let Some((name_start, name_end, after)) = scan_ellipsis_name(bytes, i) {
                 out.push_str(ELLIPSIS_PREFIX);
                 out.push_str(&pattern[name_start..name_end]);
@@ -786,7 +786,7 @@ fn emit_node(
     src: &[u8],
     ellipses: &EllipsisIndex,
 ) {
-    // Iterative: user `--ast` pattern depth is unbounded — recursion
+    // Iterative: user `--ast` pattern depth is unbounded - recursion
     // would give it a stack-overflow vector.
     enum Frame<'tree> {
         Open { node: Node<'tree>, field: Option<&'static str> },
@@ -921,13 +921,13 @@ fn metavar_at(node: Node<'_>, src: &[u8]) -> Option<String> {
 }
 
 /// Walk the subtree rooted at `node` and, if it contains exactly one
-/// ellipsis identifier (`$$$NAME` → `__RECAST_ELLIPSIS_NAME__`) and no
+/// ellipsis identifier (`$$$NAME` -> `__RECAST_ELLIPSIS_NAME__`) and no
 /// other named leaves carrying meaningful content (no literals, no
 /// single-node metavars), return the ellipsis name. Such a subtree
 /// collapses to a single `(_) @NAME` wildcard in the generated query
 /// so the parent field can match any shape.
 /// For every node, whether its whole subtree is a single `$$$NAME`
-/// ellipsis metavar and nothing else — the case [`emit_node`] collapses
+/// ellipsis metavar and nothing else - the case [`emit_node`] collapses
 /// to a wildcard capture.
 ///
 /// Built bottom-up in one pass. Answering the question per node by

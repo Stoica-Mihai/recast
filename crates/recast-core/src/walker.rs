@@ -40,7 +40,7 @@ use crate::skipped::SkippedFile;
 /// Filters applied while walking `roots`.
 ///
 /// `types` and `types_not` use the same shorthand vocabulary as ripgrep
-/// (`rust`, `js`, `py`, `markdown`, …). `globs` accept ripgrep-style
+/// (`rust`, `js`, `py`, `markdown`, ...). `globs` accept ripgrep-style
 /// include/exclude patterns: `"!vendor/**"` excludes, anything else
 /// includes. By default `.gitignore` is honored, hidden files are
 /// excluded, and symlinks are not followed.

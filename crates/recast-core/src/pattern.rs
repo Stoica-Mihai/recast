@@ -15,19 +15,19 @@ use crate::replacement::Replacement;
 
 /// Knobs controlling how a pattern string is compiled into a regex.
 ///
-/// - `literal` — treat the pattern (and replacement) as plain text;
+/// - `literal` - treat the pattern (and replacement) as plain text;
 ///   metacharacters are escaped.
-/// - `ignore_case` — case-insensitive matching.
-/// - `single_line` — disable the implicit `(?s)`. With it off (the
+/// - `ignore_case` - case-insensitive matching.
+/// - `single_line` - disable the implicit `(?s)`. With it off (the
 ///   default), `.` matches `\n`, which is what most LLM-driven rewrites
 ///   expect.
-/// - `word` — match only whole words, wrapping the pattern as
+/// - `word` - match only whole words, wrapping the pattern as
 ///   `\b{start-half}(?:PATTERN)\b{end-half}`. These are *half*
 ///   boundaries: unlike `\b` they require only a non-word character (or
 ///   the haystack edge) on their own side, so a pattern whose own edges
-///   are non-word — `\.unwrap\(\)`, `-foo-` — stays matchable instead of
+///   are non-word - `\.unwrap\(\)`, `-foo-` - stays matchable instead of
 ///   becoming impossible. This is what `rg --word-regexp` does; plain
-///   `\b(?:…)\b` is not the same thing and was measured to differ.
+///   `\b(?:...)\b` is not the same thing and was measured to differ.
 #[derive(Debug, Clone, Default)]
 pub struct PatternOptions {
     pub literal: bool,

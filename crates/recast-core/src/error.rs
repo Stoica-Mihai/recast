@@ -252,7 +252,7 @@ impl std::fmt::Display for ErrorType {
 /// The CLI renders `Word` as `--word`; the MCP server renders it as
 /// `word: true` and ships the slug in the error payload so an agent can
 /// branch on it instead of parsing prose. `ForceLock` has no MCP
-/// spelling on purpose — see [`Error::remedies`].
+/// spelling on purpose - see [`Error::remedies`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -280,7 +280,7 @@ impl Error {
     /// the caller has to change the pattern or the tree instead.
     ///
     /// The match is exhaustive, so a new [`Error`] variant cannot be
-    /// added without deciding its remedy — which is how the flag names
+    /// added without deciding its remedy - which is how the flag names
     /// drifted out of sync before this existed.
     pub fn remedies(&self) -> Vec<Remedy> {
         match self {

@@ -1,6 +1,6 @@
 [package]
 name = "recast-mcp"
-description = "Model Context Protocol server for recast — exposes safe, rollback-capable, multi-file rewrites to MCP-aware AI agents (Claude Desktop, Cursor, Continue, ...). Same engine as recast-cli, no subprocess."
+description = "Model Context Protocol server for recast - exposes safe, rollback-capable, multi-file rewrites to MCP-aware AI agents (Claude Desktop, Cursor, Continue, ...). Same engine as recast-cli, no subprocess."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

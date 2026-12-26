@@ -8,9 +8,9 @@
 //! repo) is caught immediately with a clear error instead of leaving
 //! the tree in a partial state.
 //!
-//! The lock is keyed on the *workspace root* — the enclosing VCS
-//! checkout — not on the paths a given invocation happens to name, so
-//! `recast --apply … src/` and `recast --apply … src/sub/` contend with
+//! The lock is keyed on the *workspace root* - the enclosing VCS
+//! checkout - not on the paths a given invocation happens to name, so
+//! `recast --apply ... src/` and `recast --apply ... src/sub/` contend with
 //! each other. The lockfile itself lives outside the working tree, in
 //! the user's runtime directory, so a rewrite never leaves an untracked
 //! file behind.
@@ -95,7 +95,7 @@ fn common_ancestor(paths: &[PathBuf]) -> Option<PathBuf> {
 /// front of it: canonicalize each one, take their
 /// deepest common ancestor, then walk up to the nearest enclosing VCS
 /// checkout. Falls back to the common ancestor itself when no marker is
-/// found, which means an un-versioned tree still keys per-subtree — see
+/// found, which means an un-versioned tree still keys per-subtree - see
 /// `docs/src/safety.md`.
 pub fn workspace_root(paths: &[PathBuf]) -> PathBuf {
     let canonical: Vec<PathBuf> = paths
@@ -139,8 +139,8 @@ fn stable_hash(bytes: &[u8]) -> u64 {
     h
 }
 
-/// Directory holding recast's lockfiles. `$XDG_RUNTIME_DIR` when set —
-/// it is per-user and mode 0700 — otherwise the system temp directory.
+/// Directory holding recast's lockfiles. `$XDG_RUNTIME_DIR` when set -
+/// it is per-user and mode 0700 - otherwise the system temp directory.
 pub fn lock_dir() -> PathBuf {
     match std::env::var_os("XDG_RUNTIME_DIR") {
         Some(v) if !v.is_empty() => PathBuf::from(v).join("recast"),
@@ -170,7 +170,7 @@ pub fn acquire_workspace_lock(root: &Path) -> Result<WorkspaceLock> {
         .io_ctx(&lock_path)?;
 
     // try_lock_exclusive surfaces WouldBlock when the lock is held by
-    // another process; every other io::Error (EPERM, ENOSPC, EIO, …)
+    // another process; every other io::Error (EPERM, ENOSPC, EIO, ...)
     // is a real failure that should propagate as Error::Io instead of
     // being misclassified as "another recast is already applying".
     if let Err(e) = file.try_lock_exclusive() {

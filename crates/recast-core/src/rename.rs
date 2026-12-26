@@ -6,7 +6,7 @@
 //! `Foo` and the original `Bar` into the same `Baz`, and every guard
 //! passes on both runs because each is convergent on its own.
 //!
-//! Keys are matched as whole words, literally — this is a map over
+//! Keys are matched as whole words, literally - this is a map over
 //! identifiers, not a regex pipeline. That is also what makes the
 //! stability analysis below meaningful: "does this replacement contain
 //! one of my keys" is a decidable question for literal words and not for
@@ -39,7 +39,7 @@ impl Edit {
 }
 
 /// Apply `edits` to `text`. Callers pass them in ascending,
-/// non-overlapping order — batch mode checks that before it gets here.
+/// non-overlapping order - batch mode checks that before it gets here.
 pub fn splice(text: &str, edits: &[Edit]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0usize;
@@ -94,7 +94,7 @@ impl RenameMap {
     /// Validate `pairs` and compile them into one alternation.
     ///
     /// Rejects an empty map, an empty key, a duplicate key, and a map
-    /// that does not settle — see [`RenameMap::rerunnable`] for what
+    /// that does not settle - see [`RenameMap::rerunnable`] for what
     /// "settle" means and which shapes are deliberately allowed.
     pub fn new(pairs: Vec<(String, String)>) -> Result<Self> {
         if pairs.is_empty() {
@@ -190,11 +190,11 @@ impl RenameMap {
     /// Re-apply the map to each of its own replacements until the text
     /// stops changing or repeats.
     ///
-    /// - Settles immediately → no replacement contains a key → the map
+    /// - Settles immediately -> no replacement contains a key -> the map
     ///   is re-runnable.
     /// - Settles after a few rounds, or returns to a string already
-    ///   seen → a chain or a cycle. Bounded, so correct exactly once.
-    /// - Never settles → the map feeds itself and grows. Refused.
+    ///   seen -> a chain or a cycle. Bounded, so correct exactly once.
+    /// - Never settles -> the map feeds itself and grows. Refused.
     fn probe_stability(&self) -> Result<bool> {
         let rounds = (self.pairs.len() * 2 + 2).max(64);
         let mut rerunnable = true;
