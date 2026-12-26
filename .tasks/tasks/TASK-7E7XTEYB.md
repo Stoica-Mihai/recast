@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "EPGY88NVZZ9V"
+revision: "DA2C0QHXG7AH"
 created: "2026-12-26T15:50:14Z"
-updated: "2026-12-26T15:50:28Z"
-fingerprint: "sha256:c739565976e9f829f657dd215fae1f47f536fbb96b1f665c1ff1092b37c58d03"
+updated: "2026-12-26T16:34:09Z"
+fingerprint: "sha256:e09aa292d9474d47b0836b390a7e2b95ee297407ba389de746110594354e40f0"
 ---
 
 # Keep doc comments that a blank line sets apart
@@ -37,8 +37,10 @@ fingerprint: "sha256:c739565976e9f829f657dd215fae1f47f536fbb96b1f665c1ff1092b37c
 ## Notes
 
 - 2026-12-26T15:50:28Z claude: structural-mode.md says today that //! and /*! */ are taken when no blank line is between. That they always stay is asked of the owner and waits for the answer. The blank line does not.
+- 2026-12-26T16:34:09Z claude: The owner decided on 2026-12-26: //! and /*! */ always stay, also without a blank line. Nothing in this task waits any more. structural-mode.md says the opposite today and changes with it, and the changelog marks the change.
 
 ## History
 
+- DA2C0QHXG7AH 2026-12-26T16:34:09Z claude: Added note
 - EPGY88NVZZ9V 2026-12-26T15:50:28Z claude: Added note
 - DGW6RMSDMVJ8 2026-12-26T15:50:14Z claude: Created
