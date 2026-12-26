@@ -897,7 +897,7 @@ fn rename_refuses_a_map_that_feeds_itself() {
 }
 
 #[test]
-fn rename_json_error_kind_for_a_diverging_map() {
+fn rename_json_error_type_for_a_diverging_map() {
     let dir = fixture(&[("a.txt", "Foo\n")]);
     recast()
         .arg("--json")
@@ -1221,7 +1221,7 @@ fn cli_json_error_carries_typed_remedies() {
 }
 
 #[test]
-fn non_convergent_json_kind_distinguishes_the_two_causes() {
+fn non_convergent_json_type_distinguishes_the_two_causes() {
     let by_replacement = fixture(&[("a.txt", "let x = Outcome;\n")]);
     recast()
         .arg("--json")

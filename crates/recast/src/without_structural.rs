@@ -2,7 +2,7 @@
 //! `lang-*` feature. `--lang` is still an argument there, and says what is
 //! missing. There is no language, so nothing after that is ever run.
 
-use recast_core::json::ErrorKind;
+use recast_core::json::ErrorType;
 use recast_core::{Plan, PlanOptions, Result, SearchOptions, SearchPlan};
 
 use crate::failure::CliError;
@@ -21,7 +21,7 @@ impl Language {
             "unknown language `{name}`: this build of recast has none, because it was made \
              without a cargo feature such as `lang-rust`"
         );
-        Err(CliError::new(ErrorKind::UnknownLanguage, message))
+        Err(CliError::new(ErrorType::UnknownLanguage, message))
     }
 }
 

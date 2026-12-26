@@ -114,9 +114,9 @@ fn core_messages_never_name_a_front_end_flag() {
     ];
     for err in authored_messages() {
         let msg = err.to_string();
-        assert!(!msg.contains("--"), "{:?} names a CLI flag: {msg}", err.kind());
+        assert!(!msg.contains("--"), "{:?} names a CLI flag: {msg}", err.error_type());
         for arg in MCP_ARGS {
-            assert!(!msg.contains(arg), "{:?} names an MCP argument: {msg}", err.kind());
+            assert!(!msg.contains(arg), "{:?} names an MCP argument: {msg}", err.error_type());
         }
     }
 }
@@ -124,7 +124,7 @@ fn core_messages_never_name_a_front_end_flag() {
 #[test]
 fn every_authored_message_is_non_empty() {
     for err in authored_messages() {
-        assert!(!err.to_string().trim().is_empty(), "{:?} has no message", err.kind());
+        assert!(!err.to_string().trim().is_empty(), "{:?} has no message", err.error_type());
     }
 }
 
@@ -231,6 +231,6 @@ fn errors_the_caller_must_fix_themselves_offer_no_knob() {
         Error::StructuralParse,
         Error::UnknownLanguage("klingon".to_owned()),
     ] {
-        assert!(err.remedies().is_empty(), "{:?} offers a knob it has none for", err.kind());
+        assert!(err.remedies().is_empty(), "{:?} offers a knob it has none for", err.error_type());
     }
 }

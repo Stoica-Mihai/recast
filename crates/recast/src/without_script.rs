@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use recast_core::json::ErrorKind;
+use recast_core::json::ErrorType;
 use recast_core::{CompiledPattern, Plan, PlanOptions, Result, RewriteOutcome};
 
 use crate::failure::CliError;
@@ -15,7 +15,7 @@ impl ScriptRewriter {
     pub(crate) fn from_file(_: &Path) -> std::result::Result<Self, CliError> {
         let message = "--script needs the cargo feature `script`, which this build of recast \
                        does not have";
-        Err(CliError::new(ErrorKind::InvalidArguments, message))
+        Err(CliError::new(ErrorType::InvalidArguments, message))
     }
 }
 

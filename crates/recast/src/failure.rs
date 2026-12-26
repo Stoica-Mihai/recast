@@ -6,7 +6,7 @@ use std::fmt;
 use std::io::{self, Write};
 
 use recast_core::Error as CoreError;
-use recast_core::json::{self, ErrorKind, JsonReport};
+use recast_core::json::{self, ErrorType, JsonReport};
 
 use crate::{EXIT_GUARD_VIOLATED, EXIT_INTERNAL};
 
@@ -18,13 +18,13 @@ const EXIT_USAGE: u8 = 2;
 /// `--json` reports for it.
 #[derive(Debug)]
 pub(crate) struct CliError {
-    error_type: ErrorKind,
+    error_type: ErrorType,
     message: String,
     source: Option<Box<dyn StdError + Send + Sync>>,
 }
 
 impl CliError {
-    pub(crate) fn new(error_type: ErrorKind, message: impl Into<String>) -> Self {
+    pub(crate) fn new(error_type: ErrorType, message: impl Into<String>) -> Self {
         Self { error_type, message: message.into(), source: None }
     }
 
@@ -47,8 +47,8 @@ impl StdError for CliError {
 
 /// The exit code for an error of the engine.
 pub(crate) fn exit_code(err: &CoreError) -> u8 {
-    match err.kind() {
-        ErrorKind::TooFewMatches | ErrorKind::TooManyMatches => EXIT_GUARD_VIOLATED,
+    match err.error_type() {
+        ErrorType::TooFewMatches | ErrorType::TooManyMatches => EXIT_GUARD_VIOLATED,
         _ => EXIT_INTERNAL,
     }
 }
@@ -75,11 +75,11 @@ fn json_report(err: &anyhow::Error, code: u8) -> JsonReport<'_> {
     // What is neither the engine's nor a `CliError` is a failure to read
     // stdin or to write stdout.
     let error_type =
-        err.downcast_ref::<CliError>().map_or(ErrorKind::Io, |failure| failure.error_type);
+        err.downcast_ref::<CliError>().map_or(ErrorType::Io, |failure| failure.error_type);
     own_report(error_type, format!("{err:#}"), code)
 }
 
-fn own_report(error: ErrorKind, message: String, exit_code: u8) -> JsonReport<'static> {
+fn own_report(error: ErrorType, message: String, exit_code: u8) -> JsonReport<'static> {
     JsonReport::Error {
         error,
         message,
@@ -117,7 +117,7 @@ pub(crate) fn report_usage(
         .min()
         .unwrap_or(text.len());
     let message = text[..end].trim_start_matches("error: ").to_owned();
-    if print_line(&own_report(ErrorKind::InvalidArguments, message, EXIT_USAGE)).is_err() {
+    if print_line(&own_report(ErrorType::InvalidArguments, message, EXIT_USAGE)).is_err() {
         err.exit();
     }
     EXIT_USAGE

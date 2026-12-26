@@ -177,17 +177,17 @@ fn contents(reply: &Value) -> Vec<String> {
 /// an agent only the message, so that has to start with the type.
 fn error_of(reply: &Value) -> (String, String, Vec<String>) {
     let err = reply.get("error").unwrap_or_else(|| panic!("expected an error, got {reply}"));
-    let kind = err["data"]["kind"].as_str().unwrap_or_default().to_owned();
+    let error_type = err["data"]["kind"].as_str().unwrap_or_default().to_owned();
     let message = err["message"].as_str().unwrap_or_default();
     let message = message
-        .strip_prefix(&format!("recast: {kind}: "))
+        .strip_prefix(&format!("recast: {error_type}: "))
         .unwrap_or_else(|| panic!("the message does not start with its type: {reply}"))
         .to_owned();
     let remedies = err["data"]["remedies"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
-    (kind, message, remedies)
+    (error_type, message, remedies)
 }
 
 #[test]
@@ -496,8 +496,8 @@ fn an_error_carries_kind_and_remedies_over_the_wire() {
         }),
     );
 
-    let (kind, message, remedies) = error_of(&reply);
-    assert_eq!(kind, "non_convergent_replacement", "{message}");
+    let (error_type, message, remedies) = error_of(&reply);
+    assert_eq!(error_type, "non_convergent_replacement", "{message}");
     assert_eq!(remedies, ["word", "allow_non_convergent"], "{message}");
     assert!(message.contains("set word or allow_non_convergent"), "{message}");
 }
@@ -526,8 +526,8 @@ fn a_held_lock_offers_no_remedy_and_names_no_cli_flag() {
         json!({"pattern": "old", "replacement": "new", "paths": [dir.path()]}),
     );
 
-    let (kind, message, remedies) = error_of(&reply);
-    assert_eq!(kind, "locked", "{message}");
+    let (error_type, message, remedies) = error_of(&reply);
+    assert_eq!(error_type, "locked", "{message}");
     assert!(remedies.is_empty(), "a live holder cannot be argued past: {remedies:?}");
     assert!(!message.contains("--"), "CLI flag leaked to the MCP surface: {message}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "old\n", "wrote despite the lock");
@@ -596,9 +596,9 @@ fn lookaround_works_in_a_preview_an_apply_and_a_search_over_the_wire() {
 
     let large = "a".repeat(1_100_000);
     fs::write(&target, &large).unwrap();
-    let (kind, message, remedies) =
+    let (error_type, message, remedies) =
         error_of(&server.call_tool("recast_apply", args("(?<!q).+(?=zzz)")));
-    assert_eq!(kind, "pattern_too_complex", "{message}");
+    assert_eq!(error_type, "pattern_too_complex", "{message}");
     assert!(message.contains("a.txt; make the pattern simpler"), "{message}");
     assert!(remedies.is_empty(), "{remedies:?}");
     assert!(fs::read_to_string(&target).unwrap() == large, "the file was changed");
@@ -616,8 +616,8 @@ fn a_reference_to_a_missing_group_is_refused_over_the_wire() {
             tool,
             json!({"pattern": r"(\w)_old", "replacement": "$1_new", "paths": [dir.path()]}),
         );
-        let (kind, message, remedies) = error_of(&reply);
-        assert_eq!(kind, "unknown_group", "{tool}: {message}");
+        let (error_type, message, remedies) = error_of(&reply);
+        assert_eq!(error_type, "unknown_group", "{tool}: {message}");
         assert!(message.contains("`$1_new`") && message.contains("`${1}_new`"), "{message}");
         assert!(remedies.is_empty(), "{tool}: {remedies:?}");
     }
@@ -693,8 +693,9 @@ fn overlapping_batch_scopes_that_disagree_are_refused_over_the_wire() {
     };
 
     let mut server = Server::start();
-    let (kind, message, remedies) = error_of(&server.call_tool("recast_batch", rewrites("Two")));
-    assert_eq!(kind, "batch_conflict", "{message}");
+    let (error_type, message, remedies) =
+        error_of(&server.call_tool("recast_batch", rewrites("Two")));
+    assert_eq!(error_type, "batch_conflict", "{message}");
     assert!(message.contains("under rule 1") && message.contains("under rule 2"), "{message}");
     assert!(remedies.is_empty(), "{remedies:?}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "Foo\n");
@@ -758,8 +759,8 @@ fn a_stale_approval_is_refused_over_the_wire() {
         "recast_apply",
         json!({"pattern": "old", "replacement": "new", "paths": [dir.path()], "expect": digest}),
     );
-    let (kind, message, _) = error_of(&reply);
-    assert_eq!(kind, "plan_digest_mismatch", "{message}");
+    let (error_type, message, _) = error_of(&reply);
+    assert_eq!(error_type, "plan_digest_mismatch", "{message}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "old line\n");
 }
 
@@ -883,8 +884,8 @@ fn every_mcp_write_mode_refuses_a_stale_approval() {
         set_apply(writer, &mut args);
         args["expect"] = json!(digest);
         let reply = server.call_tool(writer, args);
-        let (kind, message, _) = error_of(&reply);
-        assert_eq!(kind, "plan_digest_mismatch", "{writer}: {message}");
+        let (error_type, message, _) = error_of(&reply);
+        assert_eq!(error_type, "plan_digest_mismatch", "{writer}: {message}");
         assert_eq!(
             fs::read_to_string(&target).unwrap(),
             original,
@@ -954,14 +955,18 @@ fn every_mcp_tool_that_reads_files_lists_the_skipped_ones_and_can_be_strict() {
         });
         assert_eq!(report["skipped"], expected, "{tool}: {report}");
 
-        let (kind, message, remedies) =
+        let (error_type, message, remedies) =
             error_of(&server.call_tool(tool, with("strict", json!(true))));
-        assert_eq!((kind.as_str(), remedies.len()), ("other_encoding", 0), "{tool}: {message}");
+        assert_eq!(
+            (error_type.as_str(), remedies.len()),
+            ("other_encoding", 0),
+            "{tool}: {message}"
+        );
         assert!(message.contains("latin.rs is not UTF-8"), "{tool}: {message}");
 
-        let (kind, message, remedies) =
+        let (error_type, message, remedies) =
             error_of(&server.call_tool(tool, with("max_scan", json!(2))));
-        assert_eq!(kind, "too_many_scanned", "{tool}: {message}");
+        assert_eq!(error_type, "too_many_scanned", "{tool}: {message}");
         assert_eq!(remedies, ["max_scan"], "{tool}: {message}");
         assert!(message.contains("3 files"), "{tool}: {message}");
     }
@@ -1019,8 +1024,12 @@ fn every_mcp_tool_that_reads_files_takes_a_glob_as_a_path() {
             assert_eq!(is_changed, is_expected, "{tool}: {name}");
         }
 
-        let (kind, message, remedies) = error_of(&server.call_tool(tool, with("src/*.py")));
-        assert_eq!((kind.as_str(), remedies.len()), ("no_file_matches", 0), "{tool}: {message}");
+        let (error_type, message, remedies) = error_of(&server.call_tool(tool, with("src/*.py")));
+        assert_eq!(
+            (error_type.as_str(), remedies.len()),
+            ("no_file_matches", 0),
+            "{tool}: {message}"
+        );
         assert!(message.contains("src/*.py`"), "{tool}: {message}");
     }
 }
@@ -1045,9 +1054,9 @@ fn every_mcp_write_mode_keeps_links_and_splits_hard_links_only_when_asked() {
         set_apply(writer, &mut args);
         for tool in [dry_run, writer] {
             let reply = server.call_tool(tool, args.clone());
-            let (kind, message, remedies) = error_of(&reply);
+            let (error_type, message, remedies) = error_of(&reply);
             assert_eq!(
-                (kind.as_str(), &*remedies),
+                (error_type.as_str(), &*remedies),
                 ("hard_linked", &["split_hard_links".into()][..])
             );
             assert!(message.contains("link.rs is one of 2 hard links"), "{tool}: {message}");
@@ -1090,8 +1099,12 @@ fn every_mcp_tool_that_reads_files_passes_over_the_leftovers_of_an_apply() {
         let report: Value = serde_json::from_str(&texts[0]).unwrap();
         assert_eq!(report["files_scanned"], 1, "{tool}: {report}");
 
-        let (kind, message, remedies) = error_of(&server.call_tool(tool, with(&backup)));
-        assert_eq!((kind.as_str(), remedies.len()), ("apply_leftover", 0), "{tool}: {message}");
+        let (error_type, message, remedies) = error_of(&server.call_tool(tool, with(&backup)));
+        assert_eq!(
+            (error_type.as_str(), remedies.len()),
+            ("apply_leftover", 0),
+            "{tool}: {message}"
+        );
         let advice = format!("move it to {}", dir.path().join("a.rs").display());
         assert!(message.ends_with(&advice), "{tool}: {message}");
         assert_eq!(fs::read_to_string(&backup).unwrap(), WRITE_MODE_SOURCE, "{tool}");
@@ -1157,8 +1170,8 @@ fn every_mcp_tool_that_reads_files_says_why_nothing_matched() {
     let mut server = Server::start();
     for (tool, args) in calls.into_iter().chain([search]) {
         let reply = server.call_tool(tool, args);
-        let (kind, message, remedies) = error_of(&reply);
-        assert_eq!(kind, "too_few_matches", "{tool}: {message}");
+        let (error_type, message, remedies) = error_of(&reply);
+        assert_eq!(error_type, "too_few_matches", "{tool}: {message}");
         assert_eq!(remedies, ["hidden", "no_ignore"], "{tool}: {message}");
         assert_eq!(
             reply["error"]["data"]["near_misses"],
@@ -1188,14 +1201,14 @@ fn a_diverging_rename_map_is_refused_over_the_wire() {
     let reply = server
         .call_tool("recast_rename", json!({"renames": {"Foo": "Foo Bar"}, "paths": [dir.path()]}));
 
-    let (kind, message, _) = error_of(&reply);
-    assert_eq!(kind, "rename_map_diverges", "{message}");
+    let (error_type, message, _) = error_of(&reply);
+    assert_eq!(error_type, "rename_map_diverges", "{message}");
 
     let rule = |rename: Value| json!({"paths": [dir.path()], "rename": rename});
     let rules = [rule(json!({"Foo": "Qux"})), rule(json!({"Foo": "Foo Bar"}))];
     let reply = server.call_tool("recast_batch", json!({"rewrites": rules}));
-    let (kind, message, _) = error_of(&reply);
-    assert_eq!(kind, "rename_map_diverges", "{message}");
+    let (error_type, message, _) = error_of(&reply);
+    assert_eq!(error_type, "rename_map_diverges", "{message}");
     assert!(message.starts_with("rule 2: "), "{message}");
 }
 
@@ -1207,8 +1220,8 @@ fn a_rule_or_a_name_that_matched_nothing_is_named_over_the_wire() {
 
     let rule = |name: &str| json!({"paths": [dir.path()], "rename": {name: "Qux"}});
     let reply = server.call_tool("recast_batch", json!({"rewrites": [rule("Foo"), rule("Bra")]}));
-    let (kind, message, _) = error_of(&reply);
-    assert_eq!(kind, "too_few_matches", "{message}");
+    let (error_type, message, _) = error_of(&reply);
+    assert_eq!(error_type, "too_few_matches", "{message}");
     assert!(message.starts_with("rule 2: match-count guard violated"), "{message}");
 
     let args = json!({"renames": {"Foo": "Qux", "Bra": "Two"}, "paths": [dir.path()]});
@@ -1243,8 +1256,8 @@ fn refuse_edits(before: &str, edits: Value, more: Value) -> (String, String) {
     args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let reply = Server::start().call_tool("recast_apply", args);
     assert_eq!(fs::read_to_string(&file).unwrap(), before, "{reply}");
-    let (kind, message, _) = error_of(&reply);
-    (kind, message)
+    let (error_type, message, _) = error_of(&reply);
+    (error_type, message)
 }
 
 #[test]
@@ -1276,15 +1289,15 @@ fn edits_that_overlap_are_refused_and_edits_that_touch_are_made() {
     };
     assert_eq!(apply_edits("a-b\n", &edits("a-", "b")), "XY\n");
 
-    let (kind, message) = refuse_edits("a-b-c\n", edits("a-b", "b-c"), json!({}));
-    assert_eq!(kind, "batch_conflict", "{message}");
+    let (error_type, message) = refuse_edits("a-b-c\n", edits("a-b", "b-c"), json!({}));
+    assert_eq!(error_type, "batch_conflict", "{message}");
     assert!(
         message.contains("/a.txt: `a-b-c` would become `X-c` under edit 1 and `a-Y` under edit 3")
     );
     // The same edit twice is a mistake in the list.
     let twice = json!({"pattern": "a", "replacement": "X"});
-    let (kind, message) = refuse_edits("a\n", json!([twice, twice]), json!({}));
-    assert_eq!(kind, "batch_conflict", "{message}");
+    let (error_type, message) = refuse_edits("a\n", json!([twice, twice]), json!({}));
+    assert_eq!(error_type, "batch_conflict", "{message}");
 }
 
 #[test]
@@ -1307,8 +1320,8 @@ fn an_edit_that_cannot_be_made_is_named_with_its_reason() {
         // The exception of one edit is not one for the other.
         let mut lenient = first.clone();
         lenient["allow_non_convergent"] = json!(true);
-        let (kind, message) = refuse_edits("old text\n", json!([lenient, edit]), json!({}));
-        assert_eq!(kind, expected_type, "{message}");
+        let (error_type, message) = refuse_edits("old text\n", json!([lenient, edit]), json!({}));
+        assert_eq!(error_type, expected_type, "{message}");
         assert!(message.starts_with("edit 2: "), "{message}");
         assert!(message.contains(reason), "{message}");
     }
@@ -1328,8 +1341,8 @@ fn edits_beside_an_argument_they_replace_and_wrong_edits_are_refused() {
         ("single_line", json!(true)),
         ("allow_non_convergent", json!(true)),
     ] {
-        let (kind, message) = refuse_edits("old\n", json!([edit]), json!({name: value}));
-        assert_eq!(kind, "invalid_arguments", "{message}");
+        let (error_type, message) = refuse_edits("old\n", json!([edit]), json!({name: value}));
+        assert_eq!(error_type, "invalid_arguments", "{message}");
         assert!(message.contains(&format!("`{name}`")), "{message}");
     }
     for (edits, named) in [
@@ -1337,8 +1350,8 @@ fn edits_beside_an_argument_they_replace_and_wrong_edits_are_refused() {
         (json!([{"pattern": "old"}]), "`replacement`"),
         (json!([{"pattern": "old", "replacement": "new", "wrod": true}]), "`wrod`"),
     ] {
-        let (kind, message) = refuse_edits("old\n", edits, json!({}));
-        assert_eq!(kind, "invalid_arguments", "{message}");
+        let (error_type, message) = refuse_edits("old\n", edits, json!({}));
+        assert_eq!(error_type, "invalid_arguments", "{message}");
         assert!(message.contains(named), "{message}");
     }
 }
@@ -1362,8 +1375,12 @@ fn a_replacement_that_is_not_given_is_refused_and_an_empty_one_deletes() {
         for args in [call(None), call(Some(Value::Null))] {
             let reply = server.call_tool(tool, args);
             assert_eq!(fs::read_to_string(&file).unwrap(), "old line\n", "{tool}: {reply}");
-            let (kind, message, remedies) = error_of(&reply);
-            assert_eq!((kind.as_str(), remedies.len()), ("invalid_arguments", 0), "{message}");
+            let (error_type, message, remedies) = error_of(&reply);
+            assert_eq!(
+                (error_type.as_str(), remedies.len()),
+                ("invalid_arguments", 0),
+                "{message}"
+            );
             assert!(message.contains("`replacement` is missing"), "{tool}: {message}");
         }
         contents(&server.call_tool(tool, call(Some(json!("")))));
@@ -1401,8 +1418,12 @@ fn every_mcp_tool_refuses_and_names_an_argument_it_does_not_have() {
             set_apply(&tool, &mut args);
             let reply = server.call_tool(&tool, args);
             assert_eq!(fs::read_to_string(&file).unwrap(), WRITE_MODE_SOURCE, "{tool}: {reply}");
-            let (kind, message, remedies) = error_of(&reply);
-            assert_eq!((kind.as_str(), remedies.len()), ("invalid_arguments", 0), "{message}");
+            let (error_type, message, remedies) = error_of(&reply);
+            assert_eq!(
+                (error_type.as_str(), remedies.len()),
+                ("invalid_arguments", 0),
+                "{message}"
+            );
             assert!(message.contains(&format!("`{wrong}`")), "{tool}: {message}");
             assert!(message.contains(own), "{tool} does not list its own: {message}");
         }
@@ -1498,9 +1519,9 @@ fn every_mcp_tool_refuses_a_path_that_leads_out_of_its_roots() {
         ] {
             let mut args = call_args(tool, path.as_ref());
             args["follow_symlinks"] = json!(follow_symlinks);
-            let (kind, message, remedies) = error_of(&server.call_tool(tool, args));
+            let (error_type, message, remedies) = error_of(&server.call_tool(tool, args));
             let refusal = ("outside_allowed_roots", 0);
-            assert_eq!((kind.as_str(), remedies.len()), refusal, "{tool} {path}: {message}");
+            assert_eq!((error_type.as_str(), remedies.len()), refusal, "{tool} {path}: {message}");
             assert!(message.contains(named), "{tool} {path}: {message}");
             let allowed = format!("the allowed folders: {}", work.display());
             assert!(message.ends_with(&allowed), "{tool} {path}: {message}");
@@ -1532,8 +1553,8 @@ fn every_mcp_tool_refuses_its_default_path_in_a_folder_outside_its_roots() {
             if let Some(paths) = paths {
                 args["paths"] = paths;
             }
-            let (kind, message, _) = error_of(&server.call_tool(tool, args));
-            assert_eq!(kind, "outside_allowed_roots", "{tool}: {message}");
+            let (error_type, message, _) = error_of(&server.call_tool(tool, args));
+            assert_eq!(error_type, "outside_allowed_roots", "{tool}: {message}");
         }
     }
     let text = fs::read_to_string(dir.path().join("out/b.rs")).unwrap();
@@ -1546,8 +1567,8 @@ fn a_batch_with_one_rule_outside_the_roots_writes_nothing() {
     let mut server = Server::start_with_roots(&dir.path().join("work"), &["."]);
     let rule = |path: &str| json!({"paths": [path], "rename": {"Widget": "Gadget"}});
     let args = json!({"rewrites": [rule("a.rs"), rule("../out")], "apply": true});
-    let (kind, message, _) = error_of(&server.call_tool("recast_batch", args));
-    assert_eq!(kind, "outside_allowed_roots", "{message}");
+    let (error_type, message, _) = error_of(&server.call_tool("recast_batch", args));
+    assert_eq!(error_type, "outside_allowed_roots", "{message}");
     for file in ["work/a.rs", "out/b.rs"] {
         let text = fs::read_to_string(dir.path().join(file)).unwrap();
         assert_eq!(text, WRITE_MODE_SOURCE, "{file}");
@@ -1564,8 +1585,8 @@ fn a_script_file_outside_the_roots_is_not_read() {
     for tool in ["recast_preview", "recast_apply"] {
         let args = |script| json!({"pattern": "Widget", "script_path": script, "paths": ["a.rs"]});
         for script in ["../out/script.rhai", "folder/link/script.rhai"] {
-            let (kind, message, _) = error_of(&server.call_tool(tool, args(script)));
-            assert_eq!(kind, "outside_allowed_roots", "{tool}: {message}");
+            let (error_type, message, _) = error_of(&server.call_tool(tool, args(script)));
+            assert_eq!(error_type, "outside_allowed_roots", "{tool}: {message}");
             assert!(message.contains(script), "{tool}: {message}");
         }
         let reply = server.call_tool(tool, args("script.rhai"));
@@ -1597,8 +1618,9 @@ fn a_structural_call_refuses_growth_and_takes_the_files_of_its_language() {
         "lang": "rust", "ast_pattern": "fn $NAME() {}", "template": "fn ${NAME}_v2() {}",
         "apply": true,
     });
-    let (kind, message, remedies) = error_of(&server.call_tool("recast_structural", args.clone()));
-    assert_eq!(kind, "non_convergent_replacement", "{message}");
+    let (error_type, message, remedies) =
+        error_of(&server.call_tool("recast_structural", args.clone()));
+    assert_eq!(error_type, "non_convergent_replacement", "{message}");
     assert_eq!(remedies, ["allow_non_convergent"]);
     assert_eq!(text("a.rs"), "fn a() {}\n");
 

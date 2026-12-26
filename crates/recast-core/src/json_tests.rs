@@ -297,61 +297,91 @@ fn error_json_syntax_regression() {
     assert_snapshot!(from_error(&err, 3).to_line().unwrap());
 }
 
+/// Checks an error of each variant against its name in `json-schema.md`. The
+/// `match` has no arm for the rest, so a variant without a row does not compile.
+macro_rules! check_every_variant {
+    ($($variant:pat => $name:literal, $example:expr;)*) => {
+        fn name_of(err: &Error) -> &'static str {
+            match err { $($variant => $name,)* }
+        }
+        $(
+            let err: Error = $example;
+            assert!(matches!(err, $variant), "{err:?} is in the wrong row");
+            assert_eq!(serde_json::json!(err.error_type()), name_of(&err));
+        )*
+    };
+}
+
+/// The test for this once named every variant and checked a third of them.
 #[test]
-fn error_kind_covers_every_error_variant() {
-    let cases = [
-        (crate::check_match_counts(0, Some(1), None).unwrap_err(), ErrorKind::TooFewMatches),
-        (
-            Error::OtherEncoding { path: PathBuf::from("x"), encoding: "UTF-16 LE" },
-            ErrorKind::OtherEncoding,
-        ),
-        (
-            Error::FileChanged { path: PathBuf::from("x"), change: "deleted" },
-            ErrorKind::FileChanged,
-        ),
-        (Error::TooManyScanned { count: 2, limit: 1 }, ErrorKind::TooManyScanned),
-        (
-            Error::NoFileMatches {
-                path: PathBuf::from("*.rs"),
-                hidden: false,
-                ignored: false,
-                not_language: None,
-            },
-            ErrorKind::NoFileMatches,
-        ),
-        (Error::TooManyMatches { found: 5, allowed: 3 }, ErrorKind::TooManyMatches),
-        (
-            Error::NonConvergentReplacement {
-                path: PathBuf::from("x"),
-                extra: 1,
-                whole_words_help: true,
-            },
-            ErrorKind::NonConvergentReplacement,
-        ),
-        (
-            Error::NonConvergentContext { path: PathBuf::from("x"), extra: 1 },
-            ErrorKind::NonConvergentContext,
-        ),
-        (
-            Error::NonConvergentScript { path: PathBuf::from("x"), extra: 1 },
-            ErrorKind::NonConvergentScript,
-        ),
-        (
-            Error::UnknownGroup { reference: "$9".to_owned(), suggestion: None },
-            ErrorKind::UnknownGroup,
-        ),
-        (Error::TooManyFiles { count: 2, limit: 1 }, ErrorKind::TooManyFiles),
-        (
-            Error::FileTooLarge { path: PathBuf::from("x"), size: 2, limit: 1 },
-            ErrorKind::FileTooLarge,
-        ),
-        (
-            Error::SyntaxRegression { path: PathBuf::from("x"), lang: "rust", new_errors: 1 },
-            ErrorKind::SyntaxRegression,
-        ),
-    ];
-    for (err, expected) in cases {
-        assert_eq!(err.kind(), expected, "wrong ErrorKind for {err:?}");
+fn every_error_variant_has_its_published_name() {
+    use Error::*;
+
+    let path = || PathBuf::from("x");
+    let text = || "x".to_owned();
+    check_every_variant! {
+        InPlace { .. } => "structural_parse",
+            InPlace { place: text(), error: Box::new(StructuralParse) };
+        TooFewMatches { .. } => "too_few_matches",
+            crate::check_match_counts(0, Some(1), None).unwrap_err();
+        TooManyMatches { .. } => "too_many_matches", TooManyMatches { found: 5, allowed: 3 };
+        NonConvergentReplacement { .. } => "non_convergent_replacement",
+            NonConvergentReplacement { path: path(), extra: 1, whole_words_help: true };
+        NonConvergentContext { .. } => "non_convergent_context",
+            NonConvergentContext { path: path(), extra: 1 };
+        NonConvergentScript { .. } => "non_convergent_script",
+            NonConvergentScript { path: path(), extra: 1 };
+        PlanDigestMismatch { .. } => "plan_digest_mismatch",
+            PlanDigestMismatch { expected: text(), actual: text() };
+        MalformedPlanDigest { .. } => "malformed_plan_digest", MalformedPlanDigest { got: text() };
+        InvalidBatch { .. } => "invalid_batch", InvalidBatch { reason: text() };
+        BatchConflict(_) => "batch_conflict", BatchConflict(Box::new(crate::error::BatchConflict {
+            path: path(),
+            text: text(),
+            first_place: text(),
+            first: text(),
+            second_place: text(),
+            second: text(),
+        }));
+        InvalidRenameMap { .. } => "invalid_rename_map", InvalidRenameMap { reason: text() };
+        RenameMapDiverges { .. } => "rename_map_diverges",
+            RenameMapDiverges { key: text(), value: text(), rounds: 1 };
+        TooManyFiles { .. } => "too_many_files", TooManyFiles { count: 2, limit: 1 };
+        TooManyScanned { .. } => "too_many_scanned", TooManyScanned { count: 2, limit: 1 };
+        FileTooLarge { .. } => "file_too_large", FileTooLarge { path: path(), size: 2, limit: 1 };
+        OtherEncoding { .. } => "other_encoding",
+            OtherEncoding { path: path(), encoding: "UTF-16 LE" };
+        InvalidRegex(_) => "invalid_regex", regex::Error::Syntax(text()).into();
+        PatternTooComplex { .. } => "pattern_too_complex", PatternTooComplex { path: None };
+        UnknownGroup { .. } => "unknown_group",
+            UnknownGroup { reference: text(), suggestion: None };
+        InvalidGlob(_) => "invalid_glob", globset::Glob::new("[").unwrap_err().into();
+        NoFileMatches { .. } => "no_file_matches",
+            NoFileMatches { path: path(), hidden: false, ignored: false, not_language: None };
+        ApplyLeftover { .. } => "apply_leftover", ApplyLeftover { path: path(), original: None };
+        OutsideAllowedRoots { .. } => "outside_allowed_roots",
+            OutsideAllowedRoots { path: path(), resolved: path(), allowed: vec![] };
+        Walk(_) => "walk", ignore::Error::InvalidDefinition.into();
+        Io { .. } => "io", Io { path: path(), source: std::io::Error::other("x") };
+        FileChanged { .. } => "file_changed", FileChanged { path: path(), change: "deleted" };
+        IncompleteRollback(_) => "incomplete_rollback",
+            IncompleteRollback(Box::new(crate::IncompleteRollback {
+                cause: StructuralParse,
+                not_restored: vec![],
+                not_removed: vec![],
+            }));
+        HardLinked { .. } => "hard_linked", HardLinked { path: path(), links: 2 };
+        SyntaxRegression { .. } => "syntax_regression",
+            SyntaxRegression { path: path(), lang: "rust", new_errors: 1 };
+        ScriptParse(_) => "script_parse", ScriptParse(text());
+        ScriptRuntime(_) => "script_runtime", ScriptRuntime(text());
+        UnknownLanguage(_) => "unknown_language", UnknownLanguage(text());
+        StructuralQuery(_) => "structural_query", StructuralQuery(text());
+        StructuralTemplate(_) => "structural_template", StructuralTemplate(text());
+        StructuralParse => "structural_parse", StructuralParse;
+        Locked { .. } => "locked", Locked { path: path(), root: path() };
+        InvalidThreads => "invalid_threads", InvalidThreads;
+        ThreadPool(_) => "thread_pool", ThreadPool(text());
     }
 }
 

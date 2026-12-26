@@ -112,14 +112,14 @@ would change again, recast aborts — the rewrite isn't safe to run twice.
 Override with `--allow-non-convergent` if you know what you're doing.
 
 A rewrite can fail to converge for two different reasons, and they need
-different fixes, so they get different error kinds:
+different fixes, so they get different error types:
 
-| Kind | Cause | Fix |
+| Type | Cause | Fix |
 |---|---|---|
 | `non_convergent_replacement` | The replacement still matches the pattern. `'Outcome' -> 'ReadOutcome'` | Add `--word`, or narrow the pattern by hand |
 | `non_convergent_context` | The replacement is clean; the rewrite pulls surrounding text into a new match. `'ab' -> 'a'` over `aabb` | Word boundaries won't help. The pattern overlaps itself; rewrite it |
 
-A third kind, `non_convergent_script`, covers `--script` runs. The
+A third type, `non_convergent_script`, covers `--script` runs. The
 script computes its replacement per match, so recast can't say which of
 the two causes applies.
 

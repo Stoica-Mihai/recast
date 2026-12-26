@@ -14,7 +14,7 @@
 //! report share a size limit; see [`DEFAULT_MAX_DIFF_BYTES`]. `skipped`, in
 //! every non-error report, says what was not searched.
 //!
-//! Errors emit `{kind: "error", error: <snake_case kind>, message, exit_code}`.
+//! Errors emit `{kind: "error", error: <snake_case type>, message, exit_code}`.
 
 use std::borrow::Cow;
 
@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use crate::commit::ApplyOutcome;
 use crate::error::Error;
-pub use crate::error::{ErrorKind, Remedy};
+pub use crate::error::{ErrorType, Remedy};
 use crate::leftovers::{Leftover, NotRestored};
 use crate::near_miss::NearMisses;
 use crate::plan::{FileChange, Plan, PlanOutcome};
@@ -129,7 +129,7 @@ pub enum JsonReport<'a> {
         files: Vec<JsonSearchFile>,
     },
     Error {
-        error: ErrorKind,
+        error: ErrorType,
         message: String,
         exit_code: u8,
         /// Knobs that could clear this error. Empty when the caller has
@@ -283,7 +283,7 @@ pub fn from_check(plan: &Plan) -> JsonReport<'_> {
 pub fn from_error(err: &Error, exit_code: u8) -> JsonReport<'_> {
     let rollback = err.incomplete_rollback();
     JsonReport::Error {
-        error: err.kind(),
+        error: err.error_type(),
         message: err.to_string(),
         exit_code,
         remedies: err.remedies(),

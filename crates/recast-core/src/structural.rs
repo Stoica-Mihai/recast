@@ -870,7 +870,7 @@ fn outermost_capture<'a, 'tree>(
 /// instead of the raw `QueryError { row, column, offset, kind, message }`
 /// Debug output.
 fn format_query_error(query_src: &str, err: &tree_sitter::QueryError) -> String {
-    let kind = match err.kind {
+    let error_type = match err.kind {
         tree_sitter::QueryErrorKind::Syntax => "syntax",
         tree_sitter::QueryErrorKind::NodeType => "unknown node type",
         tree_sitter::QueryErrorKind::Field => "unknown field",
@@ -884,7 +884,7 @@ fn format_query_error(query_src: &str, err: &tree_sitter::QueryError) -> String 
     let caret = format!("{}^", " ".repeat(caret_col));
     let msg = err.message.trim();
     format!(
-        "tree-sitter query {kind} error at line {row}, column {col}: {msg}\n  | {line}\n  | {caret}",
+        "tree-sitter query {error_type} error at line {row}, column {col}: {msg}\n  | {line}\n  | {caret}",
         row = err.row + 1,
         col = err.column + 1,
     )

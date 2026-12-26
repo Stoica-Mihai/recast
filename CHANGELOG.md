@@ -33,6 +33,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   argument `allow_non_convergent`. `--stdin` is still not checked.
 - The error for a wrong `--ast` pattern says "the pattern" and no longer names
   the flag, which an MCP client does not have.
+- **Breaking for Rust code that uses `recast-core`:** `json::ErrorKind` is now
+  `ErrorType`, and `Error::kind()` is `Error::error_type()`. The JSON is the
+  same, with its field `kind`.
 - **The message of an MCP error starts with its type**, as in
   `recast: locked: ...`. Some clients, such as Claude Code, show an agent only
   the message, so it could not see which error it had. The `data` of the error

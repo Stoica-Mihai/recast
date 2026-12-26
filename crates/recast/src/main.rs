@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 use clap::{ArgAction, Args, Parser};
 use clap_complete::Shell;
 use failure::CliError;
-use recast_core::json::ErrorKind;
+use recast_core::json::ErrorType;
 use recast_core::{
     CompiledPattern, DEFAULT_MAX_FILES, DEFAULT_MAX_SCAN, Error as CoreError, NamesFound,
     NearPatterns, PatternOptions, Plan, PlanDigest, PlanOptions, PlanOutcome, Remedy, RenameMap,
@@ -397,7 +397,7 @@ impl Cli {
             .map(|spec| {
                 let (old, new) = spec.split_once('=').ok_or_else(|| {
                     let message = format!("--rename expects OLD=NEW, got `{spec}`");
-                    CliError::new(ErrorKind::InvalidRenameMap, message)
+                    CliError::new(ErrorType::InvalidRenameMap, message)
                 })?;
                 Ok((old.to_owned(), new.to_owned()))
             })
@@ -434,7 +434,7 @@ fn main() -> ExitCode {
 
 /// The error for a call that lacks an argument its mode needs.
 fn missing_argument(message: &str) -> CliError {
-    CliError::new(ErrorKind::InvalidArguments, message)
+    CliError::new(ErrorType::InvalidArguments, message)
 }
 
 fn init_tracing() {

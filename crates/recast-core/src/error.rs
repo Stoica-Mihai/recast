@@ -1,9 +1,9 @@
 //! Typed errors returned by the planner, walker, and commit phases.
 //!
 //! [`Error`] is the single source of truth for failure shapes;
-//! [`ErrorKind`] is the machine-readable discriminator that tags each
+//! [`ErrorType`] is the machine-readable discriminator that tags each
 //! variant for JSON output. The mapping lives here so adding an
-//! [`Error`] variant without extending [`ErrorKind`] is a compile
+//! [`Error`] variant without extending [`ErrorType`] is a compile
 //! error rather than a runtime mis-tag.
 //!
 //! **Messages here name no flags.** A knob that could clear the error is
@@ -191,13 +191,13 @@ pub enum Error {
 }
 
 /// Machine-readable tag for an [`Error`] variant. Stable across releases;
-/// every variant in [`Error`] has exactly one [`ErrorKind`] counterpart.
+/// every variant in [`Error`] has exactly one [`ErrorType`] counterpart.
 /// `InvalidArguments` has no variant: a front end reports it for a call it
 /// refuses before the engine runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-pub enum ErrorKind {
+pub enum ErrorType {
     InvalidRegex,
     UnknownGroup,
     PatternTooComplex,
@@ -240,7 +240,7 @@ pub enum ErrorKind {
 
 /// The name that a report has, such as `too_few_matches`.
 #[cfg(feature = "serde")]
-impl std::fmt::Display for ErrorKind {
+impl std::fmt::Display for ErrorType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         serde::Serialize::serialize(self, f)
     }
@@ -335,47 +335,47 @@ impl Error {
     }
 
     /// Tag for this variant. The match is exhaustive; adding a new
-    /// variant without extending [`ErrorKind`] is a compile error.
-    pub fn kind(&self) -> ErrorKind {
+    /// variant without extending [`ErrorType`] is a compile error.
+    pub fn error_type(&self) -> ErrorType {
         match self {
-            Error::InPlace { error, .. } => error.kind(),
-            Error::InvalidRegex(_) => ErrorKind::InvalidRegex,
-            Error::UnknownGroup { .. } => ErrorKind::UnknownGroup,
-            Error::PatternTooComplex { .. } => ErrorKind::PatternTooComplex,
-            Error::InvalidGlob(_) => ErrorKind::InvalidGlob,
-            Error::NoFileMatches { .. } => ErrorKind::NoFileMatches,
-            Error::ApplyLeftover { .. } => ErrorKind::ApplyLeftover,
-            Error::OutsideAllowedRoots { .. } => ErrorKind::OutsideAllowedRoots,
-            Error::Walk(_) => ErrorKind::Walk,
-            Error::Io { .. } => ErrorKind::Io,
-            Error::FileChanged { .. } => ErrorKind::FileChanged,
-            Error::IncompleteRollback(_) => ErrorKind::IncompleteRollback,
-            Error::FileTooLarge { .. } => ErrorKind::FileTooLarge,
-            Error::OtherEncoding { .. } => ErrorKind::OtherEncoding,
-            Error::TooManyFiles { .. } => ErrorKind::TooManyFiles,
-            Error::TooManyScanned { .. } => ErrorKind::TooManyScanned,
-            Error::NonConvergentReplacement { .. } => ErrorKind::NonConvergentReplacement,
-            Error::NonConvergentContext { .. } => ErrorKind::NonConvergentContext,
-            Error::NonConvergentScript { .. } => ErrorKind::NonConvergentScript,
-            Error::PlanDigestMismatch { .. } => ErrorKind::PlanDigestMismatch,
-            Error::MalformedPlanDigest { .. } => ErrorKind::MalformedPlanDigest,
-            Error::InvalidBatch { .. } => ErrorKind::InvalidBatch,
-            Error::BatchConflict(_) => ErrorKind::BatchConflict,
-            Error::InvalidRenameMap { .. } => ErrorKind::InvalidRenameMap,
-            Error::RenameMapDiverges { .. } => ErrorKind::RenameMapDiverges,
-            Error::TooFewMatches { .. } => ErrorKind::TooFewMatches,
-            Error::TooManyMatches { .. } => ErrorKind::TooManyMatches,
-            Error::ScriptParse(_) => ErrorKind::ScriptParse,
-            Error::ScriptRuntime(_) => ErrorKind::ScriptRuntime,
-            Error::UnknownLanguage(_) => ErrorKind::UnknownLanguage,
-            Error::StructuralQuery(_) => ErrorKind::StructuralQuery,
-            Error::StructuralTemplate(_) => ErrorKind::StructuralTemplate,
-            Error::StructuralParse => ErrorKind::StructuralParse,
-            Error::SyntaxRegression { .. } => ErrorKind::SyntaxRegression,
-            Error::HardLinked { .. } => ErrorKind::HardLinked,
-            Error::Locked { .. } => ErrorKind::Locked,
-            Error::InvalidThreads => ErrorKind::InvalidThreads,
-            Error::ThreadPool(_) => ErrorKind::ThreadPool,
+            Error::InPlace { error, .. } => error.error_type(),
+            Error::InvalidRegex(_) => ErrorType::InvalidRegex,
+            Error::UnknownGroup { .. } => ErrorType::UnknownGroup,
+            Error::PatternTooComplex { .. } => ErrorType::PatternTooComplex,
+            Error::InvalidGlob(_) => ErrorType::InvalidGlob,
+            Error::NoFileMatches { .. } => ErrorType::NoFileMatches,
+            Error::ApplyLeftover { .. } => ErrorType::ApplyLeftover,
+            Error::OutsideAllowedRoots { .. } => ErrorType::OutsideAllowedRoots,
+            Error::Walk(_) => ErrorType::Walk,
+            Error::Io { .. } => ErrorType::Io,
+            Error::FileChanged { .. } => ErrorType::FileChanged,
+            Error::IncompleteRollback(_) => ErrorType::IncompleteRollback,
+            Error::FileTooLarge { .. } => ErrorType::FileTooLarge,
+            Error::OtherEncoding { .. } => ErrorType::OtherEncoding,
+            Error::TooManyFiles { .. } => ErrorType::TooManyFiles,
+            Error::TooManyScanned { .. } => ErrorType::TooManyScanned,
+            Error::NonConvergentReplacement { .. } => ErrorType::NonConvergentReplacement,
+            Error::NonConvergentContext { .. } => ErrorType::NonConvergentContext,
+            Error::NonConvergentScript { .. } => ErrorType::NonConvergentScript,
+            Error::PlanDigestMismatch { .. } => ErrorType::PlanDigestMismatch,
+            Error::MalformedPlanDigest { .. } => ErrorType::MalformedPlanDigest,
+            Error::InvalidBatch { .. } => ErrorType::InvalidBatch,
+            Error::BatchConflict(_) => ErrorType::BatchConflict,
+            Error::InvalidRenameMap { .. } => ErrorType::InvalidRenameMap,
+            Error::RenameMapDiverges { .. } => ErrorType::RenameMapDiverges,
+            Error::TooFewMatches { .. } => ErrorType::TooFewMatches,
+            Error::TooManyMatches { .. } => ErrorType::TooManyMatches,
+            Error::ScriptParse(_) => ErrorType::ScriptParse,
+            Error::ScriptRuntime(_) => ErrorType::ScriptRuntime,
+            Error::UnknownLanguage(_) => ErrorType::UnknownLanguage,
+            Error::StructuralQuery(_) => ErrorType::StructuralQuery,
+            Error::StructuralTemplate(_) => ErrorType::StructuralTemplate,
+            Error::StructuralParse => ErrorType::StructuralParse,
+            Error::SyntaxRegression { .. } => ErrorType::SyntaxRegression,
+            Error::HardLinked { .. } => ErrorType::HardLinked,
+            Error::Locked { .. } => ErrorType::Locked,
+            Error::InvalidThreads => ErrorType::InvalidThreads,
+            Error::ThreadPool(_) => ErrorType::ThreadPool,
         }
     }
 

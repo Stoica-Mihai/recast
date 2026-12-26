@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use recast_core::json::ErrorKind;
+use recast_core::json::ErrorType;
 use recast_core::{Batch, BatchRule, RenameMap, RuleChange, TextEdit};
 
 use crate::failure::CliError;
@@ -29,10 +29,10 @@ struct BatchFileRule {
 
 pub(crate) fn load(path: &Path) -> Result<Batch> {
     let text = std::fs::read_to_string(path).map_err(|err| {
-        CliError::new(ErrorKind::Io, format!("read batch file {}", path.display())).caused_by(err)
+        CliError::new(ErrorType::Io, format!("read batch file {}", path.display())).caused_by(err)
     })?;
     let parsed: BatchFile = serde_json::from_str(&text).map_err(|err| {
-        CliError::new(ErrorKind::InvalidBatch, format!("parse batch file {}", path.display()))
+        CliError::new(ErrorType::InvalidBatch, format!("parse batch file {}", path.display()))
             .caused_by(err)
     })?;
 
@@ -43,17 +43,17 @@ pub(crate) fn load(path: &Path) -> Result<Batch> {
             CliError::new(error_type, format!("{place}: {message}"))
         };
         let rule: BatchFileRule = serde_json::from_value(rule)
-            .map_err(|err| error(ErrorKind::InvalidBatch, err.to_string()))?;
+            .map_err(|err| error(ErrorType::InvalidBatch, err.to_string()))?;
         let change = match (rule.rename, rule.edits) {
             (Some(names), None) => {
                 let map = RenameMap::new(names.into_iter().collect())
-                    .map_err(|err| error(err.kind(), err.to_string()))?;
+                    .map_err(|err| error(err.error_type(), err.to_string()))?;
                 RuleChange::Rename(map)
             }
             (None, Some(edits)) => RuleChange::Edits(edits),
             (Some(_), Some(_)) | (None, None) => {
                 let message = "it needs either `rename` or `edits`".to_owned();
-                return Err(error(ErrorKind::InvalidBatch, message).into());
+                return Err(error(ErrorType::InvalidBatch, message).into());
             }
         };
         rules.push(BatchRule { paths: rule.paths, change });

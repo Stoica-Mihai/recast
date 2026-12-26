@@ -270,12 +270,12 @@ mod tests;
 /// The error for a call that is refused before the engine runs.
 pub(crate) fn invalid_args(message: &str) -> McpError {
     let data = serde_json::json!({ "remedies": [] });
-    mcp_error(json::ErrorKind::InvalidArguments, message, data)
+    mcp_error(json::ErrorType::InvalidArguments, message, data)
 }
 
 /// An error whose message starts with its type, because a client may show an
 /// agent the message alone.
-fn mcp_error(error_type: json::ErrorKind, message: &str, mut data: serde_json::Value) -> McpError {
+fn mcp_error(error_type: json::ErrorType, message: &str, mut data: serde_json::Value) -> McpError {
     data["kind"] = serde_json::json!(error_type);
     McpError::invalid_params(format!("recast: {error_type}: {message}"), Some(data))
 }
@@ -372,5 +372,5 @@ fn to_mcp_err(err: recast_core::Error) -> McpError {
             data["not_removed"] = serde_json::json!(rollback.not_removed);
         }
     }
-    mcp_error(err.kind(), &format!("{err}{hint}"), data)
+    mcp_error(err.error_type(), &format!("{err}{hint}"), data)
 }
