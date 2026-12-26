@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NJQSAN2M
 story: STORY-V9G6WWPB
 sprint: null
-status: review
+status: done
 priority: P0
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "PFD8R5V2V7BE"
+revision: "53NYABBY24SS"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:28:03Z"
-fingerprint: "sha256:ec6867ffb6560f35b7253caf07a05d029520723d163b330264c88721b4b62965"
+updated: "2026-12-26T11:28:46Z"
+fingerprint: "sha256:750f252932202eee24e2f5c8ab2c0116607555a8dfd098ba5f93abe6af0a325d"
 ---
 
 # Refuse a replacement that names a group the pattern does not have
@@ -52,9 +52,12 @@ Commit c815acc. Error type unknown_group with empty remedies. Tests error_json_u
 - 2026-12-26T11:12:15Z claude: Handed out as one group with TASK-75R9AM0A, which is built first.
 - 2026-12-26T11:26:59Z claude: Reviewed at c815acc. Behaviour accepted. Mutation run over replacement.rs, pattern.rs and rewrite.rs: 54 mutants, 44 caught, 6 did not compile, 1 looped until the memory limit stopped it, 3 missed. Two of the missed are CompiledPattern::replacement(), which nothing calls. The third is the trailing newline in unified_diff, which this task did not touch.
 - 2026-12-26T11:28:00Z recast-build: Review points done in c496982: CompiledPattern::replacement(), Replacement::source() and its field are removed, the changelog names the removal, and replacement_tests.rs uses expect with a reason. Full check on c496982: fmt, clippy, test, doc and deny all exit 0, 375 tests passed, 0 failed; the tree was clean except for the untracked fuzz/Cargo.lock.
+- 2026-12-26T11:28:41Z claude: Reviewed again at c496982 in a separate checkout: fmt, clippy, test, doc and deny exit 0, 375 tests passed. The change is only the two points asked for.
 
 ## History
 
+- 53NYABBY24SS 2026-12-26T11:28:46Z claude: Moved review -> done: Accepted: all three criteria hold and both review points are done
+- FJDGF9NQGX0K 2026-12-26T11:28:41Z claude: Added note
 - PFD8R5V2V7BE 2026-12-26T11:28:03Z recast-build: Moved in_progress -> review
 - CJWA1F2WJSNJ 2026-12-26T11:28:00Z recast-build: Added note
 - 4FBAFEV5F2FS 2026-12-26T11:26:59Z claude: Moved review -> in_progress: Sent back for two points: remove CompiledPattern::replacement() and the source it keeps, and use expect with a reason in replacement_tests.rs
