@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "60WJ5RRM5X3J"
+revision: "P9ZE3KKEW4XH"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T15:50:29Z"
-fingerprint: "sha256:6087d127fe8309b0006c906af2a08bd09d4032988a64dfff8ce35a1ba5e4cb0c"
+updated: "2026-12-26T19:51:05Z"
+fingerprint: "sha256:95fbe5fe3f4a5391e3aebc2de5f40f67714f4e612b868bd61566d6861db6e456"
 ---
 
 # Make the audit and fuzz jobs worth reading
@@ -41,9 +41,11 @@ The audit job fails because it may not open an issue, so one unmaintained depend
 - 2026-12-26T11:30:58Z claude: cargo install --locked warns that pin-project-lite 0.2.17 in Cargo.lock is yanked. Update it with this task.
 - 2026-12-26T15:32:12Z claude: The audit job ran again on c0e48eb and failed: it reports RUSTSEC-2026-0462 in rmcp, which deny.toml ignores with a reason, because audit-check does not read deny.toml. For AC-1 the exceptions have to have one home that both checks read, or the job runs cargo deny instead.
 - 2026-12-26T15:50:29Z claude: No other automated check reads security advisories: just deny runs cargo deny check bans licenses sources. So the ignore entry in deny.toml is read only when someone runs cargo deny check advisories by hand, and with the audit job red for a known entry, a new advisory goes unnoticed.
+- 2026-12-26T19:51:05Z claude: fuzz/Cargo.lock is committed now, refreshed for 0.3.0. The fuzz targets were not run with it.
 
 ## History
 
+- P9ZE3KKEW4XH 2026-12-26T19:51:05Z claude: Added note
 - 60WJ5RRM5X3J 2026-12-26T15:50:29Z claude: Added note
 - AGJ0S5YA3EGE 2026-12-26T15:32:12Z claude: Added note
 - 09AG10VCSDSK 2026-12-26T11:30:58Z claude: Added note
