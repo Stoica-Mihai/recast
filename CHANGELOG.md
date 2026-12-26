@@ -131,6 +131,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `recast --rename Foo=Bar a b .` scanned only `a` and `b`. `--search` and
   `--recover` did the same.
 
+- **`--glob` starts at every path, not only at the first.** With
+  `-g '!gen/*.rs' src tests` a file in `tests/gen` was still found, and an
+  apply changed it. An include missed files below the later paths without a
+  word. The same went for `globs` over MCP, for a batch rule with several
+  paths, and for the count of hidden and ignored matches.
+
 - **The MCP server gives its own name and version.** It introduced itself to
   clients as `rmcp`, with the version of that library.
 

@@ -566,7 +566,9 @@ pub struct RewriteArgs {
     /// Ripgrep `--type-not` filter.
     #[serde(default)]
     pub types_not: Vec<String>,
-    /// Ripgrep glob include/exclude (e.g. `["!vendor/**"]`).
+    /// Ripgrep glob include/exclude (e.g. `["!vendor/**"]`), matched
+    /// relative to each of `paths`. A file named in `paths` is always
+    /// searched.
     #[serde(default)]
     pub globs: Vec<String>,
     /// Require at least N total matches. Defaults to 1 — set to 0 to

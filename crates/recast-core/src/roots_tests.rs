@@ -8,7 +8,7 @@ use super::*;
 
 /// The one glob in `typed`, below a folder that exists.
 fn glob(dir: &TempDir, typed: &str) -> Roots {
-    let mut all = Roots::split(&[dir.path().join(typed)]).unwrap();
+    let mut all = Roots::split(&[dir.path().join(typed)], &WalkOptions::default()).unwrap();
     assert_eq!(all.len(), 1, "{typed}");
     all.pop().unwrap()
 }
@@ -79,13 +79,34 @@ fn a_glob_starts_in_the_last_folder_that_exists() {
 fn the_plain_paths_share_one_walk() {
     let dir = TempDir::new().unwrap();
     let typed = ["a", "*.rs", "b", "*.txt"].map(|name| dir.path().join(name));
-    let all = Roots::split(&typed).unwrap();
+    let opts = WalkOptions::default();
+    let all = Roots::split(&typed, &opts).unwrap();
     let paths: Vec<Vec<PathBuf>> = all.iter().map(|roots| roots.paths.clone()).collect();
     let here = vec![dir.path().to_path_buf()];
     assert_eq!(paths, [vec![typed[0].clone(), typed[2].clone()], here.clone(), here]);
     assert!(all[0].glob.is_none());
 
     // No path at all is one walk too, and a glob alone adds none.
-    assert_eq!(Roots::split::<PathBuf>(&[]).unwrap().len(), 1);
-    assert_eq!(Roots::split(&typed[1..2]).unwrap().len(), 1);
+    assert_eq!(Roots::split::<PathBuf>(&[], &opts).unwrap().len(), 1);
+    assert_eq!(Roots::split(&typed[1..2], &opts).unwrap().len(), 1);
+}
+
+#[test]
+fn with_a_glob_filter_only_the_named_files_share_a_walk() {
+    let dir = TempDir::new().unwrap();
+    let typed = ["1.txt", "a", "2.txt", "b", "*.rs"].map(|name| dir.path().join(name));
+    let [first, a, second, b, _] = typed.clone();
+    for folder in [&a, &b] {
+        fs::create_dir(folder).unwrap();
+    }
+    let paths = |opts: &WalkOptions| -> Vec<Vec<PathBuf>> {
+        Roots::split(&typed, opts).unwrap().into_iter().map(|roots| roots.paths).collect()
+    };
+    let here = vec![dir.path().to_path_buf()];
+    let with_glob = WalkOptions { globs: vec!["!sub".to_owned()], ..Default::default() };
+    let files = vec![first.clone(), second.clone()];
+    assert_eq!(paths(&with_glob), [files, vec![a.clone()], vec![b.clone()], here.clone()]);
+    // A type is the same wherever the walk starts.
+    let with_type = WalkOptions { types: vec!["rust".to_owned()], ..Default::default() };
+    assert_eq!(paths(&with_type), [vec![first, a, second, b], here]);
 }

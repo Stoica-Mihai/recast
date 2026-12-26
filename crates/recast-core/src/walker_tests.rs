@@ -171,7 +171,7 @@ fn paths_are_resolved_once_per_root_not_once_per_file() {
     ] {
         let resolved = Cell::new(0);
         let opts = WalkOptions { follow_symlinks, ..Default::default() };
-        let all = &Roots::split(&roots).unwrap()[0];
+        let all = &Roots::split(&roots, &opts).unwrap()[0];
         let found = distinct_files(&Walk::filtered(all, &opts).unwrap(), |p| {
             resolved.set(resolved.get() + 1);
             fs::canonicalize(p)

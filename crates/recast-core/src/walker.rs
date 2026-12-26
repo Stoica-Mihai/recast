@@ -29,6 +29,7 @@ use std::sync::Mutex;
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
 use ignore::{DirEntry, Match, WalkBuilder, WalkState};
+use rayon::prelude::*;
 
 use crate::error::{Error, IoCtx, Result};
 use crate::left_out::{no_file_matches, with_folders_above};
@@ -155,21 +156,28 @@ impl Found {
 /// folder that cannot be opened. A root has to be readable, and a glob has to
 /// lead to a file.
 pub(crate) fn find_files<P: AsRef<Path>>(typed: &[P], opts: &WalkOptions) -> Result<Found> {
-    let mut all = Vec::new();
-    for roots in Roots::split(typed)? {
-        let mut found =
-            distinct_files(&Walk::filtered(&roots, opts)?, |path| std::fs::canonicalize(path))?;
-        if let Some(glob) = &roots.glob {
-            // The walk reports a link without a target before it asks the glob.
-            found.unreadable.retain(|_, entry| roots.admits(&entry.path, true));
-            if found.files.is_empty() && found.unreadable.is_empty() {
-                return Err(no_file_matches(&glob.typed, &roots, opts));
-            }
-            found.show_paths(|path| glob.shown(path));
+    let walks = Roots::split(typed, opts)?;
+    // Starting every thread for each small folder takes longer than the walk.
+    let threads = rayon::current_num_threads().div_ceil(walks.len().max(1));
+    let all: Vec<Result<Found>> =
+        walks.par_iter().map(|roots| find_below(roots, opts, threads)).collect();
+    // The first error in the order of the walks, whichever ended first.
+    Ok(Found::merge(all.into_iter().collect::<Result<_>>()?))
+}
+
+fn find_below(roots: &Roots, opts: &WalkOptions, threads: usize) -> Result<Found> {
+    let mut walk = Walk::filtered(roots, opts)?;
+    walk.builder.threads(threads);
+    let mut found = distinct_files(&walk, |path| std::fs::canonicalize(path))?;
+    if let Some(glob) = &roots.glob {
+        // The walk reports a link without a target before it asks the glob.
+        found.unreadable.retain(|_, entry| roots.admits(&entry.path, true));
+        if found.files.is_empty() && found.unreadable.is_empty() {
+            return Err(no_file_matches(&glob.typed, roots, opts));
         }
-        all.push(found);
+        found.show_paths(|path| glob.shown(path));
     }
-    Ok(Found::merge(all))
+    Ok(found)
 }
 
 /// Those of `files` that a walk over `roots` with `opts` finds. It enters no
@@ -394,7 +402,10 @@ pub(crate) struct NameFilter {
 impl NameFilter {
     pub(crate) fn new(roots: &Roots, opts: &WalkOptions) -> Result<Self> {
         let mut types = TypesBuilder::new();
-        types.add_defaults();
+        // Defining the known types takes most of the time of a small walk.
+        if !(opts.types.is_empty() && opts.types_not.is_empty()) {
+            types.add_defaults();
+        }
         for name in &opts.types {
             types.select(name);
         }

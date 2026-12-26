@@ -710,6 +710,52 @@ fn every_mcp_tool_that_reads_files_takes_a_glob_as_a_path() {
     }
 }
 
+/// A glob started at the first path only, so an excluded file below another
+/// path was changed.
+#[test]
+fn every_mcp_tool_that_reads_files_starts_a_glob_at_each_path() {
+    let mut server = Server::start();
+    for tool in WRITE_MODES.map(|(_, writer)| writer).into_iter().chain(["recast_search"]) {
+        for order in [["a", "b"], ["b", "a"]] {
+            let dir = TempDir::new().unwrap();
+            for name in ["a", "b"] {
+                fs::create_dir_all(dir.path().join(name).join("sub")).unwrap();
+                fs::write(dir.path().join(name).join("f.rs"), WRITE_MODE_SOURCE).unwrap();
+                fs::write(dir.path().join(name).join("sub/f.rs"), WRITE_MODE_SOURCE).unwrap();
+            }
+            let paths = json!(order.map(|name| dir.path().join(name)));
+            let mut args = match tool {
+                "recast_search" => json!({"pattern": "Widget"}),
+                _ => write_mode_args(tool, dir.path()),
+            };
+            match tool {
+                "recast_batch" => args["rewrites"][0]["paths"] = paths,
+                _ => args["paths"] = paths,
+            }
+            args["globs"] = json!(["sub/*.rs"]);
+            let mut scanned = |args: &Value| {
+                let reply = server.call_tool(tool, args.clone());
+                let report: Value = serde_json::from_str(&contents(&reply)[0]).unwrap();
+                report["files_scanned"].clone()
+            };
+            // Only the search, because an apply would change these files.
+            if tool == "recast_search" {
+                assert_eq!(scanned(&args), 2, "{order:?}");
+            }
+            args["globs"] = json!(["!sub/*.rs"]);
+            if !matches!(tool, "recast_search" | "recast_apply") {
+                args["apply"] = json!(true);
+            }
+            assert_eq!(scanned(&args), 2, "{tool}: {order:?}");
+            for name in ["a/f.rs", "b/f.rs", "a/sub/f.rs", "b/sub/f.rs"] {
+                let text = fs::read_to_string(dir.path().join(name)).unwrap();
+                let is_expected = tool != "recast_search" && !name.contains("sub");
+                assert_eq!(text != WRITE_MODE_SOURCE, is_expected, "{tool} {order:?}: {name}");
+            }
+        }
+    }
+}
+
 /// `remedies` held only `at_least`, so an agent accepted zero matches
 /// instead of correcting its pattern.
 #[test]

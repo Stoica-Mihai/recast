@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use globset::{GlobBuilder, GlobMatcher};
 
 use crate::error::Result;
+use crate::walker::WalkOptions;
 
 /// Without one of these a path is no glob.
 const SPECIAL: [char; 4] = ['*', '?', '[', '{'];
@@ -22,18 +23,23 @@ pub(crate) struct Roots {
 }
 
 impl Roots {
-    /// One for all the plain paths, and one for each glob.
-    pub(crate) fn split<P: AsRef<Path>>(typed: &[P]) -> Result<Vec<Self>> {
-        let mut plain = Vec::new();
+    /// One for all the plain paths, and one for each glob. The globs of
+    /// `opts` start at the folder of a walk, so with them each folder gets
+    /// its own. No filter applies to a file that is named, so those share one.
+    pub(crate) fn split<P: AsRef<Path>>(typed: &[P], opts: &WalkOptions) -> Result<Vec<Self>> {
+        let mut shared = Vec::new();
         let mut all = Vec::new();
         for path in typed.iter().map(AsRef::as_ref) {
             match PathGlob::parse(path)? {
                 Some(glob) => all.push(Self { paths: vec![glob.folder.clone()], glob: Some(glob) }),
-                None => plain.push(path.to_path_buf()),
+                None if !opts.globs.is_empty() && path.is_dir() => {
+                    all.push(Self { paths: vec![path.to_path_buf()], glob: None });
+                }
+                None => shared.push(path.to_path_buf()),
             }
         }
-        if !plain.is_empty() || all.is_empty() {
-            all.insert(0, Self { paths: plain, glob: None });
+        if !shared.is_empty() || all.is_empty() {
+            all.insert(0, Self { paths: shared, glob: None });
         }
         Ok(all)
     }

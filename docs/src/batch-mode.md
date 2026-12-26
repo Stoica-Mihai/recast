@@ -152,9 +152,9 @@ paths are passed on the command line and none are assumed.
 - Keys are literal and match as whole words, the same as `--rename`.
 - Works with `--check`, `--diff`, `--json`, `--expect`, the match-count
   guard, and every filter flag.
-- `-g` globs are matched relative to **each** scope, not to the working
-  directory — a batch walks once per rule. With scopes `src/glob` and
-  `src/editor`, `-g '**/*.rs'` matches and `-g '**/editor/**'` does not,
-  because nothing under those roots is named `editor` any more.
+- `-g` globs are matched relative to **each path** of each rule, not to the
+  working directory. With the paths `src/glob` and `src/editor`,
+  `-g '**/*.rs'` matches and `-g '**/editor/**'` does not, because nothing
+  below those paths is named `editor` any more.
 - Over MCP this is the `recast_batch` tool, with the same `rewrites`
   shape as the file.

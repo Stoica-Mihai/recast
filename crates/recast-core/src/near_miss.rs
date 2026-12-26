@@ -280,14 +280,14 @@ fn count_in_left_out(
 ) -> NearMisses {
     // The paths and filters were accepted when the run began, so neither of
     // these fails.
-    let mut left_out: Vec<LeftOutFile> = Roots::split(&scope.roots)
+    let mut left_out: Vec<LeftOutFile> = Roots::split(&scope.roots, walk)
         .unwrap_or_default()
         .iter()
         .flat_map(|roots| {
             find_left_out(roots, walk, &scope.files, limits.max_bytes, budget).unwrap_or_default()
         })
         .collect();
-    // A glob and another path can lead to the same file.
+    // Two walks can lead to the same file.
     let mut seen: HashSet<PathBuf> = HashSet::new();
     left_out.retain(|file| seen.insert(file.file.identity.clone()));
 

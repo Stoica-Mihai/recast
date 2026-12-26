@@ -23,7 +23,7 @@ fn left_out(dir: &TempDir, roots: &[&str], opts: &WalkOptions, budget: &mut Budg
     let roots: Vec<PathBuf> = roots.iter().map(|root| dir.path().join(root)).collect();
     let searched = find_files(&roots, opts).unwrap().files;
     let searched: Vec<&FoundFile> = searched.iter().collect();
-    let [roots] = &Roots::split(&roots).unwrap()[..] else { panic!("more than one walk") };
+    let [roots] = &Roots::split(&roots, opts).unwrap()[..] else { panic!("more than one walk") };
     find_left_out(roots, opts, &searched, 1000, budget)
         .unwrap()
         .into_iter()

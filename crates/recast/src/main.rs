@@ -199,8 +199,9 @@ pub(crate) struct Cli {
     #[arg(short = 'T', long = "type-not", value_name = "LANG", action = ArgAction::Append)]
     type_not: Vec<String>,
 
-    /// Include/exclude glob (`!pattern` to exclude). Repeatable. Globs are
-    /// applied relative to the first path argument.
+    /// Include/exclude glob (`!pattern` to exclude). Repeatable. A glob is
+    /// matched relative to each path argument, not to the working
+    /// directory. A file that is itself a path argument is always searched.
     #[arg(short = 'g', long = "glob", value_name = "GLOB", action = ArgAction::Append)]
     glob: Vec<String>,
 

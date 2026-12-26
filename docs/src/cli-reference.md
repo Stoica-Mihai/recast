@@ -72,8 +72,15 @@ different the next time. The rewrite and its digest are not affected.
 | `--strict`            | Stop on a file that would be [skipped](#skipped-files), unless it is binary |
 | `--expect DIGEST`     | Only proceed if the plan matches the reviewed one. See [Approving a preview](./approved-apply.md) |
 
-With a glob as the path, `--glob` is matched relative to the folder in front of
-it: `src` for `src/**/*.rs`.
+`-g '!gen/*.rs' src tests` leaves out `src/gen/a.rs` and `tests/gen/a.rs`,
+whatever the order of the paths. With a glob as the path, `--glob` is matched
+relative to the folder in front of it: `src` for `src/**/*.rs`.
+
+A run finds what each of its paths finds alone. With the paths `src` and
+`src/gen`, the filter `-g '!gen/*.rs'` leaves nothing out of `src/gen`, because
+no folder below that path is named `gen`. `-g '!a.rs'`, without a `/`, matches at
+any depth below every path. A file that is itself a path is always searched, as
+in ripgrep.
 
 An include glob wins over the ignore rules, as in ripgrep: `-g '*.log'` also
 takes in log files that are hidden or that `.gitignore` names, though not
