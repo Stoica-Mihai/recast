@@ -89,9 +89,13 @@ file list, a count, a version, what is built so far. Read that from the code and
   this machine, because it will be gone.
 - **The builder** builds one task or one group of small ones, commits each, records the evidence and
   moves it to review. It does not push or close.
-- **The reviewer** reads the whole change, reruns what the evidence claims, breaks the code to see
-  the new tests fail, and uses the program itself where a person would notice the change. It
-  closes, pushes, files the faults that matter and hands out the next task or group.
+- **The reviewer** reads the whole change and its evidence, breaks the code to see the new tests
+  fail, and uses the program itself where a person would notice the change. It closes, pushes, files
+  the faults that matter and hands out the next task or group.
+- **A test is not run twice on the same code.** Where the builder's full check passed on it, the
+  reviewer reads that result and the printed values, and does not repeat the run. They run tests on
+  other code: with a fault planted, after a merge that brings in code, or with an input the evidence
+  leaves out. Evidence that is missing or does not add up is run again.
 - **Every fault is named, but only one that matters becomes a task, a criterion or a question:** one
   that ordinary use hits, one shown to lose data or leak a secret, however rare, or a test that
   passes or fails wrongly. Say how it was shown. Others get one line.
@@ -215,5 +219,4 @@ Until their task is done:
 
 - Code holds characters beyond ASCII, and nothing checks for them: TASK-WCT6KJ68.
 - Lints are silenced with `#[allow]`: TASK-FFGDTF5W. A new one uses `#[expect]` with a reason.
-- Errors are ignored without a reason: TASK-8FRX4Z32. A new one gives its reason.
 - Our own names use "kind": TASK-0S78895B. New ones do not.
