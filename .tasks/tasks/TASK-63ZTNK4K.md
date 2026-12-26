@@ -13,10 +13,10 @@ blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "GPGB6YMRDS7J"
+revision: "E8M3FC2B9EW2"
 created: "2026-12-26T18:53:49Z"
-updated: "2026-12-26T18:53:49Z"
-fingerprint: "sha256:0e10b15551f63b52264d74fdb61853ade3ccabf66a9f26a11539f732455db45c"
+updated: "2026-12-26T19:08:01Z"
+fingerprint: "sha256:1e6430c44835ed579a15b1f9d48bd431f3bb6d0ff5b3c98f55915055a1872fbc"
 ---
 
 # Name the rule or the name that matched nothing
@@ -31,6 +31,7 @@ A batch whose second rule has a typo exits 0 when the first one matches, and so 
 
 - [ ] AC-1: A batch rule that matches nothing ends the run before any write, and the error names the rule. at_least 0 allows it.
 - [ ] AC-2: A rename that applied says which of its names matched nothing, in the text output, with --json and over MCP.
+- [ ] AC-3: A --batch file with a key that a rule does not have is refused, and the error names the key and the rule.
 
 ## Removed criteria
 
@@ -38,4 +39,5 @@ A batch whose second rule has a typo exits 0 when the first one matches, and so 
 
 ## History
 
+- E8M3FC2B9EW2 2026-12-26T19:08:01Z claude: Added AC-3
 - GPGB6YMRDS7J 2026-12-26T18:53:49Z claude: Created
