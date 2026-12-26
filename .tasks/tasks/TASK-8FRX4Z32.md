@@ -9,14 +9,14 @@ sprint: null
 status: todo
 priority: P2
 assignee: null
-blocked_by: [TASK-21CA2PJT]
+blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "5AKH3V38S1XQ"
+revision: "WMT547BEYS6M"
 created: "2026-12-26T11:09:11Z"
-updated: "2026-12-26T11:09:11Z"
-fingerprint: "sha256:7f5fd2b16e586a6f7e16d85615cd760e7a7f9f9cf2b3ab73b41f43704123be5d"
+updated: "2026-12-26T14:00:38Z"
+fingerprint: "sha256:d88e82163b3d56be5255dd62963f30285f56007edc92a72ef35c2e212d89b1c4"
 ---
 
 # Give every ignored error a reason or handle it
@@ -37,4 +37,5 @@ About twenty places throw an error away with let _ or .ok(), eight of them in co
 
 ## History
 
+- WMT547BEYS6M 2026-12-26T14:00:38Z claude: Edited blockers
 - 5AKH3V38S1XQ 2026-12-26T11:09:11Z claude: Created
