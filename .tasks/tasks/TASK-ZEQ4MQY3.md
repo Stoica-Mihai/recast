@@ -13,10 +13,10 @@ blocked_by: [TASK-JHXQQFS3, TASK-1JWN9DH6, TASK-4YG7KP4Q]
 tags: []
 waiting_on: null
 commits: []
-revision: "9EPA04VFS4GV"
+revision: "XCFQVEVMXXVR"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:08:12Z"
-fingerprint: "sha256:b20c9cfec46dc24dfd68cb42dd7b57e52ab73306f138fa2718ded1aff0274994"
+updated: "2026-12-26T11:27:20Z"
+fingerprint: "sha256:498ec142ac8be780091c2565f81467ba02022dad74cc9d9345996bc2f5b3c7d1"
 ---
 
 # Make the built-in examples work and keep them working
@@ -31,6 +31,7 @@ Three examples in the MCP tool descriptions fail as written, the note about newl
 
 - [ ] AC-1: Every example in an MCP tool description is run by a test against a fixture and gives the result its text promises.
 - [ ] AC-2: Corrected: the newline note, sequential scripts (script-mode.md), --max-bytes skipping files (regex-mode.md), the cleanup order (safety.md), the error and report types missing from json-schema.md and PLAN.md, recast_batch missing from the MCP README, the test count and property-test claim (README.md), --allow-idempotent (PLAN.md), and the languages in the --lang help.
+- [ ] AC-3: json-schema.md shows the fields in the order the program prints them. Today it puts digest before files_scanned, and the program prints it after total_matches.
 
 ## Removed criteria
 
@@ -38,4 +39,5 @@ Three examples in the MCP tool descriptions fail as written, the note about newl
 
 ## History
 
+- XCFQVEVMXXVR 2026-12-26T11:27:20Z claude: Added AC-3
 - 9EPA04VFS4GV 2026-12-26T11:08:12Z claude: Created
