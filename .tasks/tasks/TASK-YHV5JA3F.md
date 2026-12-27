@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-YHV5JA3F
 story: STORY-B31KS26R
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "PKS4FWXFFMYN"
+revision: "QT0NB4JBD0DK"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T20:12:03Z"
-fingerprint: "sha256:6bb150f02debf2a35f9e79bd14161f1e0a1ebf8201649e002dad481541fc227a"
+updated: "2026-12-27T09:24:57Z"
+fingerprint: "sha256:ca7481c6a0ad1f524f0c36c64bc595b71246da63f2d163188763ea57dec006ee"
 ---
 
 # Make the audit and fuzz jobs worth reading
@@ -46,6 +46,7 @@ The audit job fails because it may not open an issue, so one unmaintained depend
 
 ## History
 
+- QT0NB4JBD0DK 2026-12-27T09:24:57Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - PKS4FWXFFMYN 2026-12-26T20:12:03Z claude: Added note
 - 84JWED5CRKTR 2026-12-26T20:12:03Z claude: Set priority to P3
 - P9ZE3KKEW4XH 2026-12-26T19:51:05Z claude: Added note

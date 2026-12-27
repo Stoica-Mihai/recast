@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-PSXXAP1M
 story: STORY-DJEMH89J
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: [TASK-MY4Y1HVM]
 tags: []
 waiting_on: null
 commits: []
-revision: "3BHYR5VW5S8S"
+revision: "0Z0ZC8V8ZRZ8"
 created: "2026-12-26T11:08:12Z"
-updated: "2026-12-26T11:18:19Z"
-fingerprint: "sha256:f23635049ccc9c1567c8cffb59427ef8ab53142e89f30ad25b3f85bd28e0842a"
+updated: "2026-12-27T09:24:54Z"
+fingerprint: "sha256:07cbc28b2a4b19a679570ef41ae5f8422ee825f6986655fa376e054a27a96348"
 ---
 
 # Match --ast patterns with ast-grep-core
@@ -43,6 +43,7 @@ The current matcher replaces whole JavaScript and Python files, drops pub, async
 
 ## History
 
+- 0Z0ZC8V8ZRZ8 2026-12-27T09:24:54Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - 3BHYR5VW5S8S 2026-12-26T11:18:19Z claude: Added note
 - 7EC0XFDXT8Y0 2026-12-26T11:18:19Z claude: Added note
 - DYHXYDXJTPWW 2026-12-26T11:08:12Z claude: Created

@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-6T8D4Z98
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "WT5RBXBRX1XW"
+revision: "Q4ACXERWZAR5"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:18:16Z"
-fingerprint: "sha256:6d5ed6077c1d602cf293b3f68d76f8d2ddf7ddb9923474c9cc0e76af0a12017f"
+updated: "2026-12-27T09:24:53Z"
+fingerprint: "sha256:8736f3c736e471b52c403909ab6d8e3c2c085bcbbdff7eba001f5d90b1fa8774"
 ---
 
 # Limit a rename to code, comments or strings
@@ -38,4 +38,5 @@ fingerprint: "sha256:6d5ed6077c1d602cf293b3f68d76f8d2ddf7ddb9923474c9cc0e76af0a1
 
 ## History
 
+- Q4ACXERWZAR5 2026-12-27T09:24:53Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - WT5RBXBRX1XW 2026-12-26T11:18:16Z claude: Created

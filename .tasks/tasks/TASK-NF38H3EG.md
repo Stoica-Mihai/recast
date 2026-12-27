@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-NF38H3EG
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "XRA99GZFND39"
+revision: "B8YBNM89S5CE"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T18:01:37Z"
-fingerprint: "sha256:babb43220211c3f4c85afdec6050ae2a630741bb6ec7bd2b40d8a08a8f96fc79"
+updated: "2026-12-27T09:24:51Z"
+fingerprint: "sha256:b30e16b70575fa3a35c5567255593c4b80ddae7d72ff35ca104bc1c6e29888c4"
 ---
 
 # Take back the last apply
@@ -42,6 +42,7 @@ Backups are deleted after a successful apply, and git checkout would also discar
 
 ## History
 
+- B8YBNM89S5CE 2026-12-27T09:24:51Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - XRA99GZFND39 2026-12-26T18:01:37Z claude: Edited blockers
 - X3STPW321YZ5 2026-12-26T11:22:02Z claude: Added note
 - 5QP2RT1YY3KM 2026-12-26T11:22:02Z claude: Added AC-4

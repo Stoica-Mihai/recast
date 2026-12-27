@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-E98MX9KN
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: [TASK-JHXQQFS3]
 tags: []
 waiting_on: null
 commits: []
-revision: "11909XD0XTX9"
+revision: "X0DY4GKFDMH4"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:18:16Z"
-fingerprint: "sha256:8bc7477e67f909c81d0b2d8d3071eaed4016e736363f66214905c205f70816b3"
+updated: "2026-12-27T09:24:52Z"
+fingerprint: "sha256:2aae3486fab7daaa26c4d6bf950d43b75fc52a136bdc94c56fdbbbd80da1e41e"
 ---
 
 # Leave out single matches
@@ -38,4 +38,5 @@ If one of 50 matches is wrong, the whole pattern has to be reworked. The preview
 
 ## History
 
+- X0DY4GKFDMH4 2026-12-27T09:24:52Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - 11909XD0XTX9 2026-12-26T11:18:16Z claude: Created

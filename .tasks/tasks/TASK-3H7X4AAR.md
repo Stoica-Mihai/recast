@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-3H7X4AAR
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: cancelled
 priority: P3
 assignee: null
 blocked_by: [TASK-PSXXAP1M]
 tags: []
 waiting_on: null
 commits: []
-revision: "75N9NXCTP90T"
+revision: "6EDWX67D7CWC"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T11:18:16Z"
-fingerprint: "sha256:56080ce4c07ba5cb298f0492ec16839ad1b66e3cdb21e300e8ca711d57907356"
+updated: "2026-12-27T09:24:56Z"
+fingerprint: "sha256:07d7bf708c2d3aa4bbc29dc2621ad39643b813d472b32a2f03ce19fd64db99f5"
 ---
 
 # Offer more languages
@@ -37,4 +37,5 @@ Structural mode and the syntax guard cover nine languages. ast-grep-language als
 
 ## History
 
+- 6EDWX67D7CWC 2026-12-27T09:24:56Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - 75N9NXCTP90T 2026-12-26T11:18:16Z claude: Created

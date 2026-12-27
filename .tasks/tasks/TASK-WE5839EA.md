@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-WE5839EA
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: cancelled
 priority: P2
 assignee: null
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "CM490WZESA7Q"
+revision: "RQ2TK60WFW1M"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T18:01:39Z"
-fingerprint: "sha256:83c67f76559b62f55262d657b2a7d3319e90015d03eb1673b395c70ce75f1cd4"
+updated: "2026-12-27T09:24:50Z"
+fingerprint: "sha256:bc047bf52802121de9155320dbcac003e710f8d9b158b0503f0839956473ede9"
 ---
 
 # Keep a change only if a command passes
@@ -39,6 +39,7 @@ The syntax guard cannot see a compile error. An option such as --verify 'cargo c
 
 ## History
 
+- RQ2TK60WFW1M 2026-12-27T09:24:50Z claude: Moved todo -> cancelled: recast is retired, see TASK-5QC3YYDX. The owner cancelled the open tasks on 2026-12-27.
 - CM490WZESA7Q 2026-12-26T18:01:39Z claude: Edited AC-2
 - 4CBMCSA64TN7 2026-12-26T18:01:36Z claude: Edited blockers
 - VZMZZ07RASYP 2026-12-26T11:18:16Z claude: Created
