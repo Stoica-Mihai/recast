@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-5R67BAXR
 story: STORY-RPETQ6CQ
 sprint: null
-status: review
+status: done
 priority: P1
 assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "VQS4B9NHF7Y6"
+revision: "F3SGNY2X06TC"
 created: "2026-12-27T09:02:09Z"
-updated: "2026-12-27T09:11:12Z"
-fingerprint: "sha256:f258898674d674d7759b8dc7e51e6e7a6a3cf5135b93a9e608b68f927c2418f2"
+updated: "2026-12-27T09:11:30Z"
+fingerprint: "sha256:6b78b2c799868581d1ff1a79308c15c715dec843ed3dcb8fd49c4d44626cf654"
 ---
 
 # Do not repeat a diff that was approved
@@ -51,6 +51,7 @@ docs/src/json-schema.md, apply section, and CHANGELOG.md [Unreleased] Changed sa
 
 ## History
 
+- F3SGNY2X06TC 2026-12-27T09:11:30Z claude: Moved review -> done: Accepted: read the whole change; on the release build a 12-file apply with expect answers in about 900 characters instead of 5,500, a wrong digest is refused, an apply without expect keeps its diffs, and a set limit brings them back.
 - VQS4B9NHF7Y6 2026-12-27T09:11:12Z recast-build: Moved in_progress -> review
 - 7P5VAZ40D3EJ 2026-12-27T09:11:12Z recast-build: Checked AC-3
 - QGHYJVP4HE0D 2026-12-27T09:11:12Z recast-build: Checked AC-2
