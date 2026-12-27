@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798362104508,
+  "lastUpdate": 1798362215324,
   "repoUrl": "https://github.com/Stoica-Mihai/recast",
   "entries": {
     "recast-core engine benches": [
@@ -3587,6 +3587,84 @@ window.BENCHMARK_DATA = {
             "name": "plan_structural_rewrite/500_files",
             "value": 9853837,
             "range": "± 231748",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "committer": {
+            "email": "Stoica-Mihai@users.noreply.github.com",
+            "name": "MCS",
+            "username": "Stoica-Mihai"
+          },
+          "distinct": true,
+          "id": "194b92d1153f11058ce8502d72888fe3f2a37540",
+          "message": "chore(board): record the trial of recast against plain tools",
+          "timestamp": "2026-12-27T11:00:54+02:00",
+          "tree_id": "ee74d6593d3899a117c169723992b21d697843f7",
+          "url": "https://github.com/Stoica-Mihai/recast/commit/194b92d1153f11058ce8502d72888fe3f2a37540"
+        },
+        "date": 1798362215041,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "pattern_compile_simple",
+            "value": 1529,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "pattern_compile_complex",
+            "value": 485131,
+            "range": "± 5886",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/10_files",
+            "value": 2016725,
+            "range": "± 174287",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/100_files",
+            "value": 2527707,
+            "range": "± 133337",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_rewrite/500_files",
+            "value": 5197260,
+            "range": "± 179783",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "structural_rewrite_rename_one_identifier",
+            "value": 2450546,
+            "range": "± 7433",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/10_files",
+            "value": 2897379,
+            "range": "± 87788",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/100_files",
+            "value": 3894607,
+            "range": "± 110917",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "plan_structural_rewrite/500_files",
+            "value": 8770449,
+            "range": "± 280284",
             "unit": "ns/iter"
           }
         ]
