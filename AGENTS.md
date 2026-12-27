@@ -213,12 +213,4 @@ Everything below is this repository's own.
 
 ### Where the shared rules do not hold
 
-For good:
-
-- The published JSON field `kind` keeps its name.
-
-Until their task is done:
-
-- Code holds characters beyond ASCII, and nothing checks for them: TASK-WCT6KJ68.
-- Lints are silenced with `#[allow]`: TASK-FFGDTF5W. A new one uses `#[expect]` with a reason.
-- Our own names use "kind": TASK-0S78895B. New ones do not.
+- The published JSON field `kind` keeps its name, for good.
