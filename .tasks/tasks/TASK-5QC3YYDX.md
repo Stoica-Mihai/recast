@@ -13,10 +13,10 @@ blocked_by: [TASK-NJQSAN2M, TASK-JHXQQFS3]
 tags: []
 waiting_on: null
 commits: []
-revision: "VD1VHR5231Y3"
+revision: "7WJJSZMV2TZQ"
 created: "2026-12-26T11:18:16Z"
-updated: "2026-12-26T16:53:38Z"
-fingerprint: "sha256:9c49b9b99a0b26545d77fe9d1c437dabac9cd428aa6fce5439ede1dba8177da7"
+updated: "2026-12-27T09:00:51Z"
+fingerprint: "sha256:e9a96a1df9f8361fa5cd158bb63eee03d6ed32660746644135e3002be084eda0"
 ---
 
 # Compare agents with and without recast
@@ -38,8 +38,11 @@ Use is proven and benefit is not. The owner made recast after seeing agents writ
 
 ## Notes
 
+- 2026-12-27T09:00:51Z claude: Trial on 2026-12-27 with Opus 5.6 and no rules for either side: three edits in the source of 0.2.0, each once with and once without recast. All six results were right. Without recast the agent wrote one-line sed or perl commands and no Python. In the one-file edit the side with recast loaded its tools and then used sed. Tokens written, without and with: 1136 and 935, 1116 and 1075, 1371 and 1545. Tokens read: 70898 and 79573, 76221 and 110859, 108670 and 202306. List price for all six: 1.62 dollars. One run each, so small differences say nothing. The largest one has a known cause: recast_apply returned the same 33,882 characters of report that recast_preview had returned.
+
 ## History
 
+- 7WJJSZMV2TZQ 2026-12-27T09:00:51Z claude: Added note
 - VD1VHR5231Y3 2026-12-26T16:53:38Z claude: Added AC-4
 - 416PS6B12GE3 2026-12-26T16:53:26Z claude: Added AC-3
 - GRBJJHJD9FMK 2026-12-26T16:53:19Z claude: Edited description
