@@ -326,7 +326,8 @@ recast --json --apply 'Old' 'New' src/
 ```
 
 The report is one line; it is wrapped here to fit. A preview and an apply
-both list every file with its match count and its diff. The diffs share a
+both list every file with its match count and its diff, except an apply with
+`--expect`, which leaves out the diffs that you approved. The diffs share a
 limit of 32768 bytes, set with `--max-diff-bytes`; past it
 `diffs_truncated` is `true` and every file is still listed. `skipped` names
 the files that could not be searched, such as text that is not UTF-8, and says

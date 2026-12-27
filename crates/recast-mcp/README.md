@@ -87,7 +87,8 @@ set.
 Every tool that rewrites answers a preview and an apply with the list of
 files, each with its match count and its unified diff. The diffs of one
 answer hold at most 32768 bytes together; `max_diff_bytes` changes that.
-Past the limit `diffs_truncated` is `true` and every file is still listed.
+Past the limit `diffs_truncated` is `true` and every file is still listed. An
+apply with `expect` lists no diff unless `max_diff_bytes` is given.
 See the [JSON schema](https://stoica-mihai.github.io/recast/json-schema.html#the-size-limit).
 
 Every answer also has `skipped`: how many files could not be searched, and

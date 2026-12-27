@@ -246,6 +246,50 @@ fn an_approval_holds_whatever_the_diff_limit() {
     assert_eq!(apply["files_written"], 1);
 }
 
+/// Run a preview of three files and apply it with its digest and `extra`.
+fn approved_apply(extra: &[&str]) -> Value {
+    let dir = fixture(&[("a.txt", "Foo\n"), ("b.txt", "Foo\n"), ("c.txt", "Foo\n")]);
+    let preview = report(dir.path(), &["Foo", "Bar", "."]);
+    assert_eq!(diff_bytes(&preview), 3 * ONE_DIFF);
+    let digest = preview["digest"].as_str().unwrap();
+    let apply = [extra, &["--apply", "--expect", digest, "Foo", "Bar", "."]].concat();
+    report(dir.path(), &apply)
+}
+
+/// The bytes of the diff of one of those files.
+const ONE_DIFF: usize = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-Foo\n+Bar\n".len();
+
+/// The apply returned the diffs that the preview had returned before.
+#[test]
+fn an_apply_of_an_approved_plan_lists_each_file_without_its_diff() {
+    let apply = approved_apply(&[]);
+    assert_eq!(
+        apply["changes"],
+        json!([
+            {"path": "./a.txt", "matches": 1},
+            {"path": "./b.txt", "matches": 1},
+            {"path": "./c.txt", "matches": 1},
+        ])
+    );
+    assert_eq!(apply["diffs_truncated"], false);
+}
+
+#[test]
+fn a_diff_limit_of_the_caller_brings_the_diffs_of_an_approved_apply_back() {
+    // The default, given by the caller.
+    let default = DEFAULT_LIMIT.to_string();
+    for (extra, bytes, truncated) in [
+        (&["--max-diff-bytes", &default][..], 3 * ONE_DIFF, false),
+        (&["--max-diff-bytes", &(3 * ONE_DIFF - 1).to_string()], 3 * ONE_DIFF - 5, true),
+        (&["--max-diff-bytes", "0"], 0, true),
+        (&["--quiet"], 0, true),
+    ] {
+        let apply = approved_apply(extra);
+        assert_eq!(diff_bytes(&apply), bytes, "{extra:?}: {apply}");
+        assert_eq!(apply["diffs_truncated"], truncated, "{extra:?}: {apply}");
+    }
+}
+
 // macOS refuses a file name that is not UTF-8.
 #[cfg(target_os = "linux")]
 #[test]

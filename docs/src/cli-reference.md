@@ -213,7 +213,7 @@ so with `--at-least 0`. That run exits with 0 and searches nothing again.
 | Flag                   | Effect                                            |
 |------------------------|---------------------------------------------------|
 | `--json`               | Emit single-line JSON on stdout                   |
-| `--max-diff-bytes N`   | With `--json`, include at most N bytes of diff (default 32768); see [the size limit](json-schema.md#the-size-limit) |
+| `--max-diff-bytes N`   | With `--json`, include at most N bytes of diff (default 32768); see [the size limit](json-schema.md#the-size-limit). An apply with `--expect` includes none unless this is given |
 | `--quiet`              | Suppress diff body; print only the summary        |
 | `-v`, `--verbose`      | Per-file timing and counters                      |
 

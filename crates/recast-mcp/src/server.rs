@@ -324,11 +324,13 @@ fn remedy_arg(remedy: Remedy) -> Option<&'static str> {
 /// Report `plan`. With `apply`, check the approval and write it first.
 fn finish(plan: &Plan, apply: bool, args: &WriteArgs) -> Result<ContentBlock, McpError> {
     if !apply {
-        return ContentBlock::json(json::from_plan(plan, args.max_diff_bytes));
+        let limit = args.max_diff_bytes.unwrap_or(json::DEFAULT_MAX_DIFF_BYTES);
+        return ContentBlock::json(json::from_plan(plan, limit));
     }
     verify_digest(args.expect.as_deref(), plan)?;
     let outcome = apply_changes(plan).map_err(to_mcp_err)?;
-    ContentBlock::json(json::from_apply(plan, &outcome, args.max_diff_bytes))
+    let limit = json::apply_diff_limit(args.max_diff_bytes, args.expect.is_some());
+    ContentBlock::json(json::from_apply(plan, &outcome, limit))
 }
 
 /// Refuse unless the tree still yields the plan the caller approved.

@@ -32,7 +32,7 @@ fn sample_changes() -> Vec<FileChange> {
 fn list(count: usize, limit: usize, diff: &str) -> (Vec<Option<String>>, bool, usize) {
     let changes: Vec<FileChange> = (0..count).map(|_| change("a.txt", 1, "", "")).collect();
     let built = Cell::new(0);
-    let (files, truncated) = list_changes(&changes, limit, |_| {
+    let (files, truncated) = list_changes(&changes, Some(limit), |_| {
         built.set(built.get() + 1);
         diff.to_owned()
     });
@@ -58,6 +58,15 @@ fn diffs_are_built_only_until_the_limit_is_reached() {
     assert_eq!(list(5, 20, line), (two, true, 2));
     assert_eq!(list(1000, 0, line), (vec![None; 1000], true, 0));
     assert_eq!(list(0, 0, line), (vec![], false, 0));
+}
+
+/// `None` is for an apply whose diffs the caller has had.
+#[test]
+fn without_a_limit_to_cut_at_no_diff_is_built_and_none_counts_as_cut() {
+    let changes = changes_plan().changes;
+    let (files, truncated) = list_changes(&changes, None, |_| panic!("a diff was built"));
+    assert_eq!((files.len(), truncated), (changes.len(), false));
+    assert!(files.iter().all(|file| file.diff.is_none() && !file.diff_truncated));
 }
 
 #[test]
@@ -124,14 +133,14 @@ fn plan_json_already_applied() {
 fn apply_json_with_changes() {
     let plan = changes_plan();
     let outcome = ApplyOutcome { files_written: 2, total_matches: 3, not_removed: vec![] };
-    assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
+    assert_snapshot!(from_apply(&plan, &outcome, Some(DEFAULT_MAX_DIFF_BYTES)).to_line().unwrap());
 }
 
 #[test]
 fn apply_json_already_applied() {
     let plan = already_applied_plan();
     let outcome = ApplyOutcome { files_written: 0, total_matches: 0, not_removed: vec![] };
-    assert_snapshot!(from_apply(&plan, &outcome, DEFAULT_MAX_DIFF_BYTES).to_line().unwrap());
+    assert_snapshot!(from_apply(&plan, &outcome, Some(DEFAULT_MAX_DIFF_BYTES)).to_line().unwrap());
 }
 
 #[test]
@@ -225,7 +234,7 @@ fn an_apply_lists_the_backups_that_are_still_there() {
     let plan = already_applied_plan();
     let mut outcome = ApplyOutcome { files_written: 0, total_matches: 0, not_removed: vec![] };
     let report = |outcome: &ApplyOutcome| -> serde_json::Value {
-        serde_json::from_str(&from_apply(&plan, outcome, 0).to_line().unwrap()).unwrap()
+        serde_json::from_str(&from_apply(&plan, outcome, Some(0)).to_line().unwrap()).unwrap()
     };
     assert_eq!(report(&outcome).get("not_removed"), None);
     outcome.not_removed.push(leftover("a"));

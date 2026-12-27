@@ -26,6 +26,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once a
   `recast_structural` and for `recast_search` with `lang`. A run without a file
   of the language says how many others it left out, in the message and as
   `files_of_other_types` in `near_misses`.
+- **Breaking: an apply with `expect` or `--expect` lists no diff.** Each entry
+  of `changes` in its report has `path` and `matches` only, and
+  `diffs_truncated` is `false`: the caller approved the preview and has had the
+  diffs. `max_diff_bytes` or `--max-diff-bytes` brings them back up to that
+  limit. It holds for every tool that applies and for `--json`; previews and an
+  apply without `expect` are as before. In `recast-core`, `json::from_apply`
+  takes `Option<usize>` for the limit, and `None` lists no diff.
 - **Breaking: `--type` leaves hidden files out**, as every other run does, and so
   does `types` over MCP. `--type rust` used to take in `.build.rs` without
   `--hidden`. When nothing matches, the matches in such files are counted. An

@@ -854,6 +854,58 @@ fn every_mcp_write_mode_answers_with_the_diff_of_each_file() {
     }
 }
 
+/// Every apply returned the diffs that its preview had returned before.
+#[test]
+fn every_mcp_write_mode_repeats_no_diff_of_an_approved_plan() {
+    for (dry_run, writer) in WRITE_MODES {
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("a.rs");
+        let mut server = Server::start();
+        let mut approved_apply = |max_diff_bytes: Value| -> Value {
+            fs::write(&target, WRITE_MODE_SOURCE).unwrap();
+            let preview = server.call_tool(dry_run, write_mode_args(dry_run, dir.path()));
+            let preview: Value = serde_json::from_str(&contents(&preview)[0]).unwrap();
+            assert!(preview["changes"][0]["diff"].is_string(), "{dry_run}: {preview}");
+
+            let mut args = write_mode_args(writer, dir.path());
+            set_apply(writer, &mut args);
+            args["expect"] = preview["digest"].clone();
+            args["max_diff_bytes"] = max_diff_bytes;
+            let reply = server.call_tool(writer, args);
+            assert!(reply.get("error").is_none(), "{writer}: {reply}");
+            serde_json::from_str(&contents(&reply)[0]).unwrap()
+        };
+
+        let applied = approved_apply(Value::Null);
+        assert_eq!(applied["changes"], json!([{"path": target, "matches": 1}]), "{writer}");
+        assert_eq!(applied["diffs_truncated"], false, "{writer}: {applied}");
+
+        let asked = approved_apply(json!(1000));
+        let diff = asked["changes"][0]["diff"].as_str().unwrap_or_default();
+        assert!(diff.contains(write_mode_diff(writer)), "{writer}: {asked}");
+    }
+}
+
+#[test]
+fn an_approved_apply_of_90_changed_lines_answers_in_under_4096_bytes() {
+    let dir = TempDir::new().unwrap();
+    for number in 0..9 {
+        fs::write(dir.path().join(format!("{number}.txt")), "let a = Widget;\n".repeat(10))
+            .unwrap();
+    }
+    let mut server = Server::start_in(dir.path());
+    let mut args = json!({"pattern": "Widget", "replacement": "Gadget"});
+    let preview = server.call_tool("recast_preview", args.clone());
+    let preview = contents(&preview).remove(0);
+    assert!(preview.len() > 4096, "the diffs are too small to show anything: {preview}");
+
+    args["expect"] = serde_json::from_str::<Value>(&preview).unwrap()["digest"].clone();
+    let apply = contents(&server.call_tool("recast_apply", args)).remove(0);
+    let report: Value = serde_json::from_str(&apply).unwrap();
+    assert_eq!((&report["total_matches"], &report["files_written"]), (&json!(90), &json!(9)));
+    assert!(apply.len() < 4096, "{} bytes: {apply}", apply.len());
+}
+
 /// Every write mode honours an approval, not just regex. Each case
 /// previews, disturbs a file that was scanned but never matched, then
 /// applies the now-stale digest and must refuse without writing.

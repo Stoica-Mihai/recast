@@ -56,9 +56,10 @@ pub(crate) struct OutputOptions {
 
     /// With --json, print at most N bytes of diff (default 32768). Every
     /// file is still listed, and diffs_truncated says when some diff was
-    /// cut or left out. 0 leaves out all of them.
-    #[arg(long, value_name = "N", default_value_t = json::DEFAULT_MAX_DIFF_BYTES)]
-    max_diff_bytes: usize,
+    /// cut or left out. 0 leaves out all of them. An apply with --expect
+    /// prints no diff unless this is given.
+    #[arg(long, value_name = "N")]
+    max_diff_bytes: Option<usize>,
 
     /// Suppress diff body; print only the summary.
     #[arg(long, action = ArgAction::SetTrue)]
@@ -70,9 +71,9 @@ pub(crate) struct OutputOptions {
 }
 
 impl OutputOptions {
-    /// The limit for the diffs in a JSON report.
-    fn json_diff_bytes(&self) -> usize {
-        if self.quiet { 0 } else { self.max_diff_bytes }
+    /// The limit for the diffs that the caller set. --quiet is a limit of 0.
+    fn given_diff_bytes(&self) -> Option<usize> {
+        if self.quiet { Some(0) } else { self.max_diff_bytes }
     }
 }
 
@@ -631,7 +632,9 @@ fn dispatch_plan(cli: &Cli, plan: &Plan) -> Result<u8> {
         emit_apply(&cli.output, plan).context("emit apply output")?;
         let outcome = apply_changes(plan).context("apply changes")?;
         if cli.output.json {
-            let report = json::from_apply(plan, &outcome, cli.output.json_diff_bytes());
+            let given = cli.output.given_diff_bytes();
+            let limit = json::apply_diff_limit(given, cli.guard.expect.is_some());
+            let report = json::from_apply(plan, &outcome, limit);
             println!("{}", report.to_line()?);
         } else {
             for backup in &outcome.not_removed {
@@ -777,7 +780,8 @@ fn no_change_note(outcome: PlanOutcome) -> Option<&'static str> {
 
 fn emit_diff(out: &OutputOptions, plan: &Plan) -> Result<()> {
     if out.json {
-        println!("{}", json::from_plan(plan, out.json_diff_bytes()).to_line()?);
+        let limit = out.given_diff_bytes().unwrap_or(json::DEFAULT_MAX_DIFF_BYTES);
+        println!("{}", json::from_plan(plan, limit).to_line()?);
         return Ok(());
     }
 

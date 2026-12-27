@@ -177,6 +177,19 @@ Diffs are included in file order. When they pass the limit:
 `changes` and `diffs_truncated` mean the same as in `plan`, under the same
 [size limit](#the-size-limit). The diffs show what was written.
 
+An apply with `expect` (`--expect`) has no `diff` in any entry, only `path`
+and `matches`: the caller approved the preview, and has had the diffs.
+`diffs_truncated` is then `false`, because no limit cut anything. A limit that
+the caller sets, `max_diff_bytes` or `--max-diff-bytes`, brings the diffs back
+up to that limit. `--quiet` is a limit of `0`.
+
+```jsonc
+"diffs_truncated": false,
+"changes": [
+  { "path": "src/a.rs", "matches": 2 }
+]
+```
+
 `not_removed` is there only when a backup could not be deleted, and comes before
 `changes`. The files are written all the same:
 

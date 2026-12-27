@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use recast_core::{
-    AllowedRoots, PatternOptions, PlanOptions, SearchOptions, TextEdit, WalkOptions, json,
+    AllowedRoots, PatternOptions, PlanOptions, SearchOptions, TextEdit, WalkOptions,
 };
 use rmcp::model::JsonObject;
 use rmcp::schemars::JsonSchema;
@@ -90,25 +90,14 @@ impl MatchArgs {
 }
 
 /// What a rewrite may write, and what it reports.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(default)]
 pub struct WriteArgs {
     pub expect: Option<String>,
     pub allow_syntax_errors: bool,
     /// The other links keep the old text.
     pub split_hard_links: bool,
-    pub max_diff_bytes: usize,
-}
-
-impl Default for WriteArgs {
-    fn default() -> Self {
-        Self {
-            expect: None,
-            allow_syntax_errors: false,
-            split_hard_links: false,
-            max_diff_bytes: json::DEFAULT_MAX_DIFF_BYTES,
-        }
-    }
+    pub max_diff_bytes: Option<usize>,
 }
 
 impl WriteArgs {

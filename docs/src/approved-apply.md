@@ -129,6 +129,9 @@ Each dry run returns `digest` in its JSON. Pass it back as `expect`:
   "expect": "4f21…" }
 ```
 
+The report of an apply with `expect` lists each file without its diff, which
+the preview has returned. See [the `apply` report](json-schema.md#apply).
+
 A stale approval comes back as `kind: "plan_digest_mismatch"`; a
 truncated one as `kind: "malformed_plan_digest"`. Both have empty
 `remedies` — there is no argument that makes a stale approval valid.

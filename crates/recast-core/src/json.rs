@@ -198,17 +198,24 @@ fn header(plan: &Plan) -> JsonHeader {
     }
 }
 
+/// The limit for the diffs of an apply report: what the caller gave, else the
+/// default. `None`, for no diffs, if the caller approved the plan: it has had
+/// them.
+pub fn apply_diff_limit(given: Option<usize>, is_approved: bool) -> Option<usize> {
+    given.or((!is_approved).then_some(DEFAULT_MAX_DIFF_BYTES))
+}
+
 /// Every change with its diff, and whether a diff was cut or left out.
 ///
 /// The diffs hold `max_diff_bytes` bytes together, in file order. The first
 /// one that does not fit is cut after its last whole line, and `diff_of` is
-/// not called for the files after it.
+/// not called for the files after it. With `None` it is never called.
 fn list_changes<'a>(
     changes: &'a [FileChange],
-    max_diff_bytes: usize,
+    max_diff_bytes: Option<usize>,
     diff_of: impl Fn(&FileChange) -> String,
 ) -> (Vec<JsonFile<'a>>, bool) {
-    let mut left = max_diff_bytes;
+    let mut left = max_diff_bytes.unwrap_or(0);
     let mut truncated = false;
     let files = changes
         .iter()
@@ -220,7 +227,7 @@ fn list_changes<'a>(
                 diff_truncated: false,
             };
             if left == 0 {
-                truncated = true;
+                truncated = max_diff_bytes.is_some();
                 return file;
             }
             let mut diff = diff_of(change);
@@ -242,7 +249,8 @@ fn list_changes<'a>(
 
 /// Report a preview, with at most `max_diff_bytes` bytes of diff.
 pub fn from_plan(plan: &Plan, max_diff_bytes: usize) -> JsonReport<'_> {
-    let (changes, diffs_truncated) = list_changes(&plan.changes, max_diff_bytes, FileChange::diff);
+    let limit = Some(max_diff_bytes);
+    let (changes, diffs_truncated) = list_changes(&plan.changes, limit, FileChange::diff);
     JsonReport::Plan {
         header: header(plan),
         files_changed: plan.changes.len(),
@@ -252,11 +260,12 @@ pub fn from_plan(plan: &Plan, max_diff_bytes: usize) -> JsonReport<'_> {
     }
 }
 
-/// Report an apply, with at most `max_diff_bytes` bytes of diff.
+/// Report an apply, with at most `max_diff_bytes` bytes of diff, or with none
+/// at all for `None`. See [`apply_diff_limit`].
 pub fn from_apply<'a>(
     plan: &'a Plan,
     outcome: &'a ApplyOutcome,
-    max_diff_bytes: usize,
+    max_diff_bytes: Option<usize>,
 ) -> JsonReport<'a> {
     let (changes, diffs_truncated) = list_changes(&plan.changes, max_diff_bytes, FileChange::diff);
     // `outcome.total_matches` is always sourced from `plan.total_matches`
