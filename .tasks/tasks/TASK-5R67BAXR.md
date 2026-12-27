@@ -6,17 +6,17 @@ format_version: 2
 id: TASK-5R67BAXR
 story: STORY-RPETQ6CQ
 sprint: null
-status: todo
+status: review
 priority: P1
-assignee: null
+assignee: recast-build
 blocked_by: []
 tags: []
 waiting_on: null
 commits: []
-revision: "FVPDZH5VNEDX"
+revision: "VQS4B9NHF7Y6"
 created: "2026-12-27T09:02:09Z"
-updated: "2026-12-27T09:02:09Z"
-fingerprint: "sha256:6f80bf862cb2be06ac2ce0b761d4f32ad284e8f9e0f7251205835e00e6f1909f"
+updated: "2026-12-27T09:11:12Z"
+fingerprint: "sha256:f258898674d674d7759b8dc7e51e6e7a6a3cf5135b93a9e608b68f927c2418f2"
 ---
 
 # Do not repeat a diff that was approved
@@ -29,9 +29,21 @@ recast_apply returns the diff that recast_preview has returned before. In a tria
 
 ## Acceptance criteria
 
-- [ ] AC-1: An apply with a matching expect lists each file with its path and match count and without diff, in every MCP tool that applies and with --json --apply --expect. An apply without expect, and every preview, are as before.
-- [ ] AC-2: A limit for the diffs that the caller sets, max_diff_bytes or --max-diff-bytes, brings them back in an apply with expect. diffs_truncated is true only if a limit cut a diff.
-- [ ] AC-3: json-schema.md and the changelog say when diff is absent, and the report of an apply with expect over 90 changed lines is under 4 KB over MCP.
+- [x] AC-1: An apply with a matching expect lists each file with its path and match count and without diff, in every MCP tool that applies and with --json --apply --expect. An apply without expect, and every preview, are as before.
+  - Evidence: recast-build 2026-12-27T09:11:12Z
+<!-- task:evidence:start -->
+Commit 032f851. MCP over stdio: every_mcp_write_mode_repeats_no_diff_of_an_approved_plan, all four writing tools, the preview has a diff and the apply entries are exactly path and matches, diffs_truncated false. Command: an_apply_of_an_approved_plan_lists_each_file_without_its_diff (regex mode only; main.rs builds the apply report in one place). Both seen failing on the old code. Apply without expect and preview keep their diffs: existing every_mcp_write_mode_answers_with_the_diff_of_each_file and the --apply test in tests/json.rs. just check on 032f851: exit 0, 590 passed, 0 failed with every feature.
+<!-- task:evidence:end -->
+- [x] AC-2: A limit for the diffs that the caller sets, max_diff_bytes or --max-diff-bytes, brings them back in an apply with expect. diffs_truncated is true only if a limit cut a diff.
+  - Evidence: recast-build 2026-12-27T09:11:12Z
+<!-- task:evidence:start -->
+a_diff_limit_of_the_caller_brings_the_diffs_of_an_approved_apply_back: the default given by hand (all diffs, not truncated), one byte under all three diffs (truncated), 0 and --quiet (no diff, truncated). The MCP write mode test asks with 1000 and finds the diff in all four tools. Both seen failing with apply_diff_limit made to ignore a given limit when approved. A diff not shown is not built: without_a_limit_to_cut_at_no_diff_is_built_and_none_counts_as_cut, seen failing with list_changes made to build for no limit.
+<!-- task:evidence:end -->
+- [x] AC-3: json-schema.md and the changelog say when diff is absent, and the report of an apply with expect over 90 changed lines is under 4 KB over MCP.
+  - Evidence: recast-build 2026-12-27T09:11:12Z
+<!-- task:evidence:start -->
+docs/src/json-schema.md, apply section, and CHANGELOG.md [Unreleased] Changed say when diff is absent. an_approved_apply_of_90_changed_lines_answers_in_under_4096_bytes, seen failing on the old code at 4332 bytes. Measured over the real server, 90 lines in 9 files: preview report 4331 bytes, approved apply 597.
+<!-- task:evidence:end -->
 
 ## Removed criteria
 
@@ -39,4 +51,9 @@ recast_apply returns the diff that recast_preview has returned before. In a tria
 
 ## History
 
+- VQS4B9NHF7Y6 2026-12-27T09:11:12Z recast-build: Moved in_progress -> review
+- 7P5VAZ40D3EJ 2026-12-27T09:11:12Z recast-build: Checked AC-3
+- QGHYJVP4HE0D 2026-12-27T09:11:12Z recast-build: Checked AC-2
+- 08XYCRS741GE 2026-12-27T09:11:12Z recast-build: Checked AC-1
+- Z5QDQ8VGR71Z 2026-12-27T09:11:12Z recast-build: Moved todo -> in_progress
 - FVPDZH5VNEDX 2026-12-27T09:02:09Z claude: Created
