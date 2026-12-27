@@ -1,5 +1,9 @@
 # recast
 
+> **recast is retired.** It was made when coding agents wrote long scripts to
+> change many files. Current models do most of these edits well with ordinary
+> tools. `0.3.0` still works, but no fixes or new features are planned.
+
 [![crates.io](https://img.shields.io/crates/v/recast-cli.svg?label=recast-cli)](https://crates.io/crates/recast-cli)
 [![recast-mcp](https://img.shields.io/crates/v/recast-mcp.svg?label=recast-mcp)](https://crates.io/crates/recast-mcp)
 [![recast-core](https://img.shields.io/crates/v/recast-core.svg?label=recast-core)](https://crates.io/crates/recast-core)
@@ -35,7 +39,7 @@ humans for mechanical refactors.
    yields that same plan, so a file that changed between the two runs
    cannot join the change set unreviewed.
 
-Status: alpha (v0.3.0). All phases of [`PLAN.md`](./PLAN.md) landed.
+Status: retired. The last release is v0.3.0. All phases of [`PLAN.md`](./PLAN.md) landed.
 
 - 📦 Install: `cargo install recast-cli` ([crates.io/recast-cli](https://crates.io/crates/recast-cli))
 - 🤖 MCP server: `cargo install recast-mcp` ([crates.io/recast-mcp](https://crates.io/crates/recast-mcp))
